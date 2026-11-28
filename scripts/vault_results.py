@@ -26,9 +26,11 @@ import re
 import shutil
 import sys
 import tarfile
+import threading
 import time
 import zipfile
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 
 from scripts.clean_results_storage import BASE, PARAM_KEYS, RAW_KEYS, process_runs
@@ -84,58 +86,108 @@ def npz_is_simulation(path):
     return bool(keys & RAW_KEYS) and not any(PARAM_KEYS.search(k) for k in keys)
 
 
-def classify(base, repo, cap_bytes, log=lambda message: None):
+def scan(base, handler, workers, log=lambda message: None, interval=10.):
+    """Walk base without following symlinks, handling each directory on a thread pool.
+
+    The walk is limited by per-file and per-directory disk latency, so many directories are
+    listed and handled concurrently. handler(folder, symlinks, files) receives sorted names of
+    symlinks (to files or directories) and regular files in one directory and returns a result;
+    results come back ordered by folder path. Any error aborts the scan (fail closed).
+    """
+    def work(folder):
+        symlinks, files, subdirs = [], [], []
+        with os.scandir(folder) as listing:
+            for item in listing:
+                if item.is_symlink():
+                    symlinks.append(item.name)
+                elif item.is_dir(follow_symlinks=False):
+                    subdirs.append(item.name)
+                else:
+                    files.append(item.name)
+        return folder, subdirs, handler(folder, sorted(symlinks), sorted(files)), len(symlinks)+len(files)
+
+    results = []
+    scanned = 0
+    last_log = time.monotonic()
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    try:
+        pending = {pool.submit(work, base)}
+        while pending:
+            finished, pending = wait(pending, timeout=interval, return_when=FIRST_COMPLETED)
+            for future in finished:
+                folder, subdirs, result, count = future.result()
+                results.append((str(folder), result))
+                scanned += count
+                pending.update(pool.submit(work, folder/name) for name in subdirs)
+            if time.monotonic()-last_log >= interval:
+                last_log = time.monotonic()
+                log(f'{scanned} files classified, {len(pending)} directories queued')
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    pool.shutdown()
+    results.sort(key=lambda item: item[0])
+    return [result for _, result in results]
+
+
+def classify_file(path, rel, cap_bytes, by_length, full_documented):
+    """Return (entry, bytes_hashed, documented_full_hash_or_None) for one regular file."""
+    stat = path.stat()
+    entry = dict(rel=rel, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+    name = path.name
+    lower = name.lower()
+    hashed = 0
+    seen = None
+    if lower.endswith(PARAM_EXT):
+        like = bool(TIER_B_NAME.search(name))
+        if stat.st_size > cap_bytes:
+            entry.update(kind='discard', why='oversize_param_like' if like else 'array')
+        elif lower.endswith('.npz') and npz_is_simulation(path):
+            # Cheap key check first: simulation arrays are never hashed or kept.
+            entry.update(kind='discard', why='simulation')
+        else:
+            hashed = stat.st_size
+            sha = digest(path)
+            entry['sha256'] = sha
+            if sha in full_documented:
+                seen = sha
+            if is_documented(sha, by_length):
+                entry.update(kind='param', tier='A')
+            elif lower.endswith(('.pkl', '.msgpack')) or (like and not npz_is_simulation(path)):
+                entry.update(kind='param', tier='B')
+            else:
+                entry.update(kind='discard', why='tier_c')
+    elif lower.endswith(SKIP_RECORD_EXT):
+        entry.update(kind='discard', why='gif')
+    else:
+        entry.update(kind='record')
+    return entry, hashed, seen
+
+
+def classify(base, repo, cap_bytes, log=lambda message: None, workers=16):
     """Return (entries, summary). Entry kinds: param, record, discard, symlink."""
     by_length = documented_hashes(repo)
     full_documented = set(by_length.get(64, ()))
-    entries = []
-    seen_full = set()
-    count = 0
-    hashed = 0
-    last_log = time.monotonic()
-    for folder, dirs, files in os.walk(base, followlinks=False):
-        dirs.sort()
-        folder = Path(folder)
-        for name in sorted(dirs):
-            if (folder/name).is_symlink():
-                entries.append(dict(rel=str((folder/name).relative_to(base)), kind='symlink', size=0, mtime_ns=0))
-        for name in sorted(files):
+    lock = threading.Lock()
+    total_hashed = [0]
+
+    def handler(folder, symlinks, files):
+        entries = [dict(rel=str((folder/name).relative_to(base)), kind='symlink', size=0, mtime_ns=0) for name in symlinks]
+        seen_here = set()
+        for name in files:
             path = folder/name
-            rel = str(path.relative_to(base))
-            count += 1
-            if time.monotonic()-last_log >= 10:
-                last_log = time.monotonic()
-                log(f'{count} files classified, {hashed/2**30:.1f} GiB hashed, at {rel}')
-            if path.is_symlink():
-                entries.append(dict(rel=rel, kind='symlink', size=0, mtime_ns=0))
-                continue
-            stat = path.stat()
-            entry = dict(rel=rel, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
-            lower = name.lower()
-            if lower.endswith(PARAM_EXT):
-                like = bool(TIER_B_NAME.search(name))
-                if stat.st_size > cap_bytes:
-                    entry.update(kind='discard', why='oversize_param_like' if like else 'array')
-                elif lower.endswith('.npz') and npz_is_simulation(path):
-                    # Cheap key check first: simulation arrays are never hashed or kept.
-                    entry.update(kind='discard', why='simulation')
-                else:
-                    hashed += stat.st_size
-                    sha = digest(path)
-                    entry['sha256'] = sha
-                    if sha in full_documented:
-                        seen_full.add(sha)
-                    if is_documented(sha, by_length):
-                        entry.update(kind='param', tier='A')
-                    elif lower.endswith(('.pkl', '.msgpack')) or (like and not npz_is_simulation(path)):
-                        entry.update(kind='param', tier='B')
-                    else:
-                        entry.update(kind='discard', why='tier_c')
-            elif lower.endswith(SKIP_RECORD_EXT):
-                entry.update(kind='discard', why='gif')
-            else:
-                entry.update(kind='record')
+            entry, hashed, seen = classify_file(path, str(path.relative_to(base)), cap_bytes, by_length, full_documented)
             entries.append(entry)
+            if hashed:
+                with lock:
+                    total_hashed[0] += hashed
+            if seen:
+                seen_here.add(seen)
+        return entries, seen_here
+
+    parts = scan(base, handler, workers, log=lambda m: log(f'{m}, {total_hashed[0]/2**30:.1f} GiB hashed'))
+    entries = sorted((entry for part, _ in parts for entry in part), key=lambda e: e['rel'])
+    seen_full = set().union(*(seen for _, seen in parts)) if parts else set()
     summary = dict(
         files=len(entries),
         documented_full_hashes=len(full_documented),
@@ -192,7 +244,7 @@ def check_no_active(base):
         sys.exit('Refusing: active processes reference ' + ', '.join(sorted(str(p) for p in active)))
 
 
-def build(base, vault, repo, cap_bytes, allow_same_device=False, add_params=False):
+def build(base, vault, repo, cap_bytes, allow_same_device=False, add_params=False, workers=16):
     """Build a new vault, or with add_params add newly qualifying parameter files to an existing one.
 
     The amendment path never recompresses records: it refuses unless the source still has exactly
@@ -212,7 +264,7 @@ def build(base, vault, repo, cap_bytes, allow_same_device=False, add_params=Fals
         sys.exit('Vault is on the same filesystem as the results; pass --allow-same-device to accept this')
     check_no_active(base)
     started = time.time()
-    entries, summary = classify(base, repo, cap_bytes, log=lambda m: print(m, file=sys.stderr, flush=True))
+    entries, summary = classify(base, repo, cap_bytes, log=lambda m: print(m, file=sys.stderr, flush=True), workers=workers)
     groups = {}
     for entry in entries:
         if entry['kind'] == 'record':
@@ -340,32 +392,34 @@ def verify(vault):
     return manifest_hash
 
 
-def unchanged_source(base, vault):
+def unchanged_source(base, vault, workers=16):
     """Return source paths that are new or modified since the build inventory."""
     with gzip.open(vault/'inventory.jsonl.gz', 'rt') as stream:
         known = {row['rel']: (row['size'], row['mtime_ns'], row['kind']) for row in map(json.loads, stream)}
-    changed = []
-    for folder, dirs, files in os.walk(base, followlinks=False):
-        folder = Path(folder)
-        for name in list(dirs)+list(files):
+
+    def handler(folder, symlinks, files):
+        changed = []
+        for name in symlinks:
+            rel = str((folder/name).relative_to(base))
+            if rel not in known or known[rel][2] != 'symlink':
+                changed.append(rel)
+        for name in files:
             path = folder/name
             rel = str(path.relative_to(base))
-            if path.is_symlink():
-                if rel not in known or known[rel][2] != 'symlink':
-                    changed.append(rel)
-            elif path.is_file():
-                stat = path.stat()
-                if known.get(rel, (None, None))[:2] != (stat.st_size, stat.st_mtime_ns):
-                    changed.append(rel)
-    return changed
+            stat = path.stat()
+            if known.get(rel, (None, None))[:2] != (stat.st_size, stat.st_mtime_ns):
+                changed.append(rel)
+        return changed
+
+    return sorted(rel for part in scan(base, handler, workers) for rel in part)
 
 
-def purge(base, vault, confirm, apply):
+def purge(base, vault, confirm, apply, workers=16):
     base = base.resolve()
     vault = vault.resolve()
     manifest_hash = verify(vault)
     check_no_active(base)
-    changed = unchanged_source(base, vault)
+    changed = unchanged_source(base, vault, workers)
     if changed:
         sys.exit(f'Refusing: {len(changed)} source files are new or changed since the build, e.g. {changed[:10]}')
     children = sorted(base.iterdir())
@@ -398,6 +452,7 @@ def main(argv=None):
     p.add_argument('--max-param-mb', type=float, default=100.)
     p.add_argument('--allow-same-device', action='store_true')
     p.add_argument('--add-params', action='store_true', help='build: add newly qualifying parameter files to an existing vault')
+    p.add_argument('--workers', type=int, default=16, help='concurrent directory scans (disk-latency bound)')
     p.add_argument('--apply', action='store_true')
     p.add_argument('--confirm-delete')
     a = p.parse_args(argv)
@@ -408,7 +463,7 @@ def main(argv=None):
         p.error('--vault is required')
     cap = int(a.max_param_mb*2**20)
     if a.stage == 'plan':
-        entries, summary = classify(base, a.repo, cap, log=lambda m: print(m, file=sys.stderr, flush=True))
+        entries, summary = classify(base, a.repo, cap, log=lambda m: print(m, file=sys.stderr, flush=True), workers=a.workers)
         report(entries, base)
         print(f"documented 64-hex hashes: {summary['documented_full_hashes_found']} found in results, "
               f"{len(summary['documented_full_hashes_missing'])} not present")
@@ -419,11 +474,11 @@ def main(argv=None):
     with open(f'/tmp/r-elegans-vault-{os.getuid()}.lock', 'a+') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if a.stage == 'build':
-            build(base, a.vault, a.repo, cap, a.allow_same_device, a.add_params)
+            build(base, a.vault, a.repo, cap, a.allow_same_device, a.add_params, a.workers)
         elif a.stage == 'verify':
             verify(a.vault)
         else:
-            purge(base, a.vault, a.confirm_delete, a.apply)
+            purge(base, a.vault, a.confirm_delete, a.apply, a.workers)
 
 
 if __name__ == '__main__':

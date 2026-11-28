@@ -206,3 +206,46 @@ def test_add_params_refuses_missing_vault_and_changed_records(tmp_path):
     (base/'run1/new-log.jsonl').write_text('{}\n')
     with pytest.raises(SystemExit):
         vault.build(base, target, repo, 2**20, allow_same_device=True, add_params=True)
+
+
+def test_classification_is_independent_of_worker_count(tmp_path):
+    base, repo = make_tree(tmp_path)
+    for index in range(30):                                   # many small directories to exercise the pool
+        npz(base/f'lineage/level-{index}/network-{index:03d}.npz', 'chemical')
+        (base/f'lineage/level-{index}/log.json').write_text('{}')
+    (base/'linked').symlink_to(tmp_path)
+    one, summary_one = vault.classify(base, repo, 2**20, workers=1)
+    many, summary_many = vault.classify(base, repo, 2**20, workers=8)
+    assert one == many and summary_one == summary_many
+    assert [e['rel'] for e in one] == sorted(e['rel'] for e in one)
+    assert any(e['rel'] == 'linked' and e['kind'] == 'symlink' for e in one)
+    assert vault.classify(base, repo, 2**20, workers=1)[0] == vault.classify(base, repo, 2**20, workers=3)[0]
+
+
+def test_scan_fails_closed_on_unreadable_directory(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip('root can read everything')
+    base, repo = make_tree(tmp_path)
+    locked = base/'locked'; locked.mkdir(); (locked/'x.json').write_text('{}')
+    locked.chmod(0)
+    try:
+        with pytest.raises(PermissionError):
+            vault.classify(base, repo, 2**20, workers=4)
+    finally:
+        locked.chmod(0o755)
+
+
+def test_unchanged_source_detects_changes_with_workers(tmp_path):
+    base, repo = make_tree(tmp_path)
+    target = build(tmp_path, base, repo)
+    assert vault.unchanged_source(base, target, workers=4) == []
+    (base/'run2/new.json').write_text('{}')
+    assert vault.unchanged_source(base, target, workers=4) == ['run2/new.json']
+
+
+def test_heartbeat_reports_progress(tmp_path):
+    base, repo = make_tree(tmp_path)
+    messages = []
+    results = vault.scan(base, lambda folder, links, files: len(files), 2, log=messages.append, interval=0.0)
+    assert sum(results) == len(list(p for p in base.rglob('*') if p.is_file()))
+    assert messages == [] or 'files classified' in messages[0]
