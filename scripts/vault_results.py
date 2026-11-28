@@ -34,7 +34,7 @@ from datetime import datetime, timezone
 from scripts.clean_results_storage import BASE, PARAM_KEYS, RAW_KEYS, process_runs
 
 REPO = Path(__file__).resolve().parents[1]
-TIER_B_NAME = re.compile(r'best|final|selected|winner|parent|origin|initial|baseline|checkpoint|actor|network|optimizer|rng|cma', re.I)
+TIER_B_NAME = re.compile(r'best|final|selected|winner|parent|origin|initial|baseline|checkpoint|actor|network|optimizer|rng|cma|coordinates|search_state|parameter', re.I)
 HEX = re.compile(r'(?<![0-9A-Fa-f])([0-9a-f]{8,64})(?![0-9A-Fa-f])')
 PARAM_EXT = ('.npz', '.pkl', '.msgpack')
 SKIP_RECORD_EXT = ('.gif',)
@@ -192,12 +192,20 @@ def check_no_active(base):
         sys.exit('Refusing: active processes reference ' + ', '.join(sorted(str(p) for p in active)))
 
 
-def build(base, vault, repo, cap_bytes, allow_same_device=False):
+def build(base, vault, repo, cap_bytes, allow_same_device=False, add_params=False):
+    """Build a new vault, or with add_params add newly qualifying parameter files to an existing one.
+
+    The amendment path never recompresses records: it refuses unless the source still has exactly
+    the records the original build archived, and it leaves VERIFIED.json removed until re-verified.
+    """
     base = base.resolve()
     vault = vault.resolve()
     if base == vault or base in vault.parents or vault in base.parents:
         sys.exit('Vault must be outside the results directory')
-    if vault.exists() and any(vault.iterdir()):
+    if add_params:
+        if not (vault/'MANIFEST.jsonl').exists() or not (vault/'summary.json').exists():
+            sys.exit('--add-params needs an existing built vault')
+    elif vault.exists() and any(vault.iterdir()):
         sys.exit(f'Vault {vault} exists and is not empty')
     vault.mkdir(parents=True, exist_ok=True)
     if not allow_same_device and vault.stat().st_dev == base.stat().st_dev:
@@ -205,6 +213,18 @@ def build(base, vault, repo, cap_bytes, allow_same_device=False):
     check_no_active(base)
     started = time.time()
     entries, summary = classify(base, repo, cap_bytes, log=lambda m: print(m, file=sys.stderr, flush=True))
+    groups = {}
+    for entry in entries:
+        if entry['kind'] == 'record':
+            groups.setdefault(top_level(entry['rel']), []).append(entry)
+    if add_params:
+        old = json.loads((vault/'summary.json').read_text())
+        if {name: len(rows) for name, rows in groups.items()} != old['record_groups']:
+            sys.exit('Source records differ from the original build; rebuild the vault instead of amending it')
+        old_manifest = {row['path']: row for row in map(json.loads, (vault/'MANIFEST.jsonl').read_text().splitlines())}
+        previous_unique = old['unique_param_files']
+        if (vault/'VERIFIED.json').exists():
+            (vault/'VERIFIED.json').unlink()      # the amended vault must be verified again
     write_jsonl(vault/'inventory.jsonl.gz', entries, compressed=True)
 
     params = {}
@@ -215,10 +235,12 @@ def build(base, vault, repo, cap_bytes, allow_same_device=False):
             row['paths'].append(entry['rel'])
             if entry['tier'] == 'A':
                 row['tier'] = 'A'
-    (vault/'params').mkdir()
+    (vault/'params').mkdir(exist_ok=True)
     for sha, row in sorted(params.items()):
         source = base/row['paths'][0]
         target = vault/'params'/(sha+row['ext'])
+        if add_params and target.exists():
+            continue        # content-addressed: same name means same content
         temporary = target.with_name(target.name+'.tmp')
         shutil.copyfile(source, temporary)
         if digest(temporary) != sha:
@@ -226,26 +248,32 @@ def build(base, vault, repo, cap_bytes, allow_same_device=False):
         os.replace(temporary, target)
     write_jsonl(vault/'params_index.jsonl', params.values())
 
-    groups = {}
-    for entry in entries:
-        if entry['kind'] == 'record':
-            groups.setdefault(top_level(entry['rel']), []).append(entry)
-    (vault/'records').mkdir()
-    record_counts = {}
-    for name, rows in sorted(groups.items()):
-        with tarfile.open(vault/'records'/(name+'.tar.gz'), 'w:gz', compresslevel=4) as tar:
-            for row in rows:
-                tar.add(base/row['rel'], arcname=row['rel'], recursive=False)
-        record_counts[name] = len(rows)
+    if add_params:
+        record_counts = old['record_groups']
+    else:
+        (vault/'records').mkdir()
+        record_counts = {}
+        for name, rows in sorted(groups.items()):
+            with tarfile.open(vault/'records'/(name+'.tar.gz'), 'w:gz', compresslevel=4) as tar:
+                for row in rows:
+                    tar.add(base/row['rel'], arcname=row['rel'], recursive=False)
+            record_counts[name] = len(rows)
 
     kinds = Counter(e['kind'] for e in entries)
-    summary.update(
-        built_utc=now(), base=str(base), size_cap_bytes=cap_bytes, repo=str(repo),
+    fields = dict(
+        base=str(base), size_cap_bytes=cap_bytes, repo=str(repo),
         kinds=dict(kinds), unique_param_files=len(params), record_groups=record_counts,
         discarded_bytes=sum(e['size'] for e in entries if e['kind'] == 'discard'),
         discarded_by_reason=dict(Counter(e['why'] for e in entries if e['kind'] == 'discard')),
-        build_seconds=round(time.time()-started, 1),
     )
+    if add_params:
+        old.update(fields)
+        old.setdefault('amendments', []).append(dict(
+            utc=now(), added_unique_param_files=len(params)-previous_unique, note='keep patterns broadened',
+            tier_b_pattern=TIER_B_NAME.pattern))
+        summary = old
+    else:
+        summary.update(fields, built_utc=now(), build_seconds=round(time.time()-started, 1))
     (vault/'summary.json').write_text(json.dumps(summary, indent=1, sort_keys=True))
     (vault/'VAULT_README.txt').write_text(
         'Learned parameters and records vaulted from the results directory (user instruction 2026-11-28).\n'
@@ -253,16 +281,25 @@ def build(base, vault, repo, cap_bytes, allow_same_device=False):
         'records/<run>.tar.gz: every non-array file of that run (gif files excluded).\n'
         'inventory.jsonl.gz: every source file with size, mtime and classification.\n'
         'Simulation arrays and per-candidate optimizer evaluations were not kept; raw evidence from them is unavailable.\n'
-        'MANIFEST.jsonl/MANIFEST.sha256 hash every vault file; run `python -m scripts.vault_results verify`.\n')
-    write_manifest(vault)
-    print(f'Vault built: {vault} ({sum(1 for _ in vault.rglob("*"))} paths); next: verify, copy off-machine, then purge')
+        'MANIFEST.jsonl/MANIFEST.sha256 hash every vault file; run `python -m scripts.vault_results verify`.\n'
+        'summary.json "amendments" lists later additions of parameter files (records were not rebuilt).\n')
+    # Parameter files are content-addressed and record archives are unchanged in an amendment, so
+    # their manifest hashes are reused; `verify` re-hashes every file regardless.
+    reuse = {path: row for path, row in old_manifest.items()
+             if path.startswith(('params/', 'records/'))} if add_params else None
+    write_manifest(vault, reuse)
+    print(f'Vault {"amended" if add_params else "built"}: {vault} ({sum(1 for _ in vault.rglob("*"))} paths); '
+          'next: verify, copy off-machine, then purge')
 
 
-def write_manifest(vault):
+def write_manifest(vault, reuse=None):
     rows = []
     for path in sorted(vault.rglob('*')):
         if path.is_file() and path.name not in MANIFEST_EXCLUDED:
-            rows.append(dict(path=str(path.relative_to(vault)), size=path.stat().st_size, sha256=digest(path)))
+            rel = str(path.relative_to(vault))
+            size = path.stat().st_size
+            known = (reuse or {}).get(rel)
+            rows.append(dict(path=rel, size=size, sha256=known['sha256'] if known and known['size'] == size else digest(path)))
     write_jsonl(vault/'MANIFEST.jsonl', rows)
     (vault/'MANIFEST.sha256').write_text(digest(vault/'MANIFEST.jsonl')+'\n')
 
@@ -360,6 +397,7 @@ def main(argv=None):
     p.add_argument('--repo', type=Path, default=REPO)
     p.add_argument('--max-param-mb', type=float, default=100.)
     p.add_argument('--allow-same-device', action='store_true')
+    p.add_argument('--add-params', action='store_true', help='build: add newly qualifying parameter files to an existing vault')
     p.add_argument('--apply', action='store_true')
     p.add_argument('--confirm-delete')
     a = p.parse_args(argv)
@@ -381,7 +419,7 @@ def main(argv=None):
     with open(f'/tmp/r-elegans-vault-{os.getuid()}.lock', 'a+') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if a.stage == 'build':
-            build(base, a.vault, a.repo, cap, a.allow_same_device)
+            build(base, a.vault, a.repo, cap, a.allow_same_device, a.add_params)
         elif a.stage == 'verify':
             verify(a.vault)
         else:

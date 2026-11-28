@@ -2,6 +2,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import tarfile
 import zipfile
 
@@ -172,3 +173,36 @@ def test_purge_refuses_active_runs_and_unlinks_symlinks_without_following(tmp_pa
     assert (outside/'keep.txt').read_text() == 'precious' and not os.path.lexists(base/'linked')
     inventory = [json.loads(line) for line in gzip.open(target/'inventory.jsonl.gz', 'rt')]
     assert any(row['kind'] == 'symlink' and row['rel'] == 'linked' for row in inventory)
+
+
+def test_add_params_amends_existing_vault_without_touching_records(tmp_path, monkeypatch):
+    base, repo = make_tree(tmp_path)
+    npz(base/'run1/coordinates.npz', 'coords')
+    original = vault.TIER_B_NAME
+    monkeypatch.setattr(vault, 'TIER_B_NAME', re.compile('best|final|actor'))
+    target = build(tmp_path, base, repo)
+    vault.verify(target)
+    before = {p.name for p in (target/'params').iterdir()}
+    tar = target/'records/run1.tar.gz'
+    stat = tar.stat()
+    monkeypatch.setattr(vault, 'TIER_B_NAME', original)
+    vault.build(base, target, repo, 2**20, allow_same_device=True, add_params=True)
+    added = {p.name for p in (target/'params').iterdir()} - before
+    assert added == {vault.digest(base/'run1/coordinates.npz')+'.npz'}
+    assert not (target/'VERIFIED.json').exists()                  # must be verified again
+    assert (tar.stat().st_size, tar.stat().st_mtime_ns) == (stat.st_size, stat.st_mtime_ns)
+    summary = json.loads((target/'summary.json').read_text())
+    assert summary['amendments'][0]['added_unique_param_files'] == 1
+    assert vault.verify(target) and (target/'VERIFIED.json').exists()
+    index = [json.loads(line) for line in (target/'params_index.jsonl').read_text().splitlines()]
+    assert any('run1/coordinates.npz' in row['paths'] for row in index)
+
+
+def test_add_params_refuses_missing_vault_and_changed_records(tmp_path):
+    base, repo = make_tree(tmp_path)
+    with pytest.raises(SystemExit):
+        vault.build(base, tmp_path/'nothing', repo, 2**20, allow_same_device=True, add_params=True)
+    target = build(tmp_path, base, repo)
+    (base/'run1/new-log.jsonl').write_text('{}\n')
+    with pytest.raises(SystemExit):
+        vault.build(base, target, repo, 2**20, allow_same_device=True, add_params=True)
