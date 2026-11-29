@@ -14970,3 +14970,37 @@ values and model hashes. Four of five folds selected the parent unchanged, so th
 heldout losses are parent values; only fold 2 (train 1.0273447422 -> 1.0269522392) is
 informative and its parent heldout loss is unavailable. The server review bundle is at
 /tmp/e130-review (user-run; contents not yet transferred).
+
+
+## 2026-11-28 — Results vault built, amended and verified on server and Mac (user-reported; purge pending)
+
+Outcome of the planned vault (entry above), from user-pasted server/Mac output; no
+independent retrieval. Plan classification (parallel-scan version not yet used):
+simulation arrays 392.98 GiB (51,577 files), other arrays over 100 MB 193.35 GiB (878),
+gif 13.59 GiB, oversize parameter-like (best_training_trace.npz) 8.08 GiB (41), tier-C
+per-candidate files 4.39 GiB (87,039), parameters tier A 0.61 GiB (12,194) and tier B
+5.70 GiB (82,975) = 7,528 unique after content dedup (0.907 GiB), records 50.79 GiB
+(520,981 files). 80 documented 64-hex hashes were found in the results and 1,795 were not
+present (includes dataset/source/receipt hashes and arrays removed by earlier cleanup;
+not individually reviewed).
+
+Tier-C review showed coordinates.npz (3,454), search_state.npz (1,172) and
+parameter_coverage.npz (811) were being discarded; keep patterns were broadened and the
+vault amended in place (`build --add-params`; records not rebuilt): +3,311 unique
+parameter files, 10,839 total. Discarded by design: state-N.npz simulation states
+(74,585), validation-state-*, responses.npz, chunk-N.npz, period-*.npz assay arrays.
+About 920 tier-C files in unseen name patterns were not reviewed.
+
+Key checkpoints confirmed present in the vault by full hash: E062 16146cc5…, E071 8e26b5d0…,
+E098 95097d5b…, E099 57fc914e…, E128 f626ded0….
+
+Verification: server vault /data/carsonc/r-elegans-vault-20261128 verified "10993 files,
+21.805 GiB, manifest b475076e3bef"; copy to the Mac (OneDrive CloudStorage folder
+r-elegans/vault-20261128) verified with the same line. The first server walk ran ~43 files/s
+at ~1% CPU (disk-latency bound); the thread-pool scan (24 workers) reached ~200 files/s.
+Tooling commits: vault tool d2b8a5a, heartbeat 65a4fbd, amendment 9f81de6, parallel scan
+8d34cf0, verify without a results directory f148f0e.
+
+Not done: purge of /home/carsonc/r-elegans-results (671G) has not been run; no space
+reclaimed yet. Simulation arrays and per-candidate evaluations will be unavailable for
+re-audit after purge. E130 component review and the project rethink remain open.
