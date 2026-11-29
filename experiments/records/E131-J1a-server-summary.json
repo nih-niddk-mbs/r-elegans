@@ -2,27 +2,204 @@
   "experiment": "E131-J1a",
   "recorded_date": "2026-11-29",
   "evidence": "User-pasted server output (stage, preflight tail, budget receipt, scoreboard.md and a scoreboard.json readout) from /home/carsonc/r-elegans-results/behavior-scoreboard-20261129T183506Z-1621857. Not independently retrieved; no trajectories saved by design.",
-  "execution": {"stage": "FINISHED", "status": "finished", "all_tasks_complete": true, "tasks_planned": 207, "tasks_with_record": 207, "task_errors": 0, "elapsed_minutes": 57.3404571562695, "allowance_minutes": 180, "abort_reason": null, "workers": 12, "steady_rate_s_per_simulated_s": 3.07, "preflight": "PREFLIGHT OK, nine variants ran", "reference_neuron": "RMDR", "gains": [1.9577737586748993, 1.7875085509771405, 0.7334825204615432]},
+  "execution": {
+    "stage": "FINISHED",
+    "status": "finished",
+    "all_tasks_complete": true,
+    "tasks_planned": 207,
+    "tasks_with_record": 207,
+    "task_errors": 0,
+    "elapsed_minutes": 57.3404571562695,
+    "allowance_minutes": 180,
+    "abort_reason": null,
+    "workers": 12,
+    "steady_rate_s_per_simulated_s": 3.07,
+    "preflight": "PREFLIGHT OK, nine variants ran",
+    "reference_neuron": "RMDR",
+    "gains": [
+      1.9577737586748993,
+      1.7875085509771405,
+      0.7334825204615432
+    ]
+  },
   "evaluator_validity": {
     "e071_reproduction": "median body frequency 1.8727 Hz, relative deviation 2.18e-05; regional minimum cycle excursions relative deviations 1.14e-06, 1.16e-07, 3.76e-07 against .00316677/.03875394/.01320867 rad (acceptance was 2% and 5%); E071-style pass true, refinement true, held-voltage control true",
     "e099_agreement": "median 1.9763 Hz and minimum cycles .00362/.03650/.01290 rad against the saved E099 1.9772 Hz and .003624/.036498/.012898 rad (different job, so a close agreement rather than a bitwise one)",
     "e103_full_polarity_agreement": "polarized E099 gives 2.2727 Hz (ratio 1.150) and cycle ratios .011/.347/.247 against the saved E103 full-polarity row 1.151 and .01/.35/.25"
   },
   "models": {
-    "e071": {"median_hz": 1.8727, "min_cycle_rad": [0.00317, 0.03875, 0.01321], "absolute_gate": true, "e071_style_pass": true, "held_ok": true, "polarity_compliance": 0.743, "bias_cells": 0, "robust_passed_of_3": {"density-1pct": 0, "density-3pct": 1, "density-10pct": 0, "edges-3pct": 2, "all-3pct": 0}},
-    "e099": {"median_hz": 1.9763, "min_cycle_rad": [0.00362, 0.03650, 0.01290], "absolute_gate": true, "e071_style_pass": false, "held_ok": true, "polarity_compliance": 0.743, "bias_cells": 0, "robust_passed_of_3": {"density-1pct": 1, "density-3pct": 1, "density-10pct": 0, "edges-3pct": 3, "all-3pct": 0}, "note": "fails at least one non-ordinary case; the failing case was not in the extract"},
-    "e099_polarized": {"median_hz": 2.2727, "min_cycle_rad": [0.00004, 0.01265, 0.00318], "absolute_gate": false, "e071_style_pass": false, "held_ok": true, "polarity_compliance": 1.0, "bias_cells": 0, "robust_passed_of_3": {"density-1pct": 0, "density-3pct": 0, "density-10pct": 0, "edges-3pct": 0, "all-3pct": 0}},
-    "mac_rhythm_v1": {"median_hz": 4.5977, "min_cycle_rad": [0.0, 0.00014, 0.00183], "absolute_gate": false, "polarity_compliance": 0.743, "bias_cells": 296, "bias_max_abs_pA": 0.06913212686777115},
-    "mac_rhythm_v1-zerobias": {"median_hz": 4.5872, "min_cycle_rad": [0.0, 0.00051, 0.00191], "absolute_gate": false},
-    "mac_rhythm_v1_polarized": {"median_hz": 4.5352, "min_cycle_rad": [0.0, 0.00007, 0.00183], "absolute_gate": false, "polarity_compliance": 1.0},
-    "mac_rhythm_v1_polarized-zerobias": {"median_hz": 4.5455, "min_cycle_rad": [0.0, 0.00008, 0.00176], "absolute_gate": false},
-    "e128_parent_network": {"median_hz": 4.5352, "min_cycle_rad": [0.0, 0.00007, 0.00183], "absolute_gate": false, "polarity_compliance": 1.0, "note": "identical to mac_rhythm_v1_polarized to the printed digits: the E128 parent is the pre-atlas initialization"},
-    "e128_parent_network-zerobias": {"median_hz": 4.5455, "min_cycle_rad": [0.0, 0.00008, 0.00176], "absolute_gate": false},
+    "e071": {
+      "median_hz": 1.8727,
+      "min_cycle_rad": [
+        0.00317,
+        0.03875,
+        0.01321
+      ],
+      "absolute_gate": true,
+      "e071_style_pass": true,
+      "held_ok": true,
+      "polarity_compliance": 0.743,
+      "bias_cells": 0,
+      "robust_passed_of_3": {
+        "density-1pct": 0,
+        "density-3pct": 1,
+        "density-10pct": 0,
+        "edges-3pct": 2,
+        "all-3pct": 0
+      }
+    },
+    "e099": {
+      "median_hz": 1.9763,
+      "min_cycle_rad": [
+        0.00362,
+        0.0365,
+        0.0129
+      ],
+      "absolute_gate": true,
+      "e071_style_pass": false,
+      "held_ok": true,
+      "polarity_compliance": 0.743,
+      "bias_cells": 0,
+      "robust_passed_of_3": {
+        "density-1pct": 1,
+        "density-3pct": 1,
+        "density-10pct": 0,
+        "edges-3pct": 3,
+        "all-3pct": 0
+      },
+      "note": "fails at least one non-ordinary case; the failing case was not in the extract"
+    },
+    "e099_polarized": {
+      "median_hz": 2.2727,
+      "min_cycle_rad": [
+        4e-05,
+        0.01265,
+        0.00318
+      ],
+      "absolute_gate": false,
+      "e071_style_pass": false,
+      "held_ok": true,
+      "polarity_compliance": 1.0,
+      "bias_cells": 0,
+      "robust_passed_of_3": {
+        "density-1pct": 0,
+        "density-3pct": 0,
+        "density-10pct": 0,
+        "edges-3pct": 0,
+        "all-3pct": 0
+      }
+    },
+    "mac_rhythm_v1": {
+      "median_hz": 4.5977,
+      "min_cycle_rad": [
+        0.0,
+        0.00014,
+        0.00183
+      ],
+      "absolute_gate": false,
+      "polarity_compliance": 0.743,
+      "bias_cells": 296,
+      "bias_max_abs_pA": 0.06913212686777115
+    },
+    "mac_rhythm_v1-zerobias": {
+      "median_hz": 4.5872,
+      "min_cycle_rad": [
+        0.0,
+        0.00051,
+        0.00191
+      ],
+      "absolute_gate": false
+    },
+    "mac_rhythm_v1_polarized": {
+      "median_hz": 4.5352,
+      "min_cycle_rad": [
+        0.0,
+        7e-05,
+        0.00183
+      ],
+      "absolute_gate": false,
+      "polarity_compliance": 1.0
+    },
+    "mac_rhythm_v1_polarized-zerobias": {
+      "median_hz": 4.5455,
+      "min_cycle_rad": [
+        0.0,
+        8e-05,
+        0.00176
+      ],
+      "absolute_gate": false
+    },
+    "e128_parent_network": {
+      "median_hz": 4.5352,
+      "min_cycle_rad": [
+        0.0,
+        7e-05,
+        0.00183
+      ],
+      "absolute_gate": false,
+      "polarity_compliance": 1.0,
+      "note": "identical to mac_rhythm_v1_polarized to the printed digits: the E128 parent is the pre-atlas initialization"
+    },
+    "e128_parent_network-zerobias": {
+      "median_hz": 4.5455,
+      "min_cycle_rad": [
+        0.0,
+        8e-05,
+        0.00176
+      ],
+      "absolute_gate": false
+    },
     "robust_passed_of_3_for_all_mac_and_e128_variants": 0
   },
   "bias": "296 cells carry nonzero compensation bias, at most 0.069 pA; zeroing it changes the gait metrics only marginally (4.5352 to 4.5455 Hz), so the bias is not what limits these models",
   "correction": "The preflight refusal ('Zero-bias network required') led me to say on 2026-11-29 that the atlas lineage leans on injected currents. The measured bias is tiny and its removal barely matters; that statement is withdrawn.",
   "interpretation": "The evaluator reproduces three earlier results (E071, E099, E103 full polarity). Only the E071 lineage has the water gait; data polarity removes it; the Mac and pre-atlas networks oscillate at about 4.5 Hz (2.5 times the band) with negligible tail and middle bends. E071 passes the absolute gate in only 3 of 15 perturbed runs, but its tail margin is about 5% above the .003 rad threshold, so whether that is gait loss or threshold margin needs the per-run values, which were not in the extract.",
-  "unavailable": ["Which non-ordinary case(s) E099 fails", "Per-run robustness values (tail excursion and frequency under perturbation)", "Atlas-fit networks (E102/E104/E113+ fits): the E128 parent is pre-atlas, so no fitted-atlas network was scored", "Peptide dynamics were not simulated", "Raw trajectories (not saved by design)"],
-  "claims_not_made": "No fitting, start/stop, propulsion, imaging or biological claim. Gains and sensory configuration are E071's for every model."
+  "unavailable": [
+    "Which non-ordinary case(s) E099 fails",
+    "Per-run robustness values (tail excursion and frequency under perturbation)",
+    "Atlas-fit networks (E102/E104/E113+ fits): the E128 parent is pre-atlas, so no fitted-atlas network was scored",
+    "Peptide dynamics were not simulated",
+    "Raw trajectories (not saved by design)"
+  ],
+  "claims_not_made": "No fitting, start/stop, propulsion, imaging or biological claim. Gains and sensory configuration are E071's for every model.",
+  "followup_readout_2026-11-29": {
+    "evidence": "User-pasted per-run readout for e071 and e099 from the same run folder",
+    "e071_cases": "all six active cases pass; frequencies 1.8692-1.8797 Hz; minimum cycles .00316-.00317/.0387-.03875/.01319-.01321 rad; voltage-plus and voltage-minus identical to ordinary at printed precision; held-voltage zero cycles",
+    "e071_perturbed_15": {
+      "lost_rhythm_entirely": [
+        "density-1pct seeds 0,1",
+        "density-3pct seed 1",
+        "density-10pct seeds 0,1",
+        "all-3pct seeds 1,2"
+      ],
+      "rhythm_retained_but_gate_failed": {
+        "density-1pct seed 2": "1.6556 Hz, tail .00298",
+        "density-3pct seed 0": "2.2727 Hz, tail .00249",
+        "density-10pct seed 2": "2.1645 Hz, tail .00228",
+        "all-3pct seed 0": "1.8587 Hz, tail .00221",
+        "edges-3pct seed 0": "1.8797 Hz, tail .00277"
+      },
+      "passed": [
+        "density-3pct seed 2 (1.7065 Hz, tail .0031)",
+        "edges-3pct seed 1 (tail .00332)",
+        "edges-3pct seed 2 (tail .00319)"
+      ]
+    },
+    "e099_perturbed_15": {
+      "lost_rhythm_entirely": "the same seeds as e071 (density-1pct 0,1; density-3pct 1; density-10pct 0,1; all-3pct 1,2)",
+      "retained_but_failed": [
+        "density-3pct seed 0 (2.381 Hz)",
+        "density-10pct seed 2 (2.3474 Hz)",
+        "all-3pct seed 0 (2.0 Hz, tail .00257)"
+      ],
+      "passed": [
+        "density-1pct seed 2",
+        "density-3pct seed 2",
+        "edges-3pct seeds 0,1,2"
+      ]
+    },
+    "e099_case_detail": "fails only the neural-half timing band: 1.9841 Hz against the 1.98 Hz edge; amplitudes pass in every case",
+    "interpretation": "Loss of the rhythm is common (7 of 15 for each model), occurs at 1% log noise on unknown channel densities, and affects the same noise realizations in E071 and E099, so a few stiff directions in density space dominate; connection-strength noise at 3% is tolerated. The earlier suggestion that E071 failures might be mere threshold margin is rejected for the lost-rhythm runs.",
+    "next": "E132a gait sensitivity map: coherent 5% shifts of coordinate groups (channel type, cell class densities, outgoing/incoming chemical strengths, gap junctions) to locate the stiff and sloppy directions"
+  }
 }

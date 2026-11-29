@@ -15170,3 +15170,18 @@ raw trajectories. Decision: keep the evaluator as the fast behavior screen (abou
 tasks in under an hour). No behavior, start/stop, propulsion or imaging claim. Next proposals (not launched): a
 follow-up readout of the per-run robustness and E099 case values; scoring atlas-fit networks; and a robust-gait search
 from the E071/E099 lineage with margin under perturbation as the objective (E132, to be planned).
+
+
+## 2026-11-29 — E131-J1a follow-up readout: the gait is fragile in a few directions (user-reported)
+
+Evidence: user-pasted per-run readout (e071 and e099) from behavior-scoreboard-20261129T183506Z-1621857; recorded in
+`experiments/records/E131-J1a-server-summary.json` (followup_readout_2026-11-29). E071 cases: all six active cases pass
+(1.8692-1.8797 Hz; excursions .00316-.00317/.0387-.03875/.01319-.01321 rad), initial-voltage perturbations identical to
+ordinary at the printed precision, held control zero. Of 15 perturbed E071 runs, 7 lose the rhythm entirely (frequency
+undefined, zero bend), including density noise of only 1% (log sigma) on 2 of 3 seeds; 5 keep a rhythm but fail the gate
+(frequency 1.66-2.27 Hz and/or tail .0022-.0030 rad); 3 pass. Connection-strength noise (3%) is tolerated (3 of 3 keep a
+rhythm, 2 pass). E099 behaves alike and loses the rhythm for the SAME seeds, so the noise directions matter: a few stiff
+directions in density space dominate. E099's only case failure is neural-half at 1.9841 Hz against the 1.98 Hz band edge
+(amplitudes pass). Interpretation: the earlier fits that moved thousands of densities were crossing these stiff
+directions; the earlier "threshold margin" alternative is rejected for the lost-rhythm runs. Decision: map the stiff and
+sloppy directions (E132a sensitivity map) before any search. No fitting, start/stop or imaging claim.
