@@ -15075,3 +15075,17 @@ perturbations, behavior states) enter as pre-registered qualitative gates and ar
 admitted. Gait is a hard gate with a robustness check. J0 builds and tests the evaluator locally; J1 reproduces
 known E071, E099 and E128 numbers (invalid evaluator if not) and then scores six existing models on every
 family; the joint fit (E132) is planned only after J1. No server run, fitting, or behavior claim yet.
+
+
+## 2026-11-29 — Goal clarified (H2.0): behaving worm first, imaging as a selector
+
+User direction: what is wanted is a fully functioning, behaving worm constrained somewhat by imaging data; imaging
+is not fitted, only used if it helps select or pin down parameter regimes. This answers the open goal question and
+supersedes H1.3 and the earlier "fit everything at once" wording. Supporting evidence from the record: E050-E053
+(joint calcium plus bend-statistics fit from winner7001) lost the sustained rhythm (E054; density scales implicated
+in E065), imaging frames (about 0.6 s) cannot resolve the 1.8 Hz undulation, and E103 showed polarity edits alone
+break the legacy gait; the atlas lineage never had a gait (descends from mac_rhythm_v1_polarized). Not shown: that
+imaging and behavior intrinsically conflict. Structure: hard behavior gates (robust gait, then H1.2 start/stop),
+an ensemble of behavior-valid robust candidates, imaging scores used for ranking/weighting with held-out animals
+testing generalization, polarity as a reported prior. E131 plan revised accordingly (no run yet); J1 scoreboard
+unchanged. Open choice for the user: polarity as a hard constraint (E103 direction) or a soft prior.

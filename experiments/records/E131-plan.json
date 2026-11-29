@@ -15,14 +15,54 @@
     "source": "verified vault /data/carsonc/r-elegans-vault-20261128 (params/<sha256>.npz) and the Mac copy; each hash is checked before use; missing files are reported, never substituted"
   },
   "families_and_term_forms": [
-    {"family": "anatomy_and_transmitters (polarity)", "form": "hard constraint + metric", "metrics": "fraction of determined edges whose reversal sign matches the data polarity; topology exactness; undetermined/conflict edges reported separately", "readiness": "ready"},
-    {"family": "single_cell_electrophysiology", "form": "likelihood where recordings exist", "metrics": "clamp-current error for the cells with admitted recordings (AWCON, RMD, VD05 and other manifest items) using existing conductance_fitting tools", "readiness": "ready for the cells with data; others reported as uncovered"},
-    {"family": "paired_calcium_and_behavior", "form": "exploratory joint statistics (E050 definition)", "metrics": "calcium CV/lag-correlation and five unsigned chord-bend mean/std statistics on the frozen date-group splits (17/2/2)", "readiness": "ready; not a calibrated likelihood; condition mismatch (2% agar vs water body) stated"},
-    {"family": "randi_atlas_stimulus_response", "form": "pair statistics", "metrics": "E124 animal-grouped folds (87 animals), fine clock, per-fold and per-animal scores", "readiness": "ready (E128/E130 pipeline); costly"},
-    {"family": "body_and_medium_gait", "form": "hard gates plus robustness", "metrics": "E071 gates: all six regional-frequency medians in 1.62-1.98 Hz, regional cycle excursions >= .003 rad, held-voltage zero-cycle control, neural/body refinement agreement; robustness = same gates under +/-1 mV initial perturbation and small parameter noise", "readiness": "needs a peptide-plus-body coupled rollout (new code)"},
-    {"family": "sensory_transduction", "form": "qualitative gates", "metrics": "E048 proxy cue response direction and recovery; blocked and sham controls", "readiness": "quantitative benchmarks not yet extracted/admitted; gates only"},
-    {"family": "genetic_and_circuit_perturbations", "form": "qualitative gates", "metrics": "literature phenotype checks (e.g. B-motor silencing, AVB pathway) via deterministic intervention maps", "readiness": "no matched quantitative cohorts; gate definitions to be pre-registered from the ledger candidates"},
-    {"family": "action_states_and_behavior", "form": "H1.2 gates", "metrics": "start/sustain/stop/restart with controls; expected to fail for all current models", "readiness": "reported, not required to pass at this stage"}
+    {
+      "family": "anatomy_and_transmitters (polarity)",
+      "form": "hard constraint + metric",
+      "metrics": "fraction of determined edges whose reversal sign matches the data polarity; topology exactness; undetermined/conflict edges reported separately",
+      "readiness": "ready"
+    },
+    {
+      "family": "single_cell_electrophysiology",
+      "form": "likelihood where recordings exist",
+      "metrics": "clamp-current error for the cells with admitted recordings (AWCON, RMD, VD05 and other manifest items) using existing conductance_fitting tools",
+      "readiness": "ready for the cells with data; others reported as uncovered"
+    },
+    {
+      "family": "paired_calcium_and_behavior",
+      "form": "exploratory joint statistics (E050 definition)",
+      "metrics": "calcium CV/lag-correlation and five unsigned chord-bend mean/std statistics on the frozen date-group splits (17/2/2)",
+      "readiness": "ready; not a calibrated likelihood; condition mismatch (2% agar vs water body) stated"
+    },
+    {
+      "family": "randi_atlas_stimulus_response",
+      "form": "pair statistics",
+      "metrics": "E124 animal-grouped folds (87 animals), fine clock, per-fold and per-animal scores",
+      "readiness": "ready (E128/E130 pipeline); costly"
+    },
+    {
+      "family": "body_and_medium_gait",
+      "form": "hard gates plus robustness",
+      "metrics": "E071 gates: all six regional-frequency medians in 1.62-1.98 Hz, regional cycle excursions >= .003 rad, held-voltage zero-cycle control, neural/body refinement agreement; robustness = same gates under +/-1 mV initial perturbation and small parameter noise",
+      "readiness": "needs a peptide-plus-body coupled rollout (new code)"
+    },
+    {
+      "family": "sensory_transduction",
+      "form": "qualitative gates",
+      "metrics": "E048 proxy cue response direction and recovery; blocked and sham controls",
+      "readiness": "quantitative benchmarks not yet extracted/admitted; gates only"
+    },
+    {
+      "family": "genetic_and_circuit_perturbations",
+      "form": "qualitative gates",
+      "metrics": "literature phenotype checks (e.g. B-motor silencing, AVB pathway) via deterministic intervention maps",
+      "readiness": "no matched quantitative cohorts; gate definitions to be pre-registered from the ledger candidates"
+    },
+    {
+      "family": "action_states_and_behavior",
+      "form": "H1.2 gates",
+      "metrics": "start/sustain/stop/restart with controls; expected to fail for all current models",
+      "readiness": "reported, not required to pass at this stage"
+    }
   ],
   "contract": "Each family returns (value, uncertainty, n, per-item results, availability). No scalar total is a completion criterion; losses are family-balanced and uncertainty-scaled only when a joint fit (E132) is planned. Unavailable items are listed, not imputed.",
   "evaluator_validation_before_scoring": [
@@ -31,8 +71,34 @@
     "Reproduce E128 parent atlas fold scores (train 1.00654/0.99298/1.02734/0.97754/0.97829; heldout 0.95973/0.99532/0.95668/0.99193/0.96494) within 1e-6 where the arrays allow",
     "If any reproduction fails the evaluator is not valid and no new numbers are interpreted"
   ],
-  "unresolved_inputs": ["E071 sensory configuration, protocol, three gain multipliers and reference motor neuron live in the E071 run inputs (JSON records in the vault archives); to be read, not assumed", "peptide-plus-body coupled step does not exist yet (channel_body_chunk and embodied_channel_body_chunk have no peptide state)", "which E071 network/anchor files survive in the vault (old.npz and candidate.npz were not in the keep patterns)"],
-  "stages": {"J0": "implement and unit-test the evaluator locally (synthetic traces, state-split continuity, gate functions)", "J1": "reproduction checks then scoreboard on the server; budget and command to be recorded before launch", "J2": "joint fit E132, planned only after J1"},
+  "unresolved_inputs": [
+    "E071 sensory configuration, protocol, three gain multipliers and reference motor neuron live in the E071 run inputs (JSON records in the vault archives); to be read, not assumed",
+    "peptide-plus-body coupled step does not exist yet (channel_body_chunk and embodied_channel_body_chunk have no peptide state)",
+    "which E071 network/anchor files survive in the vault (old.npz and candidate.npz were not in the keep patterns)"
+  ],
+  "stages": {
+    "J0": "implement and unit-test the evaluator locally (synthetic traces, state-split continuity, gate functions)",
+    "J1": "reproduction checks then scoreboard on the server; budget and command to be recorded before launch",
+    "J2": "joint fit E132, planned only after J1"
+  },
   "claims_not_made": "No fitting, behavior, swimming, start/stop or biological-fidelity claim.",
-  "budget_and_stop": "J1 server compute capped at one GPU-day; stop and report if any reproduction check fails or cost per candidate exceeds 30 minutes."
+  "budget_and_stop": "J1 server compute capped at one GPU-day; stop and report if any reproduction check fails or cost per candidate exceeds 30 minutes.",
+  "revision_2026-11-29_goal_clarified": {
+    "user_direction": "The goal is a fully functioning, behaving worm, constrained somewhat by imaging data. Imaging (Randi atlas, paired calcium) is not a fit target; it is used only if it helps select or pin down parameter regimes among behavior-valid candidates.",
+    "supersedes": "The earlier wording 'fit everything at once' and H1.3 (physiology initialization before behavior refitting); the all-family evaluator is kept.",
+    "structure": [
+      "Behavior gates are primary and hard: robust gait, then start/stop/restart (H1.2), then simple sensory-guided behaviors",
+      "Search produces an ensemble of behavior-valid, robust candidates (not one optimum)",
+      "Imaging scores are computed on feasible candidates and used to rank or weight them; whether they discriminate at all is itself a result",
+      "Held-out animals test whether imaging-informed selection generalizes",
+      "Polarity is a prior reported as compliance (hard or soft to be confirmed by the user; E103 found it conflicts with the legacy-sign gait)"
+    ],
+    "evaluator_roles": {
+      "gait_and_behavior": "hard gates plus robustness",
+      "randi_atlas_and_paired_calcium": "selector scores on feasible candidates; not objectives",
+      "single_cell_electrophysiology": "prior/consistency where recordings exist",
+      "polarity": "prior with compliance metric"
+    },
+    "J1_unchanged": "Scoring the six existing models on every family is still the first measurement; it also shows how strongly imaging discriminates between behaving and non-behaving models"
+  }
 }

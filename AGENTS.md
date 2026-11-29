@@ -2,6 +2,12 @@
 
 Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
 
+- User instruction 2026-11-29 (H2.0): the goal is a fully functioning, behaving worm that is constrained
+  somewhat by imaging data. Imaging (Randi atlas, paired calcium) is not a fit target; use it only to select or
+  pin down parameter regimes among behavior-valid candidates, and report whether it discriminates. Behavior
+  gates (robust gait, then H1.2 start/stop) are primary and hard. This supersedes H1.3 (physiology
+  initialization before behavior refitting). Search for ensembles of robust candidates, not a single optimum.
+
 - User instruction 2026-11-28: keep what was learned (records) and useful trained
   parameters; the results directory may be vaulted and purged (`scripts/vault_results.py`),
   superseding the rule below to preserve all selected/final checkpoints and recursive
