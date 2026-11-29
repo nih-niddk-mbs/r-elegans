@@ -457,7 +457,7 @@ def main(argv=None):
     p.add_argument('--confirm-delete')
     a = p.parse_args(argv)
     base = a.base.expanduser().resolve()
-    if not base.is_dir() or base in (Path('/'), Path.home()):
+    if a.stage != 'verify' and (not base.is_dir() or base in (Path('/'), Path.home())):
         p.error('--base must be an existing results directory')
     if a.stage != 'plan' and a.vault is None:
         p.error('--vault is required')

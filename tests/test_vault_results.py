@@ -249,3 +249,12 @@ def test_heartbeat_reports_progress(tmp_path):
     results = vault.scan(base, lambda folder, links, files: len(files), 2, log=messages.append, interval=0.0)
     assert sum(results) == len(list(p for p in base.rglob('*') if p.is_file()))
     assert messages == [] or 'files classified' in messages[0]
+
+
+def test_verify_cli_needs_no_results_directory(tmp_path, capsys):
+    base, repo = make_tree(tmp_path)
+    target = build(tmp_path, base, repo)
+    vault.main(['verify', '--vault', str(target), '--base', str(tmp_path/'does-not-exist')])
+    assert 'Vault verified' in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        vault.main(['plan', '--base', str(tmp_path/'does-not-exist')])
