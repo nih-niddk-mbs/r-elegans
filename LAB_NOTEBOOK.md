@@ -15128,3 +15128,45 @@ Fix (not yet run on the server): `make_rollout(..., allow_bias=False)` added wit
 nonzero bias are scored as saved (diagnostic) and with bias zeroed (autonomy test) with bias statistics reported;
 the preflight passes when the E071 control runs and lists excluded models. Local verification: 17 pure-logic tests
 pass; the JAX path is validated only by the server. No scoreboard result exists yet.
+
+
+## 2026-11-29 — E131-J1a behavior scoreboard completed (user-reported); correction on bias
+
+Evidence: user-pasted stage, preflight tail, budget receipt, scoreboard.md and a scoreboard.json readout from
+`/home/carsonc/r-elegans-results/behavior-scoreboard-20261129T183506Z-1621857`; no independent retrieval; no trajectories
+saved by design. Compact record: `experiments/records/E131-J1a-server-summary.json`.
+
+Execution/budget: FINISHED; 207 of 207 tasks have records, 0 task errors, 57.34 minutes of a 180-minute admission
+allowance, 12 workers, steady rate 3.07 s wall per simulated second per worker; preflight OK for nine variants.
+Candidate selection, parameter changes and frozen fields: not applicable (no optimization; perturbation and bias-zeroed
+variants are by design; every vault model hash was verified before use, bundled assets were not hash-checked against an
+expected value). Controls and numerics: held-voltage control true for all nine variants; neural-half and body-half
+refinement consistent for all (trivially so for models without a gait).
+
+Evaluator validity (the preregistered acceptance): E071 reproduced to relative deviations 2.2e-05 (frequency) and
+1.1e-06/1.2e-07/3.8e-07 (regional cycle excursions) against acceptance of 2%/5%; E099 agrees with its saved numbers
+(1.9763 vs 1.9772 Hz; .00362/.03650/.01290 vs .003624/.036498/.012898 rad); polarized E099 reproduces the E103
+full-polarity row (frequency ratio 1.150 vs 1.151; cycle ratios .011/.347/.247 vs .01/.35/.25). The evaluator is valid.
+
+Results: only the E071 lineage has the water gait. E071 passes every E071 gate (1.8727 Hz; .00317/.03875/.01321 rad).
+E099 passes the ordinary absolute gate (1.9763 Hz, 0.0037 Hz under the 1.98 Hz band edge) but fails the E071-style
+aggregate in at least one other case (which one was not in the extract). Data polarity removes the gait (polarized E099:
+2.2727 Hz; tail .00004 rad). The Mac rhythm references and the E128 parent network oscillate at about 4.5 Hz, 2.5 times
+the band, with tail about 0 and middle .00007-.0005 rad (head about .0018-.0019 rad); none passes. The E128 parent network
+is numerically identical to mac_rhythm_v1_polarized (same digits), as expected because the E128 parent is the pre-atlas
+initialization: NO atlas-fit network has yet been scored. Polarity compliance (soft prior): E071, E099 and the Mac
+reference 0.743 of 2921 determined edges; polarized and E128 1.000. Robustness (absolute gate under perturbation,
+passed of 3 seeds per level; density sigma .01, .03, .10, edges .03, both .03): E071 0/3, 1/3, 0/3, 2/3, 0/3; E099 1/3,
+1/3, 0/3, 3/3, 0/3; all other variants 0 everywhere. E071's tail margin is about 5% above the .003 rad threshold, so
+these failures may reflect threshold margin and not loss of the gait; per-run tail and frequency values were not in the
+extract and are needed to tell.
+
+Correction (date 2026-11-29): the preflight refusal "Zero-bias network required" led me to state that the atlas lineage
+relies on constant injected currents. Measured bias is at most 0.069 pA on 296 cells and zeroing it changes the gait
+metrics only marginally (4.5352 to 4.5455 Hz for the polarized network), so that statement is withdrawn.
+
+Unavailable: the E099 failing case; per-run robustness values; atlas-fit networks; peptide dynamics in the rollout;
+raw trajectories. Decision: keep the evaluator as the fast behavior screen (about 3 minutes per 60 s case per worker; 207
+tasks in under an hour). No behavior, start/stop, propulsion or imaging claim. Next proposals (not launched): a
+follow-up readout of the per-run robustness and E099 case values; scoring atlas-fit networks; and a robust-gait search
+from the E071/E099 lineage with margin under perturbation as the objective (E132, to be planned).

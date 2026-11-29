@@ -1,6 +1,6 @@
 {
   "experiment": "E131-J1a",
-  "status": "planned; not executed. Implemented and locally unit-tested only (pure-logic parts); the simulation path is untested until the server preflight.",
+  "status": "executed 2026-11-29 (user-reported); see E131-J1a-server-summary.json. Evaluator valid; no further J1a run planned.",
   "recorded_date": "2026-11-29",
   "parent_plan": "experiments/records/E131-plan.json (H2.0: behaving worm first; imaging as selector; polarity a soft prior)",
   "question": "Which existing networks have a robust autonomous water gait under the E071 protocol, how brittle is each to small parameter perturbations, and how well does each comply with the data polarity (soft prior)?",

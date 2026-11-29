@@ -1,5 +1,12 @@
 # r-elegans skill repertoire and action-space plan
 
+2026-11-29 E131-J1a behavior scoreboard completed (user-reported): 207/207 tasks, 57 min, evaluator valid
+(reproduces E071 to ~1e-6, E099 and the E103 full-polarity row). Only the E071 lineage has the water gait; data polarity
+removes it; the Mac and pre-atlas (E128 parent) networks oscillate at ~4.5 Hz with negligible tail/middle bends. E071
+passes the absolute gate in 3 of 15 perturbed runs (margin vs gait loss undetermined). Bias is negligible (<=0.069 pA);
+an earlier remark about injected currents is withdrawn. No atlas-fit network scored yet. No behavior claim.
+[Summary](experiments/records/E131-J1a-server-summary.json).
+
 2026-11-29 E130 component review completed (user-pasted audit fields): no neural coordinate changed in
 any of five folds over 15 probes; only fold 2 accepted a minimum-step peptide-balance move (train -0.039%,
 heldout 0.95668 -> 0.96129, +0.48% worse); the other four folds reproduce parent f626ded0 exactly. Numerics,
