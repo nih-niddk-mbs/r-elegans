@@ -1,0 +1,40 @@
+{
+  "experiment": "E131-J1a",
+  "status": "planned; not executed. Implemented and locally unit-tested only (pure-logic parts); the simulation path is untested until the server preflight.",
+  "recorded_date": "2026-11-29",
+  "parent_plan": "experiments/records/E131-plan.json (H2.0: behaving worm first; imaging as selector; polarity a soft prior)",
+  "question": "Which existing networks have a robust autonomous water gait under the E071 protocol, how brittle is each to small parameter perturbations, and how well does each comply with the data polarity (soft prior)?",
+  "models": {
+    "e071": "8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a",
+    "e099": "57fc914e84050099e6be190d1efc418fc207962e81fc28520d3f4bfd180558a7",
+    "e099_polarized": "a7a122a747ccc55136b440013772418e1cd05ca1a90f2e28ea14152ce079604a",
+    "mac_rhythm_v1": "bundled r_elegans/assets/mac_rhythm_v1/network.npz",
+    "mac_rhythm_v1_polarized": "bundled r_elegans/assets/mac_rhythm_v1_polarized/network.npz",
+    "e128_parent_network": "base schema-1 network inside the f626ded0494902820432046f1031cafe35b65216cb25ecc6ffb1cee2d829e652 bundle; peptide term NOT simulated (no peptide-plus-body rollout exists yet)",
+    "sources": "verified vault /data/carsonc/r-elegans-vault-20261128 (params/<sha256>.npz); each hash is checked before use; a missing model is reported and skipped, never substituted"
+  },
+  "protocol": {
+    "description": "Exactly the E071 validation: liquid body, sham chemical world, proprioception active, zero injected current, float32 state build then float64 promotion, E071 sensory configuration, protocol and three gain multipliers read from the E071 run inputs in the vault records",
+    "cases": {"ordinary": "60 s, dt .002, brain step .1 ms", "voltage-plus/minus": "ordinary with +/-1 mV initial voltage on all 302 cells", "neural-half": "brain step .05 ms", "body-half": "dt .001", "long": "300 s, 75 s windows", "held-voltage": "negative control, voltage held"},
+    "gates": "E071 definitions (scripts/train_connection_amplitude.py, r_elegans/neural_timing.py): regional cycle excursions >= .003 rad in all windows, reference-neuron rhythm guard, safety (max joint < .5 rad), all six regional frequency medians in 1.62-1.98 Hz, refinement consistency (amplitude within 20%, frequency within 10%), held-voltage zero-cycle control. Reported both baseline-free (absolute) and E071-style with each model's own ordinary case as retention baseline",
+    "robustness": "ordinary protocol on perturbed parameters: log-multiplier Gaussian noise on unknown non-leak channel densities (sigma .01, .03, .10), on existing chemical and electrical strengths (sigma .03), and on both (.03), three seeds each; absolute gate per run",
+    "polarity": "fraction of data-determined chemical edges (Fenyves et al. 2020 asset) whose reversal sign (threshold -42.5 mV) matches the data; method-conflict and undetermined edges reported separately; reported only, no veto"
+  },
+  "fixed": "All parameters of every model; the parent actor (bundled mac_rhythm_v1 parent_actor.npz, same hash as E071's readout); body and medium",
+  "trainable": "nothing; no optimization",
+  "seeds": "robustness seeds 0, 1, 2 with level-specific stream offsets",
+  "compute": "CPU float64, four physical cores per worker pinned with taskset, up to 12 workers; no GPU",
+  "budget": "Three-hour admission allowance for starting tasks; running tasks and the final report finish afterwards. No inherited total timeout (AGENTS.md 2026-11-24). Resumable at task boundaries.",
+  "commands": {
+    "preflight": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/preflight_behavior_scoreboard_mbslnx2.sh",
+    "launch": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_behavior_scoreboard_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.behavior_scoreboard report --run-dir <run folder>"
+  },
+  "acceptance": {
+    "evaluator_valid": "E071's own ordinary result reproduces the recorded E071 numbers: median body frequency within 2% of 1.8727 Hz and minimum regional cycle excursions within 5% of .00316677/.03875394/.01320867 rad (deviations are reported either way). If this fails, no other model's numbers are interpreted",
+    "all_other_results": "descriptive; no pass/fail requirement on any other model"
+  },
+  "stop_rule": "Admission stops automatically if every ordinary-case task fails. Preflight must print PREFLIGHT OK before the three-hour launch.",
+  "unavailable_or_assumed": ["E071 gains and sensory configuration are applied to every model (an assumption for the other lineages)", "The E071 baseline for the original retention checks was its parent's trace; here each model's own ordinary case is the baseline", "Peptide dynamics are not simulated for the atlas-lineage network", "Imaging scores are not computed in this run (J1b, GPU)"],
+  "claims_not_made": "No fitting, start/stop, propulsion, biological fidelity or imaging claim."
+}

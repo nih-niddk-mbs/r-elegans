@@ -15098,3 +15098,17 @@ preferred when they comply more with the data polarity, and compliance (fraction
 with undetermined and method-conflict edges reported separately) is always reported; polarity cannot veto a
 candidate. This supersedes the E103 direction to fit a gait under fixed polarity and removes the main reason the
 legacy-sign E071/E099 lineage was treated as a separate checkpoint class. E131 plan and AGENTS.md H2.0 updated.
+
+
+## 2026-11-29 — E131-J1a planned: behavior scoreboard on the server (not executed)
+
+User direction: run on the server (the Mac is an underpowered loaner), in the background, as a three-hour run. J1a
+applies the E071 water-gait protocol to six existing networks (E071, E099, polarized E099, the two bundled Mac
+rhythm references, and the E128 atlas-lineage base network) with a perturbation-robustness sweep and a polarity
+compliance report; no fitting. Full preregistration: `experiments/records/E131-J1a-plan.json`. Implemented as
+`scripts/behavior_scoreboard.py` with `scripts/preflight_behavior_scoreboard_mbslnx2.sh` (foreground, short) and
+`scripts/launch_behavior_scoreboard_mbslnx2.sh` (detached; three-hour admission allowance, resumable at task
+boundaries). Local verification: 15 pure-logic unit tests (gates, summaries, input resolution against a synthetic
+vault, report assembly) pass; the JAX simulation path could not be run on the Mac and is untested until the server
+preflight. Evaluator validity is checked by reproducing E071's recorded ordinary-case numbers. Imaging scoring (J1b,
+GPU) and a peptide-coupled body rollout are not part of J1a.
