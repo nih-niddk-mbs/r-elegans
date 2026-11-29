@@ -54,7 +54,8 @@ def training_windows(root, uids, frames=8, start=0):
 def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
                  brain_step_ms=.1,burn_in=2.,sampling="boxcar",record_dense=False,hold_voltage=False,
                  sensory_config=None,chemical_world=None,rollout_templates=None,initial_state=None,
-                 exact_step_clock=False,wall_deadline=None,diagnostic_membrane=None,diagnostic_nmj_release=None,diagnostic_chemical_release=None):
+                 exact_step_clock=False,wall_deadline=None,diagnostic_membrane=None,diagnostic_nmj_release=None,diagnostic_chemical_release=None,
+                 allow_bias=False):
     """Endogenous brain -> frozen NMJ -> body -> proprioception, no pacing.
 
     Media are explicitly mismatched mechanical hypotheses, not source-condition
@@ -63,6 +64,8 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
     sensory fixtures are for separate controlled-response experiments.
     diagnostic_membrane is an explicit imposed interneuron intervention hook;
     behavior training never supplies it. None preserves the original dynamics.
+    allow_bias=True permits a network that carries constant compensation currents (a diagnostic of
+    non-autonomous models); the default keeps the zero-injected-current requirement of every fitted rollout.
     """
     import jax
     from r_elegans.body import physical_muscle_body_params, build_muscle_projection
@@ -85,7 +88,7 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
         raise ValueError('Invalid integration settings')
     if dt>.002 or brain_step_ms>.1:
         raise ValueError('Use dt<=.002s and brain substep<=.1ms')
-    if np.any(np.asarray(fixed.bias_pA)!=0):
+    if not allow_bias and np.any(np.asarray(fixed.bias_pA)!=0):
         raise ValueError('Zero-bias network required')
     if sampling not in ('point','boxcar'):raise ValueError('Unknown sample kernel')
     body = physical_muscle_body_params(12,medium='liquid' if medium=='liquid' else 'agar')

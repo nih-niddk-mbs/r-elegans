@@ -194,3 +194,37 @@ def test_task_done_semantics(tmp_path):
     assert sb.task_done(tmp_path, 't', False) and not sb.task_done(tmp_path, 't', True)
     sb.write_json(tmp_path/'results'/'t.json', dict(status='ok'))
     assert sb.task_done(tmp_path, 't', True)
+
+
+def test_networks_with_bias_get_an_autonomy_variant(tmp_path):
+    vault = tmp_path/'vault'
+    (vault/'params').mkdir(parents=True)
+    repo = tmp_path/'repo'
+    for name, bias in (('mac_rhythm_v1', [0., 1.5, -2.]), ('mac_rhythm_v1_polarized', [0., 0., 0.])):
+        folder = repo/'r_elegans/assets'/name
+        folder.mkdir(parents=True)
+        np.savez(folder/'network.npz', fixed_bias_pA=np.array(bias))
+    resolved = sb.resolve_models(vault, repo, tmp_path/'models')
+    native, zeroed = resolved['mac_rhythm_v1'], resolved['mac_rhythm_v1-zerobias']
+    assert native['bias_mode'] == 'as-is' and zeroed['bias_mode'] == 'zeroed'
+    assert native['bias_nonzero_cells'] == 2 and native['bias_max_abs_pA'] == 2.0
+    assert 'diagnostic' in native['label'] and 'autonomy test' in zeroed['label']
+    assert zeroed['path'] == native['path'] and zeroed['network_sha256'] == native['network_sha256']
+    assert resolved['mac_rhythm_v1_polarized']['bias_nonzero_cells'] == 0
+    assert 'mac_rhythm_v1_polarized-zerobias' not in resolved                   # already zero-bias: one variant only
+
+
+def test_variant_names_give_unique_task_ids_and_table_shows_bias(tmp_path):
+    tasks = sb.task_list(['m', 'm-zerobias'])
+    ids = [t['id'] for t in tasks]
+    assert len(ids) == len(set(ids)) and any(i.startswith('m-zerobias__case__ordinary') for i in ids)
+    run = tmp_path/'run'
+    (run/'results').mkdir(parents=True)
+    sb.write_json(run/'models.json', {'m': dict(label='m', status='ok', network_sha256='a', bias_mode='as-is', bias_nonzero_cells=7,
+                                                bias_max_abs_pA=3.5)})
+    for key, rec in full_set().items():
+        rec = dict(rec, id='m__' + '_'.join(map(str, key)), model='m')
+        sb.write_json(run/'results'/(rec['id'] + '.json'), rec)
+    board = sb.report(run)
+    assert board['models']['m']['bias_nonzero_cells'] == 7
+    assert '7 (3.5)' in (run/'scoreboard.md').read_text()

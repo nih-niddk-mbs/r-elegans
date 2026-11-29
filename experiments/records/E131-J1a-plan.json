@@ -15,7 +15,14 @@
   },
   "protocol": {
     "description": "Exactly the E071 validation: liquid body, sham chemical world, proprioception active, zero injected current, float32 state build then float64 promotion, E071 sensory configuration, protocol and three gain multipliers read from the E071 run inputs in the vault records",
-    "cases": {"ordinary": "60 s, dt .002, brain step .1 ms", "voltage-plus/minus": "ordinary with +/-1 mV initial voltage on all 302 cells", "neural-half": "brain step .05 ms", "body-half": "dt .001", "long": "300 s, 75 s windows", "held-voltage": "negative control, voltage held"},
+    "cases": {
+      "ordinary": "60 s, dt .002, brain step .1 ms",
+      "voltage-plus/minus": "ordinary with +/-1 mV initial voltage on all 302 cells",
+      "neural-half": "brain step .05 ms",
+      "body-half": "dt .001",
+      "long": "300 s, 75 s windows",
+      "held-voltage": "negative control, voltage held"
+    },
     "gates": "E071 definitions (scripts/train_connection_amplitude.py, r_elegans/neural_timing.py): regional cycle excursions >= .003 rad in all windows, reference-neuron rhythm guard, safety (max joint < .5 rad), all six regional frequency medians in 1.62-1.98 Hz, refinement consistency (amplitude within 20%, frequency within 10%), held-voltage zero-cycle control. Reported both baseline-free (absolute) and E071-style with each model's own ordinary case as retention baseline",
     "robustness": "ordinary protocol on perturbed parameters: log-multiplier Gaussian noise on unknown non-leak channel densities (sigma .01, .03, .10), on existing chemical and electrical strengths (sigma .03), and on both (.03), three seeds each; absolute gate per run",
     "polarity": "fraction of data-determined chemical edges (Fenyves et al. 2020 asset) whose reversal sign (threshold -42.5 mV) matches the data; method-conflict and undetermined edges reported separately; reported only, no veto"
@@ -35,6 +42,17 @@
     "all_other_results": "descriptive; no pass/fail requirement on any other model"
   },
   "stop_rule": "Admission stops automatically if every ordinary-case task fails. Preflight must print PREFLIGHT OK before the three-hour launch.",
-  "unavailable_or_assumed": ["E071 gains and sensory configuration are applied to every model (an assumption for the other lineages)", "The E071 baseline for the original retention checks was its parent's trace; here each model's own ordinary case is the baseline", "Peptide dynamics are not simulated for the atlas-lineage network", "Imaging scores are not computed in this run (J1b, GPU)"],
-  "claims_not_made": "No fitting, start/stop, propulsion, biological fidelity or imaging claim."
+  "unavailable_or_assumed": [
+    "E071 gains and sensory configuration are applied to every model (an assumption for the other lineages)",
+    "The E071 baseline for the original retention checks was its parent's trace; here each model's own ordinary case is the baseline",
+    "Peptide dynamics are not simulated for the atlas-lineage network",
+    "Imaging scores are not computed in this run (J1b, GPU)"
+  ],
+  "claims_not_made": "No fitting, start/stop, propulsion, biological fidelity or imaging claim.",
+  "preflight_2026-11-29_user_reported": {
+    "evidence": "User-pasted preflight.log from /home/carsonc/r-elegans-results/behavior-scoreboard-20261129T133422Z-1614572 (not independently retrieved)",
+    "result": "E071, E099 and polarized E099 ran (setup 34 s, 3 s run 11-12 s including compile, 6 s run 15-16 s, finite); the two Mac rhythm references and the E128 base network were refused with ValueError 'Zero-bias network required'. Steady rate 2.60 s wall per simulated second per worker; projected 437 worker-minutes (about 36 min with 12 workers) for six models. Polarity compliance: E071 0.743 and E099 0.743 of 2921 determined edges; polarized E099 1.000.",
+    "finding": "The Mac reference and the atlas-lineage base network carry constant compensation bias currents (bias_pA nonzero), unlike the E030+ zero-injected-current gait lineage; they are not autonomous under that standard.",
+    "consequence": "The first unattended chain stopped at the failed preflight and ran nothing heavy. Fixes: make_rollout gained allow_bias (default False, unchanged behavior); networks with nonzero bias are scored twice, as saved (diagnostic) and with bias zeroed (autonomy test); bias statistics are reported; the preflight now passes when the E071 control runs and lists excluded models."
+  }
 }

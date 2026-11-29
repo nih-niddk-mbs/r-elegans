@@ -15112,3 +15112,19 @@ boundaries). Local verification: 15 pure-logic unit tests (gates, summaries, inp
 vault, report assembly) pass; the JAX simulation path could not be run on the Mac and is untested until the server
 preflight. Evaluator validity is checked by reproducing E071's recorded ordinary-case numbers. Imaging scoring (J1b,
 GPU) and a peptide-coupled body rollout are not part of J1a.
+
+
+## 2026-11-29 — E131-J1a preflight result (user-reported) and fix; full run still pending
+
+Evidence: user-pasted preflight.log (folder behavior-scoreboard-20261129T133422Z-1614572); no independent retrieval.
+E071, E099 and polarized E099 ran the closed-loop rollout (setup 34 s; 3 s run 11-12 s including compile; 6 s run
+15-16 s; finite). The E128 atlas-lineage base network and both Mac rhythm references were refused: "Zero-bias network
+required". Steady rate 2.60 s wall per simulated second per worker; projected about 36 minutes wall with 12 workers for
+six models. Polarity compliance (soft prior, reported only): E071 and E099 0.743 of 2921 data-determined edges,
+polarized E099 1.000. Finding: the Mac reference and the atlas-lineage network use constant compensation bias
+currents, unlike the E030+ zero-injected-current gait lineage, so they do not meet the autonomy standard as saved.
+The unattended chain stopped at the failed preflight and started no heavy work (as designed, though too strict).
+Fix (not yet run on the server): `make_rollout(..., allow_bias=False)` added with unchanged default; networks with
+nonzero bias are scored as saved (diagnostic) and with bias zeroed (autonomy test) with bias statistics reported;
+the preflight passes when the E071 control runs and lists excluded models. Local verification: 17 pure-logic tests
+pass; the JAX path is validated only by the server. No scoreboard result exists yet.

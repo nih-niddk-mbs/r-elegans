@@ -152,10 +152,22 @@ def resolve_models(vault, repo, models_dir):
                     extract_base_network(source, target)
                 else:
                     target.write_bytes(source.read_bytes())
-            row.update(status='ok', path=str(target), network_sha256=digest(target), source_path=str(source))
+            row.update(status='ok', path=str(target), network_sha256=digest(target), source_path=str(source), bias_mode='as-is')
+            try:
+                with np.load(target, allow_pickle=False) as z:
+                    bias = np.asarray(z['fixed_bias_pA'])
+                row.update(bias_nonzero_cells=int(np.count_nonzero(bias)), bias_max_abs_pA=float(np.max(np.abs(bias))))
+            except Exception as error:
+                row.update(bias_nonzero_cells=None, bias_max_abs_pA=None, bias_error=f'{type(error).__name__}: {error}')
         except Exception as error:  # report and continue with the other models
             row.update(status='missing', error=f'{type(error).__name__}: {error}')
         resolved[name] = row
+        if row['status'] == 'ok' and row.get('bias_nonzero_cells'):
+            # Constant compensation currents are not autonomous drive: score the network as saved (diagnostic)
+            # and with the bias zeroed (the autonomy test every fitted gait since E030 had to pass).
+            variant = dict(row, label=spec['label'] + ' [bias zeroed: autonomy test]', bias_mode='zeroed')
+            row['label'] = spec['label'] + ' [as saved, with constant compensation bias: diagnostic]'
+            resolved[name + '-zerobias'] = variant
     return resolved
 
 
@@ -185,7 +197,7 @@ def task_list(models_ok):
 
 # ---------------------------------------------------------------- worker side (JAX)
 
-def build_rollout_context(network_path, inputs):
+def build_rollout_context(network_path, inputs, bias_mode='as-is'):
     """Mirror scripts/connection_amplitude_setup.py: float32 build of the state, then exact float64 promotion."""
     import jax
     jax.config.update('jax_enable_x64', False)
@@ -197,7 +209,10 @@ def build_rollout_context(network_path, inputs):
     from r_elegans.model import load_builtin_model
     from r_elegans.rl.full_network_actor import actor_from_arrays
     from r_elegans.sensorimotor_curriculum import ResponseProtocol, cue_world
+    import jax.numpy as jnp
     _, fixed32, config = load_network(network_path)
+    if bias_mode == 'zeroed':
+        fixed32 = fixed32._replace(bias_pA=jnp.zeros_like(fixed32.bias_pA))
     model = load_builtin_model()
     with np.load(REPO/'r_elegans/assets/mac_rhythm_v1/parent_actor.npz', allow_pickle=False) as z:
         actor = actor_from_arrays(z)
@@ -209,10 +224,12 @@ def build_rollout_context(network_path, inputs):
     state = initial_embodied_state(fixed32, config, body, world, sc)
     jax.config.update('jax_enable_x64', True)
     params, fixed, _ = load_network(network_path)          # exact float64 values, as saved
+    if bias_mode == 'zeroed':
+        fixed = fixed._replace(bias_pA=jnp.zeros_like(fixed.bias_pA))
     params, fixed, actor, model, world, templates, state, liquid = promote_floating_values(
         (params, fixed, actor, model, world, templates, state, liquid))
     return dict(params=params, fixed=fixed, config=config, actor=actor, model=model, world=world, templates=templates,
-                state=state, liquid=liquid, sc=sc, gains=np.asarray(inputs['gains'], dtype=float),
+                state=state, liquid=liquid, sc=sc, gains=np.asarray(inputs['gains'], dtype=float), bias_mode=bias_mode,
                 reference=list(model.neuron_ids).index(inputs['reference_motor_neuron']))
 
 
@@ -227,7 +244,7 @@ def make_run(ctx, dt, brain_step, perturbation, held):
     return make_rollout(ctx['fixed'], ctx['config'], ctx['actor'], ctx['model'], medium='liquid', dt=dt,
                         brain_step_ms=brain_step, burn_in=0., sampling='point', record_dense=True, hold_voltage=held,
                         sensory_config=ctx['sc'], chemical_world=ctx['world'], rollout_templates=templates,
-                        initial_state=state, exact_step_clock=True, wall_deadline=None)
+                        initial_state=state, exact_step_clock=True, wall_deadline=None, allow_bias=ctx['bias_mode'] == 'as-is')
 
 
 def perturbed_params(ctx, level, seed):
@@ -275,10 +292,11 @@ def polarity_compliance(ctx):
 def run_task(run_dir, spec):
     run_dir = Path(run_dir)
     inputs = json.loads((run_dir/'inputs.json').read_text())
-    network = run_dir/'models'/f"{spec['model']}.npz"
+    row = json.loads((run_dir/'models.json').read_text())[spec['model']]
+    network = Path(row['path'])
     started = time.monotonic()
     record = dict(id=spec['id'], model=spec['model'], kind=spec['kind'], name=spec['name'], seed=spec['seed'])
-    ctx = build_rollout_context(network, inputs)
+    ctx = build_rollout_context(network, inputs, row.get('bias_mode', 'as-is'))
     record['setup_seconds'] = time.monotonic() - started
     if spec['kind'] == 'polarity':
         record['polarity'] = polarity_compliance(ctx)
@@ -419,6 +437,7 @@ def assemble(run_dir):
     models = json.loads((run_dir/'models.json').read_text())
     records = load_results(run_dir)
     board = {name: dict(label=row['label'], model_status=row['status'], network_sha256=row.get('network_sha256'),
+                        bias_mode=row.get('bias_mode'), bias_nonzero_cells=row.get('bias_nonzero_cells'), bias_max_abs_pA=row.get('bias_max_abs_pA'),
                         **(summarize_model(records.get(name, {})) if row['status'] == 'ok' else dict(error=row.get('error'))))
              for name, row in models.items()}
     errors = []
@@ -434,16 +453,16 @@ def assemble(run_dir):
 
 
 def markdown(board):
-    lines = ['| model | median Hz | min cycle T/M/H (rad) | abs gate | E071-style pass | held ctrl | polarity compliance | robustness passed (per level) |',
-             '|---|---|---|---|---|---|---|---|']
+    lines = ['| model | bias cells (max pA) | median Hz | min cycle T/M/H (rad) | abs gate | E071-style pass | held ctrl | polarity compliance | robustness passed (per level) |',
+             '|---|---|---|---|---|---|---|---|---|']
     for name, row in board['models'].items():
         if row.get('model_status') != 'ok' or 'ordinary' not in row:
-            lines.append(f"| {name} | n/a | n/a | n/a | n/a | n/a | n/a | {row.get('error', 'no ordinary result')} |")
+            lines.append(f"| {name} | n/a | n/a | n/a | n/a | n/a | n/a | n/a | {row.get('error', 'no ordinary result')} |")
             continue
         o = row['ordinary']
         pol = row['polarity']
         robust = ' '.join(f"{level.split('-')[0][:3]}{level.split('-')[1]}:{v['passed']}/{v['completed']}" for level, v in row['robustness'].items())
-        lines.append(f"| {name} | {o['median_frequency_hz']:.4f} | {'/'.join(f'{x:.5f}' for x in o['minimum_cycle_excursions_rad'])} | "
+        lines.append(f"| {name} | {row.get('bias_nonzero_cells')} ({row.get('bias_max_abs_pA')}) | {o['median_frequency_hz']:.4f} | {'/'.join(f'{x:.5f}' for x in o['minimum_cycle_excursions_rad'])} | "
                      f"{o['absolute_gate']['passed']} | {row.get('e071_style_pass')} | {row.get('held_voltage_control_ok')} | "
                      f"{'n/a' if not pol else format(pol['compliance_fraction'], '.3f')} | {robust} |")
     return '\n'.join(lines) + '\n'
@@ -655,9 +674,13 @@ def preflight(args):
         print(f'  slowest steady-state rate {rate:.2f} s wall per simulated second (one worker)')
         print('  projected per-model minutes: ' + ', '.join(f'{k} {v:.1f}' for k, v in case_minutes.items()) + f", robust run {robust_minutes:.1f}")
         print(f'  projected total worker-minutes {total:.0f}; with {workers} workers about {total / workers:.0f} min wall plus setup/compile')
-    if problems:
-        print('PREFLIGHT FAILED for', problems)
+    control_ok = 'e071__smoke' not in problems and 'e071' in available
+    if not control_ok:
+        print('PREFLIGHT FAILED: the E071 control model did not run; problems:', problems)
         return 1
+    if problems:
+        print('PREFLIGHT OK with exclusions (these models will record task errors in the run):', problems)
+        return 0
     print('PREFLIGHT OK')
     return 0
 
