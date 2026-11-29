@@ -15004,3 +15004,25 @@ Tooling commits: vault tool d2b8a5a, heartbeat 65a4fbd, amendment 9f81de6, paral
 Not done: purge of /home/carsonc/r-elegans-results (671G) has not been run; no space
 reclaimed yet. Simulation arrays and per-candidate evaluations will be unavailable for
 re-audit after purge. E130 component review and the project rethink remain open.
+
+
+## 2026-11-29 — Results directory purged after verified vault (user-reported)
+
+User-pasted server output, no independent retrieval. `vault_results purge --apply
+--confirm-delete b475076e3bef --workers 24` ran against /home/carsonc/r-elegans-results
+after re-verifying the vault ("Vault verified: 10993 files, 21.805 GiB, manifest
+b475076e3bef") and the unchanged-source check passed. Result: "268 top-level entries,
+669.49 GiB would be deleted" then "Purged 268 entries ... journal
+/data/carsonc/r-elegans-vault-20261128/PURGE_JOURNAL.jsonl". Afterward du reports 0 for the
+directory and /home shows 2.2T used, 1.4T free (61%), against 2.8T used, 729G free
+before. The start and end times were not captured; the job began about 19:41 on 2026-11-28.
+
+Retained: the vault on /data (21.805 GiB, 10,839 unique parameter files, per-run compressed
+records, inventory and manifest) and the identical Mac copy in OneDrive
+(r-elegans/vault-20261128, verified with the same manifest hash). Unavailable from now on:
+simulation arrays, other large arrays, gif snapshots and per-candidate optimizer evaluation
+files of every run listed in the vault inventory; the E130 run's own small records are in the
+vault, but its 114M of saved evaluation data beyond those is gone. The E130 review bundle
+at /tmp/e130-review on the server was outside the purged directory. Nothing outside
+r-elegans-results was touched by design. Cleanup complete; E130 component review and the
+project rethink remain open.
