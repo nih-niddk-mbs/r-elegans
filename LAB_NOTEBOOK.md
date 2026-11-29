@@ -15185,3 +15185,17 @@ directions in density space dominate. E099's only case failure is neural-half at
 (amplitudes pass). Interpretation: the earlier fits that moved thousands of densities were crossing these stiff
 directions; the earlier "threshold margin" alternative is rejected for the lost-rhythm runs. Decision: map the stiff and
 sloppy directions (E132a sensitivity map) before any search. No fitting, start/stop or imaging claim.
+
+
+## 2026-11-29 — E132a planned: gait sensitivity map (not executed)
+
+Motivation and design are preregistered in `experiments/records/E132a-plan.json`. After E131-J1a showed the E071 gait is
+lost under small random density noise, with the same noise vectors killing E071 and E099, E132a locates the stiff and
+sloppy parameter directions: coherent +/-5% shifts of one group at a time (16 channel types; cell-class densities;
+outgoing and incoming chemical strengths per class; electrical junctions per class; 557 groups, 1115 runs, 40 s closed-loop
+rollouts) with the E131-J1a rollout and gates, E071 only, no optimization. Implemented as `scripts/gait_sensitivity.py`
+with the unattended launcher `scripts/launch_gait_sensitivity_unattended_mbslnx2.sh` (unit tests, preflight, then the run
+with a three-hour admission allowance; the +5% sweep completes before any -5% task). Local verification: 41 pure-logic
+tests pass across the scoreboard, sensitivity and vault suites, including an independent check of the coordinate layout
+against np.nonzero; the JAX path is validated only by the server preflight. Expected runtime about 190 minutes; no result
+exists yet. Purpose: later selection by imaging or polarity can use the sloppy directions without touching the gait.

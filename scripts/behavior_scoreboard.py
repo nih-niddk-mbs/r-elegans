@@ -127,12 +127,14 @@ def vault_member_json(vault, run, member):
     raise FileNotFoundError(f'{wanted} not found in {archive}')
 
 
-def resolve_models(vault, repo, models_dir):
+def resolve_models(vault, repo, models_dir, only=None):
     """Return {name: dict(status, path, sha256, ...)}; missing inputs are reported, never substituted."""
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
     resolved = {}
     for name, spec in MODELS.items():
+        if only is not None and name not in only:
+            continue
         row = dict(label=spec['label'], source=spec['source'])
         try:
             if spec['source'] == 'asset':
@@ -509,9 +511,9 @@ def prepare(run_dir, vault):
     return json.loads((run_dir/'models.json').read_text()), json.loads((run_dir/'inputs.json').read_text())
 
 
-def launch(run_dir, spec, group, timeout=None):
+def launch(run_dir, spec, group, module='scripts.behavior_scoreboard'):
     import subprocess
-    command = ['taskset', '-c', ','.join(map(str, group)), sys.executable, '-u', '-m', 'scripts.behavior_scoreboard', 'task',
+    command = ['taskset', '-c', ','.join(map(str, group)), sys.executable, '-u', '-m', module, 'task',
                '--run-dir', str(run_dir), '--task-id', spec['id']]
     log = open(Path(run_dir)/'logs'/f"{spec['id']}.log", 'w')
     return subprocess.Popen(command, cwd=REPO, env=worker_environment(), stdout=log, stderr=subprocess.STDOUT), log

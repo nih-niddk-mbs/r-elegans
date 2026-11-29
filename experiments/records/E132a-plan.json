@@ -1,0 +1,31 @@
+{
+  "experiment": "E132a",
+  "status": "planned; not executed. Implemented and unit-tested locally (group logic and report only); the simulation path is validated by the server preflight.",
+  "recorded_date": "2026-11-29",
+  "parent": "E131-J1a (H2.0): the E071 gait is lost under small random density noise and the same noise vectors kill E071 and E099, so a few stiff directions dominate",
+  "question": "Which groups of existing parameters does the E071 water gait depend on (stiff directions), and which can move freely (sloppy directions) at the 5% level?",
+  "model": "e071 8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a from the verified vault; parent actor, E071 gains, sensory configuration and sham world as in E131-J1a",
+  "method": {
+    "perturbation": "one coherent log-multiplier shift (delta = +/-0.05 on effective conductance or channel density) applied to one group at a time through apply_joint_offsets",
+    "groups": ["16 channel types (unknown non-leak densities of that type in all cells)", "cell-class densities (all unknown non-leak densities of the cells in a class)", "outgoing chemical strengths of a class (presynaptic)", "incoming chemical strengths of a class (postsynaptic)", "electrical junctions touching a class"],
+    "group_counts_estimated_from_the_bundled_topology": {"total": 557, "channel": 16, "cell_density": 136, "chem_out": 134, "chem_in": 135, "gap": 136},
+    "class_definition": "naming heuristic only (motor-neuron series DA/DB/DD/VA/VB/VC/VD/AS; left/right suffix stripped); used to form groups, not a biological claim",
+    "protocol": "closed-loop liquid rollout, 40 s, 10 s scoring windows, dt .002 s, brain step .1 ms, same gates and rollout code as E131-J1a",
+    "order": "baseline, then every group at +5%, then every group at -5%"
+  },
+  "metrics": "per group and sign: rhythm lost (no body frequency or all regional cycles <= 1e-6 rad), median body frequency, regional minimum cycle excursions, absolute gate; score = 100 if lost else the largest |log ratio| of frequency or regional cycle against the baseline run; groups ranked by the worse sign",
+  "fixed": "every parameter outside the perturbed group; no optimization",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
+  "budget": "Three-hour admission allowance (no new task after 180 minutes; running tasks and the report finish). Estimated 1115 runs of about 2 minutes on 12 workers is roughly 190 minutes, so the -5% sweep may be incomplete; resumable at task boundaries.",
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_sensitivity_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_sensitivity report --run-dir <folder>/run"
+  },
+  "acceptance": {
+    "valid_baseline": "the 40 s baseline passes the absolute gate with median frequency within 0.5% of 1.8727 Hz and regional minimum cycle excursions within 2% of .00317/.03875/.01321 rad; otherwise no group result is interpreted",
+    "all_other_results": "descriptive"
+  },
+  "stop_rule": "Admission stops if the baseline fails or the first twelve tasks all fail; the preflight must print PREFLIGHT OK first (the unattended launcher enforces this)",
+  "limits": ["Single-group coherent shifts do not measure interactions between groups", "Random density noise breaks the gait at 1% while coherent single-group 5% shifts may not: stiff directions can be collective", "Class membership is a naming heuristic", "E071 only; E099 not included"],
+  "claims_not_made": "No fitting, start/stop, propulsion, imaging or biological claim."
+}
