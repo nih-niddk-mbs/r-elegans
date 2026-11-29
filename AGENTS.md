@@ -7,6 +7,7 @@ Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
   pin down parameter regimes among behavior-valid candidates, and report whether it discriminates. Behavior
   gates (robust gait, then H1.2 start/stop) are primary and hard. This supersedes H1.3 (physiology
   initialization before behavior refitting). Search for ensembles of robust candidates, not a single optimum.
+  Data-based synapse polarity is a soft prior (report compliance; it may break ties but not veto candidates).
 
 - User instruction 2026-11-28: keep what was learned (records) and useful trained
   parameters; the results directory may be vaulted and purged (`scripts/vault_results.py`),

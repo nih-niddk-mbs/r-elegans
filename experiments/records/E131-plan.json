@@ -17,7 +17,7 @@
   "families_and_term_forms": [
     {
       "family": "anatomy_and_transmitters (polarity)",
-      "form": "hard constraint + metric",
+      "form": "soft prior + compliance metric (user decision 2026-11-29)",
       "metrics": "fraction of determined edges whose reversal sign matches the data polarity; topology exactness; undetermined/conflict edges reported separately",
       "readiness": "ready"
     },
@@ -91,7 +91,7 @@
       "Search produces an ensemble of behavior-valid, robust candidates (not one optimum)",
       "Imaging scores are computed on feasible candidates and used to rank or weight them; whether they discriminate at all is itself a result",
       "Held-out animals test whether imaging-informed selection generalizes",
-      "Polarity is a prior reported as compliance (hard or soft to be confirmed by the user; E103 found it conflicts with the legacy-sign gait)"
+      "Polarity is a soft prior reported as compliance (user decision 2026-11-29); it can break ties among behavior-valid candidates but cannot veto them"
     ],
     "evaluator_roles": {
       "gait_and_behavior": "hard gates plus robustness",
@@ -99,6 +99,7 @@
       "single_cell_electrophysiology": "prior/consistency where recordings exist",
       "polarity": "prior with compliance metric"
     },
-    "J1_unchanged": "Scoring the six existing models on every family is still the first measurement; it also shows how strongly imaging discriminates between behaving and non-behaving models"
+    "J1_unchanged": "Scoring the six existing models on every family is still the first measurement; it also shows how strongly imaging discriminates between behaving and non-behaving models",
+    "polarity_decision": "User chose soft prior (2026-11-29): data polarity is not a hard constraint. Report the fraction of determined edges that comply, track undetermined and conflict edges separately, and prefer higher compliance among behavior-valid candidates. The earlier E103 direction (fit a gait under fixed polarity) is superseded."
   }
 }

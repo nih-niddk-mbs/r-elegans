@@ -15089,3 +15089,12 @@ imaging and behavior intrinsically conflict. Structure: hard behavior gates (rob
 an ensemble of behavior-valid robust candidates, imaging scores used for ranking/weighting with held-out animals
 testing generalization, polarity as a reported prior. E131 plan revised accordingly (no run yet); J1 scoreboard
 unchanged. Open choice for the user: polarity as a hard constraint (E103 direction) or a soft prior.
+
+
+## 2026-11-29 — Polarity decision: soft prior
+
+User decision: data-based synapse polarity is a soft prior, not a hard constraint. Behavior-valid candidates are
+preferred when they comply more with the data polarity, and compliance (fraction of determined edges matching,
+with undetermined and method-conflict edges reported separately) is always reported; polarity cannot veto a
+candidate. This supersedes the E103 direction to fit a gait under fixed polarity and removes the main reason the
+legacy-sign E071/E099 lineage was treated as a separate checkpoint class. E131 plan and AGENTS.md H2.0 updated.
