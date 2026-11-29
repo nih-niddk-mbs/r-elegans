@@ -15026,3 +15026,37 @@ vault, but its 114M of saved evaluation data beyond those is gone. The E130 revi
 at /tmp/e130-review on the server was outside the purged directory. Nothing outside
 r-elegans-results was touched by design. Cleanup complete; E130 component review and the
 project rethink remain open.
+
+
+## 2026-11-29 — E130 component review completed (user-pasted audit fields)
+
+Evidence: user-pasted leaf dump of audit.json extracted from the vault records archive for
+cv-wide-cycle-fit-20261126T034851Z-1274597 (first 8 animals per fold only); no replay, and the
+run's simulation arrays were purged on 2026-11-29. Compact record:
+`experiments/records/E130-component-review.json`; it supersedes the "unavailable" list in the
+E130 summary for the fields below.
+
+Execution/integrity: audit_complete, integrity_passed, no problems; 15 probes (3 per fold), 5
+trained folds, 1 selected improvement; heldout_used_for_selection false; behavior_qualified and
+full_target_qualified false; GPU batch capacity 16 on both clocks. Parameters: all folds passed,
+no mismatched or frozen-field changes, none near a bound, **zero neural coordinates changed in
+any fold**. Candidate selection: folds 0, 1, 3 and 4 kept the E128 parent (f626ded0...), so their
+heldout losses equal the parent's exactly (0.95973, 0.99532, 0.99193, 0.96494). Fold 2 accepted
+only coefficients [0,0,0,0,0.01] (peptide balance, the minimum step): train 1.0273447422 ->
+1.0269522392 (-0.039%), heldout 0.9566767418 -> 0.9612875145 (**+0.48%, worse**), selected model
+9ba9651d928ae38de4225109aa952d8c78bef7aa1c961873c2a9242f260a97b9. Of the 8 fold-2 animals visible
+6 improved and 2 worsened (my earlier "5/3" reading on 2026-11-29 was a miscount); the aggregate
+is nevertheless worse, and the other 9 animals and the aggregation weighting were not in the
+extract, so that is not reconciled here. Numerics: coarse/fine response difference 4.89e-7 (parent
+folds) and 2.21e-7 (fold 2) against 2.61e-5; passed. Heldout coverage 87/87 animals.
+
+Unavailable: per-probe candidate scores and rejection reasons (the audit lists selected values
+only), unseen per-animal scores, duplicate-sham errors/voltage extrema and control values beyond
+pass flags, and raw arrays. Interpretation: execution and numerics are sound, but 15 probes over
+13.5 h moved no neural parameter; the only accepted step was a minimum-step peptide-balance move
+that helped training marginally and hurt heldout. Decision: defer further atlas/physiology
+fitting; preserve the parent and the fold-2 model (in the verified vault) as independent
+checkpoints; no behavior, swimming or start/stop claim. The lineage finding of the same day
+(atlas lineage descends from mac_rhythm_v1_polarized, disjoint from the E071/E099 gait lineage,
+and E103 showed data polarity breaks the E099 gait) bears on the next training direction, which
+the user has not yet chosen.

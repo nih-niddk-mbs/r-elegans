@@ -1,5 +1,11 @@
 # Current model: exact scope and computation path
 
+2026-11-29 E130 component review completed (user-pasted audit fields): no neural coordinate changed in
+any of five folds over 15 probes; only fold 2 accepted a minimum-step peptide-balance move (train -0.039%,
+heldout 0.95668 -> 0.96129, +0.48% worse); the other four folds reproduce parent f626ded0 exactly. Numerics,
+bounds and frozen fields passed; per-probe rejection reasons remain unavailable. Atlas fitting deferred; no
+behavior claim. [Review](experiments/records/E130-component-review.json).
+
 2026-11-26 E130 completed (user-reported): 13h33m total including calibration,
 optimization and final validation/audit. All15 probes completed across five folds;
 only fold2 retained a training improvement (1.0273447422 -> 1.0269522392).
