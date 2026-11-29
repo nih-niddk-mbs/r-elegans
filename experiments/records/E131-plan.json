@@ -1,0 +1,38 @@
+{
+  "experiment": "E131",
+  "status": "planned; not executed. No server run, no fitting.",
+  "recorded_date": "2026-11-29",
+  "user_direction": "Fit everything at once with all data (2026-11-29). This plan builds the joint evaluator and scores every existing model on every family before any joint fit (E132, not yet planned in detail).",
+  "question": "With one evaluator and one parameter-vector contract, how far is each existing model from each admitted data family, and which families trade off against each other?",
+  "motivation": "Atlas fits (E101-E130) descend from mac_rhythm_v1_polarized and never had the E071/E099 gait; E103 showed data polarity breaks the E099 gait; the data ledger (experiments/data_targets_v1.json) requires one shared model but no joint trainer exists. E050-E054 jointly fit neural and movement statistics without a gait constraint and lost the rhythm (E054, traced to fitted density scales in E065).",
+  "models_scored": {
+    "E071_selected": "8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a (legacy signs, qualified water gait)",
+    "E099_selected": "57fc914e84050099e6be190d1efc418fc207962e81fc28520d3f4bfd180558a7 (E071 lineage plus relay/RIA components)",
+    "E099_polarized": "a7a122a747ccc55136b440013772418e1cd05ca1a90f2e28ea14152ce079604a (data polarity; failed baseline gait in E099 requalification)",
+    "mac_rhythm_v1_polarized": "47a369a1... (bundled; root of the atlas lineage; full hash to be read from the asset)",
+    "E128_parent": "f626ded0494902820432046f1031cafe35b65216cb25ecc6ffb1cee2d829e652 (peptide-enabled atlas lineage)",
+    "E130_fold2": "9ba9651d928ae38de4225109aa952d8c78bef7aa1c961873c2a9242f260a97b9",
+    "source": "verified vault /data/carsonc/r-elegans-vault-20261128 (params/<sha256>.npz) and the Mac copy; each hash is checked before use; missing files are reported, never substituted"
+  },
+  "families_and_term_forms": [
+    {"family": "anatomy_and_transmitters (polarity)", "form": "hard constraint + metric", "metrics": "fraction of determined edges whose reversal sign matches the data polarity; topology exactness; undetermined/conflict edges reported separately", "readiness": "ready"},
+    {"family": "single_cell_electrophysiology", "form": "likelihood where recordings exist", "metrics": "clamp-current error for the cells with admitted recordings (AWCON, RMD, VD05 and other manifest items) using existing conductance_fitting tools", "readiness": "ready for the cells with data; others reported as uncovered"},
+    {"family": "paired_calcium_and_behavior", "form": "exploratory joint statistics (E050 definition)", "metrics": "calcium CV/lag-correlation and five unsigned chord-bend mean/std statistics on the frozen date-group splits (17/2/2)", "readiness": "ready; not a calibrated likelihood; condition mismatch (2% agar vs water body) stated"},
+    {"family": "randi_atlas_stimulus_response", "form": "pair statistics", "metrics": "E124 animal-grouped folds (87 animals), fine clock, per-fold and per-animal scores", "readiness": "ready (E128/E130 pipeline); costly"},
+    {"family": "body_and_medium_gait", "form": "hard gates plus robustness", "metrics": "E071 gates: all six regional-frequency medians in 1.62-1.98 Hz, regional cycle excursions >= .003 rad, held-voltage zero-cycle control, neural/body refinement agreement; robustness = same gates under +/-1 mV initial perturbation and small parameter noise", "readiness": "needs a peptide-plus-body coupled rollout (new code)"},
+    {"family": "sensory_transduction", "form": "qualitative gates", "metrics": "E048 proxy cue response direction and recovery; blocked and sham controls", "readiness": "quantitative benchmarks not yet extracted/admitted; gates only"},
+    {"family": "genetic_and_circuit_perturbations", "form": "qualitative gates", "metrics": "literature phenotype checks (e.g. B-motor silencing, AVB pathway) via deterministic intervention maps", "readiness": "no matched quantitative cohorts; gate definitions to be pre-registered from the ledger candidates"},
+    {"family": "action_states_and_behavior", "form": "H1.2 gates", "metrics": "start/sustain/stop/restart with controls; expected to fail for all current models", "readiness": "reported, not required to pass at this stage"}
+  ],
+  "contract": "Each family returns (value, uncertainty, n, per-item results, availability). No scalar total is a completion criterion; losses are family-balanced and uncertainty-scaled only when a joint fit (E132) is planned. Unavailable items are listed, not imputed.",
+  "evaluator_validation_before_scoring": [
+    "Reproduce E071 ordinary frequency 1.8727 Hz and regional cycle excursions .00316677/.03875394/.01320867 rad within 1%",
+    "Reproduce the saved E099 control gait metrics (frequency 1.9772 Hz; regional excursions .003624/.036498/.012898 rad) within 1%",
+    "Reproduce E128 parent atlas fold scores (train 1.00654/0.99298/1.02734/0.97754/0.97829; heldout 0.95973/0.99532/0.95668/0.99193/0.96494) within 1e-6 where the arrays allow",
+    "If any reproduction fails the evaluator is not valid and no new numbers are interpreted"
+  ],
+  "unresolved_inputs": ["E071 sensory configuration, protocol, three gain multipliers and reference motor neuron live in the E071 run inputs (JSON records in the vault archives); to be read, not assumed", "peptide-plus-body coupled step does not exist yet (channel_body_chunk and embodied_channel_body_chunk have no peptide state)", "which E071 network/anchor files survive in the vault (old.npz and candidate.npz were not in the keep patterns)"],
+  "stages": {"J0": "implement and unit-test the evaluator locally (synthetic traces, state-split continuity, gate functions)", "J1": "reproduction checks then scoreboard on the server; budget and command to be recorded before launch", "J2": "joint fit E132, planned only after J1"},
+  "claims_not_made": "No fitting, behavior, swimming, start/stop or biological-fidelity claim.",
+  "budget_and_stop": "J1 server compute capped at one GPU-day; stop and report if any reproduction check fails or cost per candidate exceeds 30 minutes."
+}

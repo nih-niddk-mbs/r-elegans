@@ -15060,3 +15060,18 @@ checkpoints; no behavior, swimming or start/stop claim. The lineage finding of t
 (atlas lineage descends from mac_rhythm_v1_polarized, disjoint from the E071/E099 gait lineage,
 and E103 showed data polarity breaks the E099 gait) bears on the next training direction, which
 the user has not yet chosen.
+
+
+## 2026-11-29 — E131 planned: joint evaluator and all-family scoreboard (no fitting; not executed)
+
+User direction (2026-11-29): fit everything at once with all data. Question, models, term forms per data
+family, reproduction checks, unresolved inputs and budget are preregistered in
+`experiments/records/E131-plan.json`. Rationale: the data ledger already requires one shared model across
+families but no joint trainer exists; earlier fits covered one family at a time and produced disjoint lineages
+(atlas lineage from mac_rhythm_v1_polarized vs the E071/E099 gait lineage; E103: data polarity breaks the
+E099 gait); the earlier near-joint E050-E054 fit lost the rhythm because the gait was not a constraint. Every
+family gets a term from the start; families without admitted quantitative targets (sensory transduction,
+perturbations, behavior states) enter as pre-registered qualitative gates and are upgraded as data are
+admitted. Gait is a hard gate with a robustness check. J0 builds and tests the evaluator locally; J1 reproduces
+known E071, E099 and E128 numbers (invalid evaluator if not) and then scores six existing models on every
+family; the joint fit (E132) is planned only after J1. No server run, fitting, or behavior claim yet.
