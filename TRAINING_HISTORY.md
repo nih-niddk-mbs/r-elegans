@@ -18,7 +18,7 @@ gait agreed on 74.3%). There is also an ensemble: of 2,364 random perturbations 
 all of them and 88.5% still passed the gate; ten members passed the full protocol.
 
 **What it is not yet.** It is not controllable: sensory-driven start, stop and restart (the H1.2 requirement) has not been
-achieved (E135 is the current attempt). Net travel and a travelling body wave are not claimed. Imaging data have not yet been used to
+achieved, and the first control-authority map (E135) found no authority in the existing cue channels. Net travel and a travelling body wave are not claimed. Imaging data have not yet been used to
 select among candidates. The gait thresholds (.003 rad, 1.62-1.98 Hz) are engineering criteria, not measurements.
 
 ## 2. The regimens at a glance
@@ -122,8 +122,11 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
    still passed.
 4. **E134:** an eight-hour adaptive search: tune CCA1 (+2%), complete 28 more polarity edges (99.83%), then sample 2,364 perturbations of the free subspace
    (rhythm kept in all) and validate the base and ten members on the full protocol.
-5. **E135:** a start/stop control-authority map (cue channel and sensory drive, then which connection groups add suppression), with the real H1.2
-   protocol on the best configuration. Planned/running at the time of writing.
+5. **E135:** a start/stop control-authority map. Result: with the existing sensory transduction the cue has essentially no authority over the oscillator.
+   Up to 1000x the sensory conductance on AWA or ASE changed the joint range by under 0.1%; AWC inhibition at very high gain reached the oscillator
+   but with the opposite sign (motion up to 17% larger). The real H1.2 cues had no effect. A flaw in the pipeline made its connection-group scan run
+   under a null cue, so whether any pathway edit can convert a route into suppression is untested. The next step is a neuron-level map of where
+   input *can* suppress the gait (E136).
 
 ## 4. The recipe for the working worm
 
@@ -142,11 +145,11 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
 - **Cheap, validated evaluation beats long blind fits.** The evaluator that reproduces three earlier results made hundreds of experiments
   feasible in hours.
 - **Map the sensitivity, then spend the free subspace on soft priors.** That turned a 74%-compliant gait into a 99.8%-compliant one with larger margins.
-- **Control authority, not optimizer effort, was the barrier to start/stop** (E075, E098-E099); E135 measures it directly.
+- **Control authority, not optimizer effort, was the barrier to start/stop** (E075, E098-E099); E135 measured it directly and found none in the existing cue channels.
 
 ## 6. Still open
 
-- Sensory-controlled start/stop and restart (H1.2): E135 pending; even a pass needs the full validation battery on the actual checkpoint.
+- Sensory-controlled start/stop and restart (H1.2): E135 found no cue authority through AWA, AWC or ASE; a neuron-level access map (E136) is next; even a pass needs the full validation battery on the actual checkpoint.
 - A travelling body wave and net propulsion; crawling on a compliant surface.
 - Using imaging data (the Randi atlas, paired calcium) to select among the behavior-valid candidates, and checking whether it discriminates.
 - Peptide dynamics in the body loop; the five contradicting edges that still disagree with the polarity data; the 788 edges with undetermined sign.

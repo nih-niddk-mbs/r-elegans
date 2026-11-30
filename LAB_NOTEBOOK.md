@@ -15370,3 +15370,26 @@ a regimen table, the recipe for the current working worm, the lessons that chang
 notebook; three first-draft statements were corrected before commit (E070 was an eight-hour search; E129 changed some neural coordinates and only E130
 changed none; E085-E099 mixed fits and dose-response diagnostics). The README now points to it. The working worm is an autonomous swimming bend rhythm;
 start/stop, propulsion and imaging selection remain unachieved.
+
+
+## 2026-11-30 — E135 completed (user-reported): the existing cue channels have no authority over the gait
+
+Evidence: user-pasted readout from gait-control-20261130T134552Z-1958641; record `experiments/records/E135-server-summary.json`. Audit.
+Execution/budget: FINISHED; preflight OK; 98.0 minutes (105-minute admission allowance); 0 task errors, 0 stage errors; 38 stage A,
+408 stage B, 0 stage C and 6 stage D runs. Probe validity: the no-cue probe shows suppression -0.0000 for both models and the pre-cue gait
+gate is intact in every stage A probe. Parameters: nothing trained; sensory gain multipliers and group shifts are probes. Controls:
+no-cue twin of every H1.2 run; the pre-cue trajectory is identical between cue and no-cue runs. Unavailable: raw trajectories; high-gain or
+alternative cues in the real H1.2 protocol.
+
+Results. Stage A: diacetyl (AWA) and NaCl (ASE) produce no suppression at any gain from 2x to 1000x (|S| <= 1e-4, flat above 30x). Benzaldehyde
+(AWC, inhibitory) is the only channel with measurable effect, and it has the WRONG sign: S = -0.0001, -0.0003, -0.0010, -0.0039, -0.0194, -0.168
+at gains 2-1000 on the E134 base (post-cue range .04779 vs .04092 rad, about 17% more motion; -0.0997 on E071), recovered by the late window.
+Pipeline flaw (mine): the probe was chosen by the largest S, so with every S <= 0 it picked NaCl at gain 2 (S -2.5e-6), a null cue; stages B and C
+therefore measured only how pathway edits change the baseline gait and found no group that raises suppression with an intact gait (0 groups;
+344 of 408 runs kept the pre-cue gait; 64 lost it, notably gap junctions of RMD and AVE, RIM outgoing x4, AIB incoming x0.25, AIZ outgoing). S near 1
+in the first stage B rows is the gait being destroyed. Stage D (NaCl/diacetyl at gain 2): all six runs fail (rest range .0409 rad base, .0391 E071,
+identical to the no-cue twin).
+Interpretation: even 1000x sensory conductance on AWA or ASE moves the body range by under 0.1%, flat above about 30x, consistent with saturation
+of release and relay stages (hypothesis, not measured); AWC inhibition reaches the oscillator but excites it. Whether any connection group can turn
+the AWC route into suppression is untested. Decision: do not iterate on these three cue channels; build a neuron-level control-access map
+(where input can suppress and restart the gait), then connect a cue transduction to the best sites by anatomy (E136, to be planned).
