@@ -15426,3 +15426,13 @@ Interpretation: the rest state is reachable and stable and the oscillator is exq
 6 s window has no sham control, so the restart is unverified (hypothesis: cycle counter needs a longer window). No H1.2, sensory-cue, propulsion or biological claim.
 Decision: verify the restart with a long window and a sham-window gate control, add inhibitory start pulses and shorter (2 s) pulses, then test whether strengthening the two-hop
 edges into RMDR/RIS lets a cue deliver the needed drive (E137, to be planned; edge strengths are the sloppy, free coordinates).
+
+
+## 2026-11-30 — E137 planned: restart verification and cue-route test (not executed)
+
+User direction: "OK run" after the proposal. Preregistered in `experiments/records/E137-plan.json`. Correction recorded first: E135 measured suppression 8-18 s after the cue offset
+(30-40 s window), so it could not see a short dip; E137 adds a transient measure (minimum 2 s range in 20-38 s). Questions: (V) is the E136 RIS/RIVR restart real (sham gate control on
+the same 6 s window, a 10 s window, trajectories saved), and how weak and short can the RMDR stop and the start be (including inhibitory RMDR starts); (T) does scaling the
+shortest chemical paths from AWA/AWC/ASE to RMDR/RIS/RIVR/RIAL by x4/x16/x64 let a 2 s cue suppress the gait. Parent: E134 base, nothing trained. Valid only if the sham passes the gate on both windows,
+all runs are finite and task errors are zero. Local verification: 11 new unit tests plus E135/E136 tests pass in a scratch environment; the simulation path is untested until the server preflight.
+Command: `sh scripts/launch_gait_route_unattended_mbslnx2.sh` on mbslnx2 (about 40 minutes expected, 75-minute admission allowance). Planned, not executed.

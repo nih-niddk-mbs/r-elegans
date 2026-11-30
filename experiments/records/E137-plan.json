@@ -1,0 +1,25 @@
+{
+  "experiment": "E137",
+  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "recorded_date": "2026-11-30",
+  "user_direction": "'OK run' after the E137 proposal (verify the restart, vary stops and starts, test a cue route).",
+  "parents": "E136 (RMDR is the control point; RIS/RIVR pulses restored the original oscillation but failed the 6 s-window gait gate; no trajectories kept), E135 (no cue authority in the existing channels; its 30-40 s window could not see a short dip), E134 base",
+  "question": "(V) Is the RIS/RIVR restart of an RMDR-latched rest real, how weak and short can the stop and start pulses be, and does an inhibitory RMDR pulse also restart? (T) Does strengthening the shortest chemical paths from AWA/AWC/ASE to RMDR, RIS, RIVR or RIAL let a 2 s sensory cue suppress the gait?",
+  "stages": {
+    "V": "79 runs of 54 s: no-pulse sham; for each of six stops (RMDR excitation 1, 0.1, 0.03 nS for 8 s or 2 s from 10 s) a stop-only control and twelve starts at 30 s (RIS or RIVR excitation 0.1, 0.3, 1 nS for 6 s; 0.3 nS for 2 s; RMDR inhibition 0.01 or 0.1 nS for 6 s or 2 s); windows rest 24-30 s, restart 38-44 s, late 44-54 s; gait gate on restart and late windows, also on the sham; trajectories saved; controllable = late gate passes, late range >= 80% of the pre-stop range, stop-only control stays <= 1e-4 rad, rest window <= 1e-4 rad",
+    "T": "reference (unscaled) runs for diacetyl (AWA), benzaldehyde (AWC), NaCl (ASE) at chemical gains 100 and 1000, then for each cue and each target in RMDR, RIS, RIVR, RIAL the chemical edges on the shortest chemical paths (at most 4 hops) from the cue's sensory neurons to the target scaled together x4, x16, x64; 2 s cue at 20 s in 50 s runs; S post (30-40 s), S late (40-50 s) and S transient (minimum 2 s joint range within 20-38 s) relative to the 10-20 s range; pre-cue gait gate must pass"
+  },
+  "fixed": "everything not named; nothing trained; V probes are imposed conductances (diagnostics, not sensory cues); T uses the real sensory transduction with edge strengths scaled (sloppy coordinates, polarity unchanged)",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
+  "budget": "Admission allowance 75 minutes; about 40 minutes expected; resumable at task boundaries",
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_route_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_route report --run-dir <folder>/run"
+  },
+  "acceptance": {
+    "valid": "the sham passes the gait gate on both the 6 s and the 10 s windows (otherwise the gate on short windows is not interpretable); all runs finite; zero task errors",
+    "reported": "which stop/start combinations are controllable; whether the 6 s window gate failure of E136 reproduces on the sham; route runs with strong suppression and an intact pre-cue gait; the transient measure for the unscaled references"
+  },
+  "limits": ["single deterministic runs", "imposed-conductance probes are not cues", "path scaling uses chemical edges only and shortest paths only", "2 s cue timing only; no start cue in T"],
+  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
+}

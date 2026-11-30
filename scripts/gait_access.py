@@ -263,8 +263,11 @@ def run_task(run_dir, row):
     probe = make_probe(len(masks['ids']), row['pulses'])
     seconds = row['duration']
     trace = sb.make_run(run_ctx, .002, .1, 0., False, diagnostic_membrane=probe)(params, np.linspace(0, seconds, 121), np.array(ctx['gains'], dtype=float))
-    gated = tuple(w for w in ('recov', 'restart') if w in row['windows'] and row['protocol'] != 'screen')
+    gated = tuple(row['gated']) if 'gated' in row else tuple(w for w in ('recov', 'restart') if w in row['windows'] and row['protocol'] != 'screen')
     record = dict(row, edges_flipped=int(flip.sum()))
+    if row.get('save'):
+        (Path(run_dir)/'trajectories').mkdir(exist_ok=True)
+        np.savez_compressed(Path(run_dir)/'trajectories'/f"{row['id']}.npz", dense_time_s=np.asarray(trace['dense_time_s']), dense_joints=np.asarray(trace['dense_joints']))
     record['metrics'] = trace_metrics(trace, {k: tuple(v) for k, v in row['windows'].items()}, seconds, make_gait_fn(run_ctx), gated)
     record.update(wall_seconds=time.monotonic() - started, status='ok')
     return record
