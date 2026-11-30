@@ -1,5 +1,9 @@
 # WormGym: training and validation protocols
 
+2026-11-30 E137 completed (user-reported): stop/start verified under imposed conductance (an 8 s RMDR excitation latches a stable rest; 36 of 36 restarts through RIS, RIVR or RMDR inhibition
+returned the original oscillation; the E136 gate failure was a window artifact). Strengthening the two-hop chemical edges from NaCl (and benzaldehyde) to RMDR made a 2 s cue trigger a latched stop,
+but the baseline frequency rises to 2.1-2.2 Hz (outside the gate); no start cue and no real H1.2 protocol yet. [Summary](experiments/records/E137-server-summary.json).
+
 2026-11-30 E136 completed (user-reported): neuron-level control-access map. The gait is controllable through the oscillator cell RMDR (0.01 nS inhibition silences it
 reversibly; 0.03 nS or more of excitation latches rest; excitatory pulses on RIS or RIVR then returned the original gait, although the short-window gait gate did not
 pass and the restart is unverified). Cells one hop from the sensory neurons only attenuate the rhythm. Imposed conductance, not a sensory cue; H1.2 not achieved.

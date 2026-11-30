@@ -15436,3 +15436,21 @@ the same 6 s window, a 10 s window, trajectories saved), and how weak and short 
 shortest chemical paths from AWA/AWC/ASE to RMDR/RIS/RIVR/RIAL by x4/x16/x64 let a 2 s cue suppress the gait. Parent: E134 base, nothing trained. Valid only if the sham passes the gate on both windows,
 all runs are finite and task errors are zero. Local verification: 11 new unit tests plus E135/E136 tests pass in a scratch environment; the simulation path is untested until the server preflight.
 Command: `sh scripts/launch_gait_route_unattended_mbslnx2.sh` on mbslnx2 (about 40 minutes expected, 75-minute admission allowance). Planned, not executed.
+
+
+## 2026-11-30 — E137 completed (user-reported): stop/start verified under imposed conductance; a cue-triggered latched stop exists but the gait frequency is out of band
+
+Evidence: user-pasted receipt, `route.md` head (12000 characters) and a second readout (windowed ranges from saved trajectories, pre-cue gait of the strongest route runs); record
+`experiments/records/E137-server-summary.json`. Audit. Execution: FINISHED, 35.4 minutes (75-minute allowance), 0 task errors, 0 stage errors; 79 stage V and 78 stage T runs. Parameters: none trained; base E134; route edges scaled
+(sloppy coordinates, polarity unchanged). Controls: sham (no pulses) and stop-only run for each stop; V sham gate result is the control for the window artifact. Unavailable: raw trajectories are on the server only; the `decisions`
+line of `route.md`; the run folder name; the T-stage runs' regional frequencies beyond the strongest rows.
+Correction: the previous message said 48 starts restarted; stage V has 72 start rows (6 stops x 12 starts), 36 after 8 s stops (all controllable) and 36 after 2 s stops that never stopped the worm.
+Results. V: the no-pulse sham fails the gait gate on the 6 s window (38-44 s) and passes on the 10 s window, so the E136 failure was a window artifact. RMDR excitation for 8 s (0.03, 0.1, 1 nS) latches rest
+(range 7.8e-6, 2.5e-5, 7.2e-5 rad); for 2 s it never stops the worm. After the 8 s stops, 36 of 36 starts (RIS/RIVR excitation 0.1-1 nS, 2-6 s; RMDR inhibition 0.01-0.1 nS, 2-6 s) restore the oscillation (4.09e-2 rad, 1.90 Hz). The
+stop-only rest decays monotonically (e-fold about 2.8 s, 4e-9 rad at 51 s): a stable fixed point, not an unstable balance; noise robustness is untested. T: unscaled references show no cue effect (benzaldehyde gain 1000 transient 0.31).
+With the shortest chemical paths from the cue's sensory neurons to RMDR scaled x16: NaCl (the H1.2 STOP cue, gain 1000, four edges) and benzaldehyde (gain 100, five edges) trigger a latched stop after a 2 s cue (late range 5.7e-6 and 9.7e-6 rad),
+with baseline amplitude intact (3.7e-2, 3.9e-2 rad) but baseline frequency 2.23 and 2.10 Hz, outside the 1.62-1.98 Hz gate; x64 and every diacetyl-to-RMDR row destroy the baseline gait (pre-cue range <= 1.2e-4 rad; invalid). Benzaldehyde through RIAL/RIVR/RIS gives a
+dip then an overshoot (1.2-4 times the pre-cue range) and no stop.
+Interpretation: the rest state and a restart mechanism exist and are verified; a cue route to RMDR can latch it from a 2 s cue, but the strengthened route shifts the baseline frequency; whether CCA1 can recentre it without losing the stop is untested.
+Missing: a start cue route (diacetyl to RIS/RIVR has two edges; not yet tested with a stop present) and the real H1.2 90 s protocol, noise and timing robustness, and the full validation battery. No H1.2, propulsion, imaging or biological claim.
+Decision: E138 to combine a stop route (NaCl to RMDR) with a start route (diacetyl to RIS/RIVR or RMDR inhibition), recentre the frequency with CCA1, and evaluate the real H1.2 protocol (to be planned).

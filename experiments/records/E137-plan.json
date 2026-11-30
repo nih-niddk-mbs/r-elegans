@@ -1,6 +1,6 @@
 {
   "experiment": "E137",
-  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "status": "executed 2026-11-30 (user-reported); see E137-server-summary.json",
   "recorded_date": "2026-11-30",
   "user_direction": "'OK run' after the E137 proposal (verify the restart, vary stops and starts, test a cue route).",
   "parents": "E136 (RMDR is the control point; RIS/RIVR pulses restored the original oscillation but failed the 6 s-window gait gate; no trajectories kept), E135 (no cue authority in the existing channels; its 30-40 s window could not see a short dip), E134 base",
@@ -20,6 +20,11 @@
     "valid": "the sham passes the gait gate on both the 6 s and the 10 s windows (otherwise the gate on short windows is not interpretable); all runs finite; zero task errors",
     "reported": "which stop/start combinations are controllable; whether the 6 s window gate failure of E136 reproduces on the sham; route runs with strong suppression and an intact pre-cue gait; the transient measure for the unscaled references"
   },
-  "limits": ["single deterministic runs", "imposed-conductance probes are not cues", "path scaling uses chemical edges only and shortest paths only", "2 s cue timing only; no start cue in T"],
+  "limits": [
+    "single deterministic runs",
+    "imposed-conductance probes are not cues",
+    "path scaling uses chemical edges only and shortest paths only",
+    "2 s cue timing only; no start cue in T"
+  ],
   "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
 }
