@@ -15359,3 +15359,14 @@ liquid model); (3) exact package versions are recorded only in each run's server
 (5) per-task result files are only in the server results folders; (6) launchers hard-code server paths; (7) pre-E131 raw arrays were purged.
 `REPRODUCE.md` now begins with a guide to the chain (steps, launch commands, reference numbers, inputs table, known gaps). Documentation
 and one inputs record only; no script was changed while the E135 run may be executing, and no result changed.
+
+
+## 2026-11-30 — TRAINING_HISTORY.md written (documentation only)
+
+User asked for a document outlining what was attempted and which training regimens led to the working worm, not a reproduction manual.
+`TRAINING_HISTORY.md` summarizes seven phases (engineered baseline and supervised motor curriculum; autonomous rhythm; fitting imaging data and
+losing the rhythm; the qualified E071 gait; controllability attempts; atlas fitting; the stiff/sloppy reset and the polarity-compliant ensemble),
+a regimen table, the recipe for the current working worm, the lessons that changed the strategy and what remains open. Facts were checked against the
+notebook; three first-draft statements were corrected before commit (E070 was an eight-hour search; E129 changed some neural coordinates and only E130
+changed none; E085-E099 mixed fits and dose-response diagnostics). The README now points to it. The working worm is an autonomous swimming bend rhythm;
+start/stop, propulsion and imaging selection remain unachieved.
