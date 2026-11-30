@@ -15283,3 +15283,18 @@ two robustness levels in `scripts/behavior_scoreboard.py` (existing level random
 pure-logic tests pass; the simulation path is validated by the server preflight. Expected runtime 40-60 minutes; no
 result yet. Prospective note: polar-union may fail a refinement or the long case because 1.629 Hz sits 0.009 Hz above
 the lower band edge; the CCA1 variants are meant to centre the band.
+
+
+## 2026-11-30 — E134 planned: eight-hour ensemble search (not executed)
+
+User request: an eight-hour unattended run. Preregistered in `experiments/records/E134-plan.json`. Pipeline
+(`scripts/gait_ensemble.py`, launcher `scripts/launch_gait_ensemble_unattended_mbslnx2.sh`): stage 1 full E071 protocol on
+the E071 control and the E132b polarity base plus a CCA1 line search; stage 2 greedy polarity completion of the remaining
+contradicting edges (individual tests, then parallel prefix batches); stage 4 sampling of sloppy-subspace perturbations
+around the completed base until a 420-minute admission allowance ends (RMDL/RMDR densities untouched); stage 5 full-protocol
+validation of the base and the ten highest-margin members (not cut off, about 50 minutes), for about eight hours in total.
+Decisions are recomputed from result files, so a restart resumes. Local verification: 60 pure-logic tests pass, including an
+end-to-end test of the adaptive pipeline against a fake evaluator with known poison edges and a known band-centring CCA1
+shift (the pipeline rejects the poison and weak edges, picks the right shift, samples, validates and reports); the JAX
+path is validated only by the server preflight. Purpose: supply the behavior-valid, polarity-compliant ensemble from which
+imaging data (J1b) can select. No result yet; E133 may be run independently.
