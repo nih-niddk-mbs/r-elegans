@@ -60,11 +60,14 @@ CASES = {
 }
 WINDOW_SECONDS = dict(long=75.)
 DEFAULT_WINDOW = 15.
-# level: (log-sigma of unknown non-leak channel densities, log-sigma of chemical and electrical strengths)
+# level: (log-sigma of unknown non-leak channel densities, log-sigma of chemical and electrical strengths, leave RMDL/RMDR densities unperturbed)
 ROBUST_LEVELS = {
-    'density-1pct': (.01, 0.), 'density-3pct': (.03, 0.), 'density-10pct': (.10, 0.),
-    'edges-3pct': (0., .03), 'all-3pct': (.03, .03),
+    'density-1pct': (.01, 0., False), 'density-3pct': (.03, 0., False), 'density-10pct': (.10, 0., False),
+    'edges-3pct': (0., .03, False), 'all-3pct': (.03, .03, False),
+    # E132a/E132b: densities of the RMDL/RMDR cells are very stiff; these levels perturb only the sloppy subspace
+    'nonrmd-dens-10pct': (.10, 0., True), 'edges-5pct': (0., .05, True),
 }
+RMD_CELLS = ('RMDL', 'RMDR')
 ROBUST_SEEDS = (0, 1, 2)
 
 
@@ -127,7 +130,7 @@ def vault_member_json(vault, run, member):
     raise FileNotFoundError(f'{wanted} not found in {archive}')
 
 
-def resolve_models(vault, repo, models_dir, only=None):
+def resolve_models(vault, repo, models_dir, only=None, extra=None):
     """Return {name: dict(status, path, sha256, ...)}; missing inputs are reported, never substituted."""
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -170,6 +173,21 @@ def resolve_models(vault, repo, models_dir, only=None):
             variant = dict(row, label=spec['label'] + ' [bias zeroed: autonomy test]', bias_mode='zeroed')
             row['label'] = spec['label'] + ' [as saved, with constant compensation bias: diagnostic]'
             resolved[name + '-zerobias'] = variant
+    for name, path in (extra or {}).items():
+        row = dict(label=f'candidate {name}', source='file')
+        try:
+            source = Path(path)
+            if not source.exists():
+                raise FileNotFoundError(str(source))
+            target = models_dir/f'{name}.npz'
+            target.write_bytes(source.read_bytes())
+            row.update(status='ok', path=str(target), network_sha256=digest(target), source_path=str(source), bias_mode='as-is')
+            with np.load(target, allow_pickle=False) as z:
+                bias = np.asarray(z['fixed_bias_pA'])
+            row.update(bias_nonzero_cells=int(np.count_nonzero(bias)), bias_max_abs_pA=float(np.max(np.abs(bias))))
+        except Exception as error:
+            row.update(status='missing', error=f'{type(error).__name__}: {error}')
+        resolved[name] = row
     return resolved
 
 
@@ -254,11 +272,16 @@ def perturbed_params(ctx, level, seed):
     from r_elegans.brain.joint_autonomous_fit import joint_fit_reference, apply_joint_offsets
     _, spec = joint_fit_reference(ctx['fixed'])
     a, b, c = spec.counts.values()
-    sigma_density, sigma_edge = ROBUST_LEVELS[level]
+    sigma_density, sigma_edge, exclude_rmd = ROBUST_LEVELS[level]
     rng = np.random.default_rng(1000 * (list(ROBUST_LEVELS).index(level) + 1) + seed)
-    offsets = np.concatenate([rng.normal(0., sigma_density, a), rng.normal(0., sigma_edge, b), rng.normal(0., sigma_edge, c)])
-    return apply_joint_offsets(ctx['params'], np.asarray(offsets), spec), dict(density_sigma=sigma_density,
-                                                                              edge_sigma=sigma_edge, coordinates=int(a + b + c))
+    density = rng.normal(0., sigma_density, a)
+    if exclude_rmd:
+        ids = list(ctx['model'].neuron_ids)
+        rows = np.nonzero(np.asarray(spec.channels))[0]
+        density = np.where(np.isin(rows, [ids.index(n) for n in RMD_CELLS if n in ids]), 0., density)
+    offsets = np.concatenate([density, rng.normal(0., sigma_edge, b), rng.normal(0., sigma_edge, c)])
+    return apply_joint_offsets(ctx['params'], np.asarray(offsets), spec), dict(density_sigma=sigma_density, edge_sigma=sigma_edge,
+                                                                              rmd_densities_excluded=exclude_rmd, coordinates=int(a + b + c))
 
 
 def score_trace(trace, ctx, window):
@@ -500,12 +523,24 @@ def worker_environment():
     return env
 
 
-def prepare(run_dir, vault):
+def model_selection(args):
+    """(only, extra) from --models and repeated --extra-model NAME=PATH."""
+    only = [m for m in args.models.split(',') if m] if getattr(args, 'models', None) else None
+    extra = {}
+    for item in getattr(args, 'extra_model', None) or []:
+        name, _, path = item.partition('=')
+        if not name or not path:
+            raise ValueError('--extra-model expects NAME=PATH')
+        extra[name] = path
+    return only, extra
+
+
+def prepare(run_dir, vault, only=None, extra=None):
     run_dir = Path(run_dir)
     (run_dir/'logs').mkdir(parents=True, exist_ok=True)
     (run_dir/'results').mkdir(exist_ok=True)
     if not (run_dir/'models.json').exists():
-        write_json(run_dir/'models.json', resolve_models(vault, REPO, run_dir/'models'))
+        write_json(run_dir/'models.json', resolve_models(vault, REPO, run_dir/'models', only=only, extra=extra))
     if not (run_dir/'inputs.json').exists():
         write_json(run_dir/'inputs.json', resolve_inputs(vault))
     return json.loads((run_dir/'models.json').read_text()), json.loads((run_dir/'inputs.json').read_text())
@@ -541,7 +576,7 @@ def run_coordinator(args):
     if not (run_dir/'run_record_captured').exists():
         capture_run_record(run_dir, REPO, args)
         (run_dir/'run_record_captured').write_text(now_utc() + '\n')
-    models, inputs = prepare(run_dir, Path(args.vault))
+    models, inputs = prepare(run_dir, Path(args.vault), *model_selection(args))
     available = [name for name, row in models.items() if row['status'] == 'ok']
     print(json.dumps(dict(models_available=available, models_missing=[n for n in models if n not in available],
                           reference_neuron=inputs['reference_motor_neuron'], gains=inputs['gains'])), flush=True)
@@ -630,7 +665,7 @@ def preflight(args):
     print('PREFLIGHT', run_dir, flush=True)
     problems = []
     try:
-        models, inputs = prepare(run_dir, Path(args.vault))
+        models, inputs = prepare(run_dir, Path(args.vault), *model_selection(args))
     except Exception as error:
         print(f'FAIL inputs: {type(error).__name__}: {error}')
         return 1
@@ -695,6 +730,8 @@ def main(argv=None):
         p.add_argument('--output-dir', type=Path, required=True)
         p.add_argument('--vault', type=Path, default=VAULT)
         p.add_argument('--workers', type=int, default=12, help='maximum concurrent workers, four physical cores each')
+        p.add_argument('--models', default=None, help='comma-separated built-in model names to score (default: all)')
+        p.add_argument('--extra-model', action='append', default=None, help='NAME=PATH of an extra schema-1 network (repeatable)')
         if name == 'run':
             p.add_argument('--allowance-minutes', type=float, default=180.)
             p.add_argument('--retry-errors', action='store_true')

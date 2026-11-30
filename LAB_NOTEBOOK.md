@@ -15268,3 +15268,18 @@ decision to treat the legacy-sign E071 lineage as incompatible with the data pol
 accumulated union plus fixed orders (no greedy search), 40 s protocol only, frequency near the band edge, reversal values
 fixed to the asset priors. Decision: validate the combined candidate(s) with the full E071 protocol and the perturbation
 sweep, with a CCA1 frequency retune variant (E133, to be planned); imaging selection (J1b) comes after that.
+
+
+## 2026-11-30 — E133 planned: full validation of polarity-compliant E071 candidates (not executed)
+
+Preregistered in `experiments/records/E133-plan.json`. Builds four candidate networks from the E132b individually safe
+polarity groups (polar-union at 98.9% compliance, polar-pre, and polar-union with a +3% or +5% CCA1 frequency retune)
+and scores them with E071 as the control under the full E131-J1a protocol (six active cases, both refinements, 300 s,
+held control, polarity compliance, perturbation sweep), plus two new sloppy-subspace perturbation levels
+(nonrmd-dens-10pct, edges-5pct). Implemented as `scripts/build_gait_candidates.py` (numpy only; verified that only the
+reversal field, and for CCA1 variants one density column, differ from E071), new `--models`/`--extra-model` options and
+two robustness levels in `scripts/behavior_scoreboard.py` (existing level random streams unchanged), and
+`scripts/launch_gait_candidates_unattended_mbslnx2.sh` (unit tests, build, preflight, run). Local verification: 53
+pure-logic tests pass; the simulation path is validated by the server preflight. Expected runtime 40-60 minutes; no
+result yet. Prospective note: polar-union may fail a refinement or the long case because 1.629 Hz sits 0.009 Hz above
+the lower band edge; the CCA1 variants are meant to centre the band.

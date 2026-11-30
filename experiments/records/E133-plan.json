@@ -1,0 +1,29 @@
+{
+  "experiment": "E133",
+  "status": "planned; not executed. Candidate builder and scoreboard options unit-tested locally (53 tests across the suites); the simulation path is validated by the server preflight.",
+  "recorded_date": "2026-11-30",
+  "parent": "E132b: flipping the 175 individually safe polarity groups of E071 (719 of 752 contradicting edges, compliance .989) passes the 40 s gate at 1.629 Hz with a larger tail",
+  "question": "Does the polarity-compliant E071 candidate pass the FULL E071 protocol (six active cases, timestep refinement, 300 s run, held-voltage control), how robust is it to perturbation, and does a small CCA1 retune centre the frequency band?",
+  "candidates": {
+    "polar-union": "E071 with every contradicting edge of the safe pre and post class groups set to the data polarity (0 or -85 mV)",
+    "polar-pre": "only the safe presynaptic groups (compliance about .956, 1.859 Hz in E132b)",
+    "polar-union-cca1p3": "polar-union plus +3% log shift of the CCA1 density in every cell that has it",
+    "polar-union-cca1p5": "polar-union plus +5%",
+    "control": "e071 (the validity check: it must reproduce its recorded numbers as in E131-J1a)",
+    "construction": "scripts/build_gait_candidates.py from the individually safe groups of the newest E132b run; only fixed_synapse_reversal_mV (and one density column for the CCA1 variants) differ from the E071 network, verified by array comparison; hashes recorded in candidates.json"
+  },
+  "protocol": "scripts/behavior_scoreboard.py as in E131-J1a: ordinary, +/-1 mV, neural-half, body-half, 300 s long, held-voltage; polarity compliance; perturbation sweep with the five earlier levels plus two new sloppy-subspace levels (nonrmd-dens-10pct: 10% noise on all densities except RMDL/RMDR; edges-5pct: 5% noise on connection strengths), three seeds each",
+  "fixed": "all parameters of every model; no optimization",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers; about 145 tasks, expected 40-60 minutes",
+  "budget": "Three-hour admission allowance; running tasks and the report finish afterwards; resumable at task boundaries.",
+  "commands": {"unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_candidates_unattended_mbslnx2.sh", "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.behavior_scoreboard report --run-dir <folder>/run"},
+  "acceptance": {
+    "evaluator_valid": "e071 reproduces 1.8727 Hz and .00316677/.03875394/.01320867 rad within 2% / 5% (as in E131-J1a)",
+    "candidate_qualified": "a candidate passes every E071 gate (all six active cases, both refinements, held control) in the E071-style self-baselined check; otherwise it is reported as not qualified, with the failing case",
+    "all_other_results": "descriptive; frequency margin to the 1.62 and 1.98 Hz band edges, tail margin over .003 rad, robustness counts and polarity compliance are reported for every model"
+  },
+  "prospective_expectations": ["polar-union passes the ordinary case but may fail a timestep-refinement or long case because 1.629 Hz is 0.009 Hz above the lower band edge", "the CCA1 variants raise the frequency (E132a: +5% gave +6.8%) and centre the band"],
+  "stop_rule": "Candidate build failure or a failed preflight starts nothing heavy; admission stops if every ordinary-case task fails.",
+  "limits": ["One accumulated union, no greedy search", "E071 gains and sensory configuration assumed", "Peptide dynamics and imaging are not part of this run", "Reversal values are the asset priors 0 and -85 mV"],
+  "claims_not_made": "No start/stop, propulsion, imaging or biological claim."
+}
