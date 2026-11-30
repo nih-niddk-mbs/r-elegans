@@ -1,0 +1,31 @@
+{
+  "experiment": "E132b",
+  "recorded_date": "2026-11-30",
+  "evidence": "User-pasted stage, preflight tail, budget receipt, subspace.md and failed-group readout from /home/carsonc/r-elegans-results/gait-subspace-20261130T012908Z-1713192. Not independently retrieved; no trajectories saved by design.",
+  "execution": {"stage": "FINISHED", "preflight": "OK", "steady_rate_s_per_simulated_s": 2.49, "elapsed_minutes": 39.79, "tasks_planned": 236, "all_tasks_complete": true, "task_errors": 0, "abort_reason": null, "baseline": "1.8727 Hz, gate passed"},
+  "control": "flipping all 752 contradicting edges at once (compliance 1.000): 2.128 Hz, minimum cycles .0000/.0123/.0031 rad, gate failed; consistent with the E103 full-polarity result",
+  "part_A_noise": {
+    "dens-nonrmd-0.05/0.10/0.20": "rhythm kept 3/3, 3/3, 3/3; gate passed 3, 3, 2 (the miss is a tail of .00299 rad); minimum tail .00315, .00301, .00299",
+    "edges-0.05": "kept 3/3, passed 3/3",
+    "edges-0.10": "kept 1/3, passed 0/3",
+    "edges-0.20": "kept 3/3, passed 2/3 (1.706-1.845 Hz)",
+    "edges-0.40": "kept 1/3, passed 0/3",
+    "rmd-only-0.01": "kept 1/3, passed 1/3",
+    "rmd-only-0.03": "kept 2/3, passed 1/3 (1.672-2.041 Hz)",
+    "sloppy-all-0.10": "kept 3/3, passed 2/3",
+    "sloppy-all-0.20": "kept 1/3, passed 1/3"
+  },
+  "part_B_polarity": {
+    "individual_groups": {"pre": {"groups": 78, "pass": 69, "kept_but_failed": 8, "lost": 1, "edges_in_passing_groups": 623}, "post": {"groups": 112, "pass": 106, "kept_but_failed": 5, "lost": 1, "edges_in_passing_groups": 644}},
+    "not_passing_groups": {"lost": ["pre AIB (23 edges)", "post RIM (12 edges)"], "tail_lost_or_below_gate": ["post AVA (25 edges, tail .00042)", "pre PHB (18, .00073)", "pre FLP (16, .00200)", "pre LUA (12, .00225)", "post PVC (17, .00235)", "pre RIF (10, .00247)", "pre AIY (19, .00279)", "post RIB (10, .00280)", "pre SAAD (12, .00280)", "post AIY (14, .00284)", "pre AFD (2, .00284)", "post RIA (30, .00304 with the gate failing on another criterion)", "pre RMD (17, 1.792 Hz, tail .00302)"]},
+    "accumulation_all_passed": {
+      "pre_safe_top03/06/12/24/all": {"compliance_after": [0.779, 0.805, 0.848, 0.904, 0.956], "hz": [1.873, 1.869, 1.866, 1.866, 1.859], "tail_rad": [0.0032, 0.0034, 0.0034, 0.0035, 0.0046]},
+      "post_safe_top03/06/12/24/all": {"compliance_after": [0.777, 0.799, 0.833, 0.874, 0.963], "hz": [1.748, 1.748, 1.748, 1.675, 1.623], "tail_rad": [0.0046, 0.0046, 0.0045, 0.0051, 0.0052]},
+      "union_safe_all": {"members": 175, "edges_flipped": 719, "compliance_after": 0.989, "weight_fraction_of_contradicting_flipped": 0.769, "hz": 1.629, "min_cycles_rad": [0.0051, 0.0381, 0.0125], "gate": "PASS"}
+    }
+  },
+  "interpretation": "Hypothesis supported: noise on the 26 RMD coordinates alone (1-3%) loses the rhythm in 2 of 3 seeds at 1%, while random noise on non-RMD densities up to 20% keeps the rhythm in 9 of 9 runs. Edge noise is not simply sloppy: 10% and 40% random noise lose the rhythm in 2 of 3 seeds while 5% and 20% do not, so collective stiff directions exist in edge space that single-group shifts did not reveal. Polarity: the gait tolerates setting 719 of 752 contradicting edges (98.9% compliance with the data polarity) to the data sign once about 15 stiff groups (AIB outgoing, RIM incoming, AVA and RIA incoming and a few others) are excluded; the combined network passes the gate with a larger tail (.0051 vs .00317 rad) but sits at 1.629 Hz, just above the 1.62 Hz lower band edge.",
+  "supersedes": "The E103 conclusion that no partial polarity preserves the gait applies to the category- and weight-defined variants E103 tested; class-group selection finds a large gait-preserving polarity-compliant set for E071. The earlier decision to treat the legacy-sign lineage as incompatible with data polarity is withdrawn for E071.",
+  "limits": ["One accumulated union tested (plus fixed top-k orders); no greedy search", "Only a 40 s protocol, single initial condition; the full E071 protocol and perturbation robustness were not run on the combined network", "Frequency 1.629 Hz is close to the lower band edge", "Flipped reversals are set to the asset priors 0 and -85 mV", "Class membership is a naming heuristic", "788 undetermined edges and 264 method-conflict edges are untouched/unresolved"],
+  "claims_not_made": "No start/stop, propulsion, imaging or biological claim; the combined network has not been validated beyond this protocol."
+}

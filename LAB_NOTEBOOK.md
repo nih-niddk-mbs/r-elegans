@@ -15240,3 +15240,31 @@ then the run). Local verification: 47 pure-logic tests pass, including independe
 contradiction mask, the flip matrix and the round-2 planning; the JAX path is validated only by the server preflight.
 Expected runtime about 45-60 minutes; no result yet. Purpose: size the free region for imaging selection and find how much
 polarity compliance the gait tolerates (H2.0 soft prior).
+
+
+## 2026-11-30 — E132b completed (user-reported): a 98.9% polarity-compliant gait passes the gate
+
+Evidence: user-pasted readout from gait-subspace-20261130T012908Z-1713192; compact record
+`experiments/records/E132b-server-summary.json`. Audit. Execution/budget: FINISHED; preflight OK; 39.8 minutes; 236 of
+236 tasks, 0 errors, no abort. Baseline valid (1.8727 Hz, gate passed). Control: flipping all 752 contradicting edges
+gives 2.128 Hz and cycles .0000/.0123/.0031 rad (gate failed), consistent with E103, so the flip machinery is sound.
+Parameters: no training; only the named subspace noise or reversal edits per task. Unavailable: raw trajectories; runs
+beyond the 40 s protocol; robustness of the combined network.
+
+Part A: random noise on non-RMD densities at 5, 10 and 20% keeps the rhythm in 9 of 9 runs (tail dips to .00299 rad at
+20%); noise on the RMD densities alone loses it in 2 of 3 seeds at 1% (kept 2 of 3 at 3%), supporting the prospective
+hypothesis that RMD noise caused the E131-J1a density-noise losses. Edge noise is not uniformly sloppy: 5% and 20% keep the
+rhythm in 3 of 3, 10% and 40% in 1 of 3, so collective stiff directions exist in edge space that the single-group 5% shifts of
+E132a did not reveal. Part B: of 190 presynaptic and postsynaptic class groups, 175 pass individually (69 of 78 pre, 106
+of 112 post); 2 lose the rhythm (pre AIB, post RIM) and 13 keep it but fail the gate (largely the tail margin; post AVA drops
+the tail to .00042 rad). Accumulating the safe groups passed every time: all safe pre groups (compliance .956, 1.859 Hz, tail
+.0046), all safe post groups (.963, 1.623 Hz, tail .0052), and the union of 175 groups flipping 719 of 752 contradicting edges
+(compliance .989, 0.769 of the contradicting weight): 1.629 Hz, cycles .0051/.0381/.0125 rad, gate passed, tail margin
+improved from about 5% to about 70% above .003 rad, frequency 0.009 Hz above the lower band edge.
+
+Correction (dated): the E103 conclusion that no partial polarity preserves the gait applied to the category- and weight-
+defined variants tested there. Class-group selection finds a large gait-preserving polarity-compliant set; the earlier
+decision to treat the legacy-sign E071 lineage as incompatible with the data polarity is withdrawn for E071. Caveats: one
+accumulated union plus fixed orders (no greedy search), 40 s protocol only, frequency near the band edge, reversal values
+fixed to the asset priors. Decision: validate the combined candidate(s) with the full E071 protocol and the perturbation
+sweep, with a CCA1 frequency retune variant (E133, to be planned); imaging selection (J1b) comes after that.
