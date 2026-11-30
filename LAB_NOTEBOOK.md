@@ -15329,3 +15329,19 @@ space of valid neighbours for later selection by imaging. This is an autonomous 
 only; sensory-controlled start/stop (H1.2) is NOT achieved, and net propulsion and travelling-wave claims remain unmade.
 Decision: treat the base and members as the behavior platform. Next candidates (not launched): H1.2 start/stop search in the
 sloppy subspace (cue pathway edges are sloppy), and a small imaging-selection test (J1b) on a few members.
+
+
+## 2026-11-30 — E135 planned: start/stop control-authority map (not executed)
+
+User direction: start/stop next, as a two-hour run. Preregistered in `experiments/records/E135-plan.json`. Basis: the
+H1.2 protocol and metrics already in the repo (`r_elegans/behavior_control.py`: 2 s NaCl STOP at 40 s, 2 s diacetyl START at
+58 s, rest range <= 1e-4 rad), E076 (a strong transient RIB/RIM probe left the gait off without recovery, so a rest state
+exists) and E075 (the cue barely reached the motor circuit). The run measures control authority on the E134 platform: stage A
+cue channel (diacetyl, benzaldehyde, NaCl) x chemical gain (2-1000) with a 2 s pulse, scored by suppression of the joint range
+with the pre-cue gait gate; stage B scale each of 102 pathway connection groups by x2, x0.5, x4, x0.25 under the best probe
+(eligible if the pre-cue gait stays valid); stage C accumulate the groups that raise suppression; stage D the real H1.2 90 s
+protocol on the best configuration, the unshifted base and E071. Implemented as `scripts/gait_control.py` with
+`scripts/launch_gait_control_unattended_mbslnx2.sh`. Local verification: 70 pure-logic tests pass, including the real H1.2
+`metrics` on synthetic traces and the four-stage pipeline against a fake evaluator; the JAX path is validated only by the
+server preflight. Expected runtime about two hours. Gains above the E071 value are a measurement of required drive, not a
+physiological claim; nothing here can qualify H1.2 (the full battery is separate).
