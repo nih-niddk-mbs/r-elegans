@@ -1,5 +1,8 @@
 # Current model: exact scope and computation path
 
+2026-11-30 E138 completed (user-reported): the NaCl-to-RMDR route latches a stop only at x16 and chemical gain 1000, but the baseline frequency is 2.1-2.2 Hz (limit 1.98) and CCA1 barely moves it
+(about 0.013 Hz per 0.01); no stop passed the gait gate, so the real H1.2 protocol, battery and ensemble did not run. [Summary](experiments/records/E138-server-summary.json).
+
 2026-11-30 E137 completed (user-reported): stop/start verified under imposed conductance (an 8 s RMDR excitation latches a stable rest; 36 of 36 restarts through RIS, RIVR or RMDR inhibition
 returned the original oscillation; the E136 gate failure was a window artifact). Strengthening the two-hop chemical edges from NaCl (and benzaldehyde) to RMDR made a 2 s cue trigger a latched stop,
 but the baseline frequency rises to 2.1-2.2 Hz (outside the gate); no start cue and no real H1.2 protocol yet. [Summary](experiments/records/E137-server-summary.json).

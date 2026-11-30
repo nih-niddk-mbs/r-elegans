@@ -209,9 +209,9 @@ def ensemble_rows(candidates, routes):
     return out
 
 
-def battery_verdict(records, cfg):
+def battery_verdict(records, cfg, tag=None):
     """Positive cases pass, negative controls fail, cue specificity by pre-cue identity; controller-group causal tests are not run."""
-    tag = cfg_tag(cfg)
+    tag = tag or cfg_tag(cfg)
     get = lambda case: records.get(f'H__{tag}__{case}')
     missing = [c for c in POSITIVE + NEGATIVE if not h12_metrics(get(c))]
     if missing:
@@ -235,8 +235,8 @@ def battery_verdict(records, cfg):
                 not_run='controller-group causal tests (CONTROL_GROUPS), so this is not a qualification')
 
 
-def ensemble_summary(records, cfg):
-    tag = cfg_tag(cfg)
+def ensemble_summary(records, cfg, tag=None):
+    tag = tag or cfg_tag(cfg)
     out = {}
     for sigma_edges, sigma_dens in NOISE_LEVELS:
         runs = [r for i, r in records.items() if i.startswith(f'H__{tag}__n{sigma_edges:g}_{sigma_dens:g}_') and i.endswith('__nominal') and h12_metrics(r)]

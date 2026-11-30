@@ -1,6 +1,6 @@
 {
   "experiment": "E138",
-  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "status": "executed 2026-11-30 (user-reported); stopped after stage 1 (no stop_ok); see E138-server-summary.json",
   "recorded_date": "2026-11-30",
   "user_direction": "'set up a 3 hour run' after the E138 proposal (recentre frequency, add a start route, run the real H1.2 protocol, noise robustness).",
   "parents": "E137 (NaCl-to-RMDR path x16 makes a 2 s cue latch a stop, baseline 2.1-2.2 Hz out of band; the rest is a stable fixed point; RIS/RIVR excitation or RMDR inhibition restarts it under imposed conductance), E136, E134 base, E132/E134 (CCA1 frequency knob; sloppy subspace)",
@@ -23,6 +23,11 @@
     "reported": "stop_ok and near-miss counts; the CCA1 and route strength of the selected stops; for each candidate the H1.2 windows, rest ranges, frequencies, latencies; battery verdicts; ensemble pass counts; what failed and where",
     "success_levels": "L1 = a candidate passes the nominal H1.2 protocol; L2 = it also passes the battery (without the controller-group tests); L3 = it survives most ensemble members"
   },
-  "limits": ["deterministic single runs for the screen", "route and gain values are far from physiological", "propulsion is not required or claimed (swimming_passed is reported)", "controller-group causal tests are not run"],
+  "limits": [
+    "deterministic single runs for the screen",
+    "route and gain values are far from physiological",
+    "propulsion is not required or claimed (swimming_passed is reported)",
+    "controller-group causal tests are not run"
+  ],
   "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
 }

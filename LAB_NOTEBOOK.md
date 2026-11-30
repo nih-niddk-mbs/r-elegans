@@ -15464,3 +15464,22 @@ Stages: 1 stop screen (6 route strengths x 3 gains x 6 CCA1 values, 108 runs, th
 passes, a wider search; 3 validation battery (positives, negatives, cue specificity; controller-group causal tests not run); 4 ensemble (E134 noise levels, 12 seeds each). Valid only with zero task errors and matching pre-cue trajectories in the no-cue case.
 Local verification: 11 new unit tests including three fake-evaluator pipeline runs (all stages, no stop, no start, widened start search) and the E135-E137 tests pass in a scratch environment; the simulation path is untested until the server preflight.
 Command: `sh scripts/launch_gait_h12_unattended_mbslnx2.sh` on mbslnx2 (about 100-130 minutes expected, 170-minute admission allowance). Planned, not executed.
+
+
+## 2026-11-30 — E138 completed (user-reported): no stop passed the gait gate; the design's CCA1 frequency correction failed
+
+Evidence: user-pasted receipt and the head of `h12.md` (14000 characters, stage 1 table cut at 40 of 123 rows); record `experiments/records/E138-server-summary.json`. Audit. Execution: FINISHED, 26.9 minutes of 170, 0 task errors; stage error
+"no stop configuration passed stage 1; later stages not run"; 123 stage 1 runs (108 grid + 15 refinement). Parameters: none trained; route strengths, chemical gain and CCA1 shifts were probes on the E134 base. Unavailable: the hidden stage 1 rows (x6, x8, x24, x32 and
+others), run folder name. Results: 0 stop_ok; 21 latched stops, all x16 at gain 1000 (S post 0.984-0.993, 40-50 s range <= 1.5e-5 rad, pre-cue range 3.7-3.9e-2 rad), with pre-cue frequency 2.096-2.227 Hz, failing the 1.62-1.98 Hz gate; x12 never stops; the pre-cue frequency
+is the same for gains 100, 300 and 1000 and for x12 and x16 (2.198 vs 2.203 Hz at CCA1 0) and moves only about 0.013 Hz per 0.01 of CCA1 (2.227 Hz at +0.02 down to 2.096 Hz at -0.0775). My design assumed 0.08 Hz per 0.01 (the E134 base line search) and was wrong by about six-fold; it also ended the experiment
+after stage 1 (stages 2-4 were gated on a stop_ok configuration), so most of the 170-minute allowance was unused. Interpretation (hypothesis): scaling the relay-to-RMDR edges shifts RMDR's tonic drive, which sets the frequency; CCA1 acts weakly on this operating point.
+Decision: E139 scales hop 1 (sensory to relay) and the later hops separately, and, if needed, uses the other global channel balances as measured frequency knobs; the pipeline continues through all stages and keeps searching.
+
+
+## 2026-11-30 — E139 planned: hop-separated route strengthening plus frequency knobs (not executed)
+
+User direction: "ok, you can do a 4 hour run". Preregistered in `experiments/records/E139-plan.json`. Question: can scaling the sensory-to-relay and relay-to-RMDR edges separately, or a frequency correction with the other global channel balances, give a latched NaCl stop with the baseline gait in
+1.62-1.98 Hz, then a diacetyl start, in the real H1.2 protocol, surviving the battery and sloppy-subspace perturbations? Parent: E138/E137 on the E134 base; nothing trained. Stages: 1 hop grid (80 runs); 1k knob scan, slope-based correction and secant refinement (only if no stop_ok);
+2 start routes in the real H1.2 protocol with refinement and a wider fallback; 3 battery (controller-group tests not run); 4 ensemble (16 seeds x 2 noise levels for up to three candidates). Valid with zero task errors. Local verification: 8 new unit tests including three fake-evaluator pipeline runs (needs the
+knob search; no knob search needed; nothing latches or knobs cannot help) and the E135-E138 tests pass in a scratch environment; the simulation path is untested until the server preflight. The frequency of E138 is the median regional frequency of a 5 s window; no hidden-row check of E138 was made before this plan.
+Command: `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` on mbslnx2 (budget 4 hours; admission allowance 230 minutes). Planned, not executed.

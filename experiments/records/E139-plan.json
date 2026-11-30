@@ -1,0 +1,35 @@
+{
+  "experiment": "E139",
+  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "recorded_date": "2026-11-30",
+  "user_direction": "'ok, you can do a 4 hour run' after the proposal to scale the two hops separately.",
+  "parents": "E138 (stop latches only with the NaCl-to-RMDR x16 route at gain 1000; baseline 2.1-2.2 Hz; CCA1 slope about 0.013 Hz per 0.01), E137, E136, E134 base",
+  "question": "Can separate scaling of the sensory-to-relay edges (hop 1) and the relay-to-RMDR edges, or a frequency correction with the global channel balances, give a latched NaCl stop with the baseline gait in 1.62-1.98 Hz, and then a diacetyl start, in the real H1.2 protocol that survives the validation battery and sloppy-subspace perturbations?",
+  "hypothesis": "scaling the relay-to-RMDR edges raises RMDR's tonic drive and hence the baseline frequency; scaling only hop 1 should amplify the cue response without that shift (unverified)",
+  "stages": {
+    "1": "probe protocol (2 s NaCl at 20 s, 50 s runs): hop-1 scale a in (1, 4, 16, 64) x later-hop scale b in (1, 2, 4, 8, 16) x chemical gain (100, 300, 1000, 3000), 80 runs; latched = S post >= 0.9, 40-50 s range <= 1e-4 rad, pre-cue range >= 0.03 rad; stop_ok = latched and pre-cue gait gate passed",
+    "1k": "only if no stop_ok: for the four latched runs closest to 1.82 Hz scan CCA1, EGL19, EGL36, IRK, KCNL, NCA, SHK1, SHL1 by +-0.02 (64 runs); knobs with measured |slope| >= 5 Hz per unit log shift (both signs kept the stop) give the log shift predicted to reach 1.82 Hz (max +-0.08), tested at 0.5, 0.75, 1, 1.25, 1.5 times the prediction for the two best knobs; a secant refinement (0.9, 1, 1.1) from the closest runs",
+    "2": "real H1.2 90 s protocol for the four best stops: stop-only reference and a diacetyl start route to RIVR or RIS with hop-1 scale 4, 16, 64 x later-hop scale 1, 4, 16; 2b refines the three best (scale and gain neighbours); 2c (only if nothing passes) widens to RIVR, RIS, RIAL, RMDR at hop-1 scales 2, 8, 32, 128, later scales 1 and 8, gain multipliers 1 and 3",
+    "3": "validation battery for up to four passing candidates: repeat, long-rest, onset-shift, dose-low, dose-high, redundant, neural-half, body-half (positives); no-cue, chemical-blocked, stop-blocked, start-blocked, held-voltage (negatives); controller-group causal tests not run",
+    "4": "sloppy-subspace ensemble for up to three candidates: E134 noise levels (edges .02/densities .05; .05/.10), 16 seeds each, nominal H1.2"
+  },
+  "fixed": "everything not named; E134 base; nothing trained",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
+  "budget": "Admission allowance 230 minutes (a four-hour job); 2.5-4 hours expected; resumable at task boundaries",
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_hops_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_hops report --run-dir <folder>/run"
+  },
+  "acceptance": {
+    "valid": "zero task errors; the sham-equivalent checks of the battery (no-cue pre-cue identity) pass if a candidate reaches stage 3",
+    "reported": "full stage 1 grid including hop scale and frequency; knob slopes; the stops selected; H1.2 windows, rest ranges, frequencies and latencies per candidate; battery verdicts; ensemble counts; where the search failed",
+    "success_levels": "L1 nominal H1.2 passes; L2 battery passes (without the controller-group tests); L3 survives most ensemble members"
+  },
+  "limits": [
+    "knob slopes are local (+-0.02) and may be nonlinear",
+    "frequency is the median regional frequency of a 5 s window",
+    "propulsion not required",
+    "route strengths and gains are not physiological"
+  ],
+  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
+}

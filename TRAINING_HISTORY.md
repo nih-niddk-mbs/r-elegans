@@ -134,6 +134,8 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
 7. **E137:** verification and a cue route. The restart gate failure was a window artifact (the healthy gait fails the same 6 s window); an 8 s RMDR excitation latches a stable
    rest (decaying to 1e-9 rad) and 36 of 36 starts through RIS, RIVR or RMDR inhibition restored the original oscillation. Strengthening the two chemical hops from NaCl (or benzaldehyde)
    to RMDR x16 made a 2 s cue trigger a latched stop, but the scaled route raises the baseline frequency to 2.1-2.2 Hz, outside the gate; no start cue yet.
+8. **E138:** a three-hour pipeline (CCA1 recentring, start route, real H1.2 protocol, battery, ensemble) stopped after its first stage: no stop passed the gait gate because CCA1 moves the
+   route-scaled frequency only about 0.013 Hz per 0.01 (the design had assumed 0.08). The next step (E139) scales the route's two hops separately and searches the other global channel balances as frequency knobs.
 
 ## 4. The recipe for the working worm
 
