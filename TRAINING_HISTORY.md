@@ -31,7 +31,7 @@ select among candidates. The gait thresholds (.003 rad, 1.62-1.98 Hz) are engine
 | 4 Rebuilding a gait | Nov 12 - 13 | E067-E071 | connection strengths and densities under a timing and amplitude objective | accept/reject search with the 1.8 Hz band and regional amplitude floors as the objective | **E071 qualifies**: 1.8727 Hz, .00317/.03875/.01321 rad |
 | 5 Controllability attempts | Nov 13 - 20 | E072-E099 | sensory-to-motor pathway so that a cue stops the worm | search (later CMA-ES) on cue-response objectives | audits found the route but suppression only reached about 1%; **no start/stop** |
 | 6 Fitting to the Randi atlas | Nov 19 - 26 | E100-E130 | physiology (channels, edges, peptide gains) against stimulus-response data | gradient, SPSA, five-fold CV, GPU batching | tiny gains; the data polarity broke the E099 gait; lineage disjoint from the gait |
-| 7 Reset and stiff/sloppy design | Nov 28 - 30 | E131-E135 | nothing trained by gradient; a map of which parameters the gait depends on, then polarity edits and ensemble sampling inside the free subspace | fast evaluator, sensitivity maps, greedy edge completion, random sampling | **99.83% polarity-compliant gait ensemble** (E134); start/stop map (E135) in progress |
+| 7 Reset and stiff/sloppy design | Nov 28 - 30 | E131-E135 | nothing trained by gradient; a map of which parameters the gait depends on, then polarity edits and ensemble sampling inside the free subspace | fast evaluator, sensitivity maps, greedy edge completion, random sampling | **99.83% polarity-compliant gait ensemble** (E134); start/stop map (E135): no cue authority in the existing channels |
 
 ## 3. The story phase by phase
 

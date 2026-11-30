@@ -2,6 +2,11 @@
 
 **New here? Start with [TRAINING_HISTORY.md](TRAINING_HISTORY.md): what was trained, how, and what it produced.**
 
+2026-11-30 E135 completed (user-reported): start/stop control-authority map. The existing cue channels (AWA diacetyl, ASE NaCl, AWC benzaldehyde) have no
+authority over the E134 gait: up to 1000x sensory conductance changes the joint range by under 0.1% (AWA, ASE); AWC inhibition raises motion
+(up to +17%). H1.2 not achieved. A probe-selection flaw made the connection-group scan run under a null cue, so pathway edits remain untested.
+Behavior and numerical claims only; no propulsion or biological claim. [Summary](experiments/records/E135-server-summary.json).
+
 2026-11-30 E134 completed (user-reported): an autonomous water-gait ensemble with 99.83% data-polarity compliance
 (5 of 2921 determined edges contradict). The base and ten top members pass the full E071 protocol; of 2364 sloppy-subspace
 perturbations the rhythm was kept in all and 88.5% passed the 40 s gate. Autonomous bend rhythm only: start/stop (H1.2),
