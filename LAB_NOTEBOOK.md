@@ -15199,3 +15199,28 @@ with a three-hour admission allowance; the +5% sweep completes before any -5% ta
 tests pass across the scoreboard, sensitivity and vault suites, including an independent check of the coordinate layout
 against np.nonzero; the JAX path is validated only by the server preflight. Expected runtime about 190 minutes; no result
 exists yet. Purpose: later selection by imaging or polarity can use the sloppy directions without touching the gait.
+
+
+## 2026-11-29 — E132a gait sensitivity map completed (user-reported)
+
+Evidence: user-pasted readout from gait-sensitivity-20261129T210109Z-1637695; compact record
+`experiments/records/E132a-server-summary.json`. Audit. Execution/budget: FINISHED; preflight OK; 181.6 minutes
+(admission closed at 180); 1115 tasks planned, not all complete (the -5% sweep is last and ends with gap groups; exact
+incomplete count not in the extract); 0 task errors; 557 groups have at least one result. Baseline valid: 1.872659 Hz,
+minimum cycles .0031668/.0387539/.0132087 rad, gate passed (matches E071). Parameters: no training; one group shifted
+by +/-5% per task, everything else fixed. Controls and numerics: the baseline reproduces E071; per-task timestep
+refinement was not part of this design. Unavailable: raw trajectories; interactions between groups; larger moves.
+
+Results: the map is overwhelmingly sloppy. Among non-lost groups the median change score is 0.0, 90th percentile 0.0023,
+maximum 0.129. No chemical-strength or gap-junction group lost the rhythm (0 of 405); 135 of 136 non-RMD cell-density
+groups changed the gait by under 2%. Stiff directions: the RMDL/RMDR cell densities (26 coordinates; lost at +5%, 1.366 Hz
+at -5%) and the global balance of EGL19 (lost at both signs), EGL36, IRK, KCNL, SHK1, SHL1 (lost at -5%) and NCA (lost at
++5%); CCA1 acts as a frequency knob (2.000 Hz at +5%, 1.678 Hz at -5%). Largest non-lost effects: incoming and outgoing
+AVE and AIB chemical strengths (scores .13, .10, .09, .05; likely tail amplitude margin), gap RMDV and AVE.
+Interpretation: random 1% independent density noise lost the rhythm in E131-J1a, while coherent 5% shifts of almost every
+group are tolerated, so the fragility is specific: the RMDL/RMDR oscillator cells and the global voltage-gated channel
+balance. Hypothesis (untested): random noise on the 26 RMD coordinates caused those losses. Implication for H2.0: the
+~97% sloppy subspace (connection strengths, gap junctions, non-RMD densities) is where imaging selection can act without
+touching the gait, subject to the untested interaction and large-move limits. Reversal potentials are not coordinates
+here, so the E103 polarity conflict is not addressed. Decision: test the sloppy subspace at larger and combined moves and
+test which polarity-contradicting edge groups can be flipped without losing the gait (E132b, to be planned).
