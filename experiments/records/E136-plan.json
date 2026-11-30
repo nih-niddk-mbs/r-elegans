@@ -1,0 +1,27 @@
+{
+  "experiment": "E136",
+  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "recorded_date": "2026-11-30",
+  "user_direction": "Two-hour run after the E135 finding that the existing cue channels have no authority (user chose the neuron-level access map).",
+  "parents": "E134 final base (recipe in E134-server-summary.json); E135 (no authority through AWA/AWC/ASE; probe-selection flaw); E076 (imposed RIB/RIM conductance suppressed the E074 gait 98.6% without recovery)",
+  "question": "Is there any single neuron whose imposed membrane conductance suppresses the E134 gait? Does the suppression reverse, or latch as rest, when the pulse ends? Can a second excitatory pulse restart a latched rest? How far is each site from AWA/AWC/ASE?",
+  "stages": {
+    "A": "screen: 302 neurons x {inhibit (reversal -80 mV), excite (0 mV)} at 0.1 nS for 6 s (10-16 s) in 24 s runs plus a no-probe sham; S = 1 - range(12-16 s)/sham range; pre-pulse windows compared with the sham",
+    "B": "refine: up to 16 inhibitory and 8 excitatory sites with S >= 0.1, each at 0.01, 0.03, 0.1, 0.3, 1 nS for 8 s (10-18 s) in 40 s runs; state at 30-40 s: reversible (gait gate passes), latched (range <= max(1e-4 rad, 10% of sham)), altered, partial, none",
+    "C": "restart: up to two latched-rest sites; stop pulse 10-18 s then a 6 s 0.3 nS excitatory pulse (28-34 s) on up to 30 curated candidate neurons (AVB, AVA, AVD, AVE, PVC, RIB, RIM, RIS, RIA, RIV, RIC, AIY, AIB, AIZ, AIA, SMD, RMD, DVA, RID, AVK) in 44 s runs, plus a stop-only control per site; controllable = rest range <= 1e-4 rad at 22-28 s and the gait gate passes at 38-44 s"
+  },
+  "fixed": "everything: no parameter is trained; the base is the E134 recipe; the probe is an imposed conductance diagnostic (not a sensory cue and not learned stopping); strengths above 0.1 nS exceed the E076 diagnostic envelope",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers; about 605 runs of 24 s, up to 120 runs of 40 s and up to 62 runs of 44 s",
+  "budget": "Admission allowance 105 minutes (about two hours in total); resumable at task boundaries",
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_access_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_access report --run-dir <folder>/run"
+  },
+  "acceptance": {
+    "valid": "the sham run completes; every probe run has a pre-pulse window identical to the sham (to 1e-9 rad); all trajectories finite",
+    "reported": "counts of sites with S >= 0.5 and >= 0.9 per polarity; the states in stage B; latched sites; restart successes; hops from the sensory neurons",
+    "interpretation": "positive result = a site with reversible or latched suppression at low drive, preferably few hops from a sensory neuron; it still needs a cue route and H1.2 validation on the actual checkpoint"
+  },
+  "limits": ["single seed-free deterministic runs", "single-neuron probes only (no pairs)", "6-8 s pulses, not the 2 s H1.2 cue", "suppression is the joint range, not propulsion"],
+  "claims_not_made": "No H1.2, propulsion, imaging or biological claim from this experiment."
+}

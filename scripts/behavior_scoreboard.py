@@ -253,7 +253,7 @@ def build_rollout_context(network_path, inputs, bias_mode='as-is'):
                 reference=list(model.neuron_ids).index(inputs['reference_motor_neuron']))
 
 
-def make_run(ctx, dt, brain_step, perturbation, held):
+def make_run(ctx, dt, brain_step, perturbation, held, diagnostic_membrane=None):
     from r_elegans.brain.paired_fitting import make_rollout
     state = ctx['state']
     if perturbation:
@@ -264,7 +264,8 @@ def make_run(ctx, dt, brain_step, perturbation, held):
     return make_rollout(ctx['fixed'], ctx['config'], ctx['actor'], ctx['model'], medium='liquid', dt=dt,
                         brain_step_ms=brain_step, burn_in=0., sampling='point', record_dense=True, hold_voltage=held,
                         sensory_config=ctx['sc'], chemical_world=ctx['world'], rollout_templates=templates,
-                        initial_state=state, exact_step_clock=True, wall_deadline=None, allow_bias=ctx['bias_mode'] == 'as-is')
+                        initial_state=state, exact_step_clock=True, wall_deadline=None, allow_bias=ctx['bias_mode'] == 'as-is',
+                        diagnostic_membrane=diagnostic_membrane)
 
 
 def perturbed_params(ctx, level, seed):

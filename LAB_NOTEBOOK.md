@@ -15393,3 +15393,16 @@ Interpretation: even 1000x sensory conductance on AWA or ASE moves the body rang
 of release and relay stages (hypothesis, not measured); AWC inhibition reaches the oscillator but excites it. Whether any connection group can turn
 the AWC route into suppression is untested. Decision: do not iterate on these three cue channels; build a neuron-level control-access map
 (where input can suppress and restart the gait), then connect a cue transduction to the best sites by anatomy (E136, to be planned).
+
+
+## 2026-11-30 — E136 planned: neuron-level control-access map (not executed)
+
+User direction: a two-hour run after E135 (existing cue channels have no authority). Preregistered in `experiments/records/E136-plan.json`.
+Question: does any single neuron's imposed membrane conductance suppress the E134 gait, does the suppression reverse or latch as rest, and can a second
+pulse restart a latched rest; plus hop distance of each site from AWA/AWC/ASE. Method: stage A screens 302 neurons x {inhibit -80 mV, excite 0 mV} at
+0.1 nS for 6 s in 24 s runs against a no-probe sham; stage B refines up to 24 sites over five strengths (0.01-1 nS) in 40 s runs; stage C tests a 6 s
+excitatory pulse on up to 30 curated candidate neurons after a stop pulse on up to two latched sites. Parent: E134 final base; nothing trained; the
+probe is an imposed conductance diagnostic using the existing `diagnostic_membrane` hook (made available to `behavior_scoreboard.make_run` as an optional
+argument; default unchanged). Valid only if every probe run's pre-pulse window equals the sham's and trajectories are finite. Local verification:
+unit tests (10 for the new module, with the probe construction checked in JAX; related E131-E135 tests pass in a scratch environment); the simulation path
+is untested until the server preflight. Command: `sh scripts/launch_gait_access_unattended_mbslnx2.sh` on mbslnx2. Planned, not executed.
