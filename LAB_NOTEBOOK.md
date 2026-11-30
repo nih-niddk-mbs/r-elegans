@@ -15345,3 +15345,17 @@ protocol on the best configuration, the unshifted base and E071. Implemented as 
 `metrics` on synthetic traces and the four-stage pipeline against a fake evaluator; the JAX path is validated only by the
 server preflight. Expected runtime about two hours. Gains above the E071 value are a measurement of required drive, not a
 physiological claim; nothing here can qualify H1.2 (the full battery is separate).
+
+
+## 2026-11-30 — Reproducibility audit of the E131-E135 chain (documentation only)
+
+User asked whether everything is documented so the work can be reproduced independently. Answer recorded: methods, seeds, acceptance
+criteria, launch commands, unit tests and every reported number are in the repository, but independent reproduction from the
+repository alone is not yet possible. Gaps found: (1) the E071 network (sha256 8e26b5d0..., 113,417 bytes) is only in the external
+vault; (2) the E071 closed-loop inputs (gains, reference neuron RMDR, sensory configuration, response protocol) were read at run time
+from the vault records archive and were not in the repository; they are now preserved in
+`experiments/inputs/e071_closed_loop_inputs_v1.json` with member hashes (values copied unchanged; the file notes that E071 itself ran the
+liquid model); (3) exact package versions are recorded only in each run's server run_records; (4) per-run source revisions likewise;
+(5) per-task result files are only in the server results folders; (6) launchers hard-code server paths; (7) pre-E131 raw arrays were purged.
+`REPRODUCE.md` now begins with a guide to the chain (steps, launch commands, reference numbers, inputs table, known gaps). Documentation
+and one inputs record only; no script was changed while the E135 run may be executing, and no result changed.

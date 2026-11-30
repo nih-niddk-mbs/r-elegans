@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "purpose": "Closed-loop inputs of the qualified E071 water gait, needed by scripts/behavior_scoreboard.py, gait_sensitivity.py, gait_subspace.py, gait_ensemble.py and gait_control.py. The scripts currently read these two JSON files from the vault records archive; this file preserves them in the repository (values copied unchanged).",
+  "provenance": {
+    "source_run": "swim-continuation-20261113T150202Z-1002622",
+    "archive": "records/swim-continuation-20261113T150202Z-1002622.tar.gz in the verified vault (server /data/carsonc/r-elegans-vault-20261128 and the Mac OneDrive copy, manifest b475076e3bef)",
+    "members": {
+      "inputs/manifest.json": {
+        "sha256": "9045ae47403dd657bb7790b11f1e0a57b3dd8cacc46342de133719318431d8d8",
+        "bytes": 9503
+      },
+      "inputs/new_configuration.json": {
+        "sha256": "32252e1a1c1364012b0feeb45f6022bb9bac13fa569a9bdf4dbf2751028322bb",
+        "bytes": 4530
+      }
+    },
+    "note": "The E071 network itself (sha256 below) is NOT in the repository; it is held in the vault under params/<sha256>.npz (113417 bytes)."
+  },
+  "e071_network": {
+    "sha256": "8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a",
+    "bytes": 113417,
+    "role": "qualified autonomous water gait, seed 6901 (experiments/records/E071-server-summary.json)"
+  },
+  "parent_actor": "r_elegans/assets/mac_rhythm_v1/parent_actor.npz (same readout as E071, sha256 82f418ac...)",
+  "gain_multipliers": [
+    1.9577737586748993,
+    1.7875085509771405,
+    0.7334825204615432
+  ],
+  "gain_multiplier_order": "chemical, B-motor proprioception, DVA proprioception (scripts apply gains[0], gains[1], gains[2] in transduce_sensory_signals)",
+  "reference_motor_neuron": "RMDR",
+  "base_sensory_config": {
+    "chemical_gain_nS": 0.005,
+    "b_bend_gain_nS": 0.005,
+    "dva_gain_nS": 0.002,
+    "smdd_gain_nS": 0.0,
+    "receptor_time_constant_s": 0.1,
+    "adaptation_time_constant_s": 2.0,
+    "bend_time_constant_s": 0.02,
+    "chemical_reference_um": [
+      1.0,
+      1.0,
+      50000.0
+    ],
+    "curvature_reference_per_m": 2000.0,
+    "anterior_offset_body_lengths": 0.1,
+    "receptive_width_body_lengths": 0.15,
+    "excitatory_reversal_mV": 0.0,
+    "inhibitory_reversal_mV": -80.0
+  },
+  "protocol": {
+    "duration_s": 12.0,
+    "onset_s": 2.0,
+    "washout_s": 3.0,
+    "recovery_s": 10.0,
+    "bend_target_rad": 3e-05,
+    "sensory_target_mV": 0.1,
+    "recovery_fraction": 0.25,
+    "maximum_joint_rad": 0.5
+  },
+  "protocol_note": "ResponseProtocol values; the scoreboard builds a sham (zero-dose) cue world from it, so only its structure matters there",
+  "medium": "wet-agar1.7% proxy; not calibrated mounted2% agar or a diacetyl reflex",
+  "world": {
+    "source_position_m": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "width_m": [
+      0.009999999776482582,
+      0.009999999776482582,
+      0.009999999776482582
+    ],
+    "background_um": [
+      0.0,
+      0.0,
+      50000.0
+    ],
+    "peak_um": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "onset_s": [
+      2.0,
+      2.0,
+      2.0
+    ],
+    "washout_s": [
+      3.0,
+      3.0,
+      3.0
+    ]
+  },
+  "medium_note": "The 'medium' and 'world' fields are copied from the E067-era setup configuration and describe its default wet-agar fixture. The E071 gait was trained and validated in LIQUID: scripts/neural_timing_setup.py forces medium='liquid', and every script here builds the rollout with the liquid body (physical_muscle_body_params(12, medium='liquid')) and a sham zero-dose cue world."
+}

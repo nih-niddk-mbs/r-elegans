@@ -1,5 +1,76 @@
 # Reproducing this project
 
+## The gait, polarity and start/stop chain (E131-E135, 2026-11-29/30)
+
+**Status in one paragraph.** Code, method, seeds, acceptance criteria and every reported number are in this repository, and the
+scripts were run on the server with the commands below. **Independent reproduction from the repository alone is NOT yet possible**,
+for the reasons listed under "Known gaps". Results are user-reported server output transcribed into compact records; per-task result
+files and trajectories were not committed.
+
+### What each step establishes (records are the evidence)
+
+| Step | Launch (server) | Result record | Headline |
+|---|---|---|---|
+| E131-J1a scoreboard | `sh scripts/launch_behavior_scoreboard_unattended_mbslnx2.sh` | `experiments/records/E131-J1a-server-summary.json` | evaluator reproduces E071 (1.8727 Hz; .00316677/.03875394/.01320867 rad) and the E103 full-polarity row; only the E071 lineage has the gait |
+| E132a sensitivity | `sh scripts/launch_gait_sensitivity_unattended_mbslnx2.sh` | `E132a-server-summary.json` | stiff: RMDL/RMDR densities and 7 channel types; connection strengths sloppy at 5% |
+| E132b subspace | `sh scripts/launch_gait_subspace_unattended_mbslnx2.sh` | `E132b-server-summary.json` | 175 of 190 polarity groups individually safe; 98.9% compliant network passes |
+| E133 candidates (optional) | `sh scripts/launch_gait_candidates_unattended_mbslnx2.sh` | none yet (planned, `E133-plan.json`) | not reported |
+| E134 ensemble | `sh scripts/launch_gait_ensemble_unattended_mbslnx2.sh` | `E134-server-summary.json` (contains the exact final-base recipe) | 99.83% compliance; full protocol passes; 2092 of 2364 samples pass |
+| E135 start/stop map | `sh scripts/launch_gait_control_unattended_mbslnx2.sh` | `E135-plan.json` (not yet reported) | planned |
+
+Each launcher runs its own unit tests (non-gating), a short preflight, then the run; E133 and E134 read the newest E132b run folder
+(`gait-subspace-*/run` under `/home/carsonc/r-elegans-results`) by default. Read results with the `report` sub-command of the module (for example
+`python -m scripts.behavior_scoreboard report --run-dir <folder>/run`) or the `.md` file written in the run folder. Order: E131-J1a and
+E132a are independent; E132b needs the E071 inputs only; E134 needs an E132b run folder; E135 needs only the E134 record in this repository.
+
+### Reference numbers to check a reproduction against
+
+- E071 control (all runs): median body frequency 1.8727 Hz (1.872659), minimum regional cycle excursions .0031668 / .0387539 / .0132087 rad,
+  all six active cases, both refinements and the 300 s case pass, held-voltage control zero. Deviations from these should be at the 1e-5
+  level or below on the same software; larger deviations mean the environment differs and must be reported.
+- Evaluator speed on the server: about 2.5 s of wall time per simulated second per four-core worker (a 40 s run is about 1.7 minutes).
+- Polarity compliance of E071: 0.7426 (752 of 2921 data-determined edges contradict the data sign).
+
+### Requirements
+
+- Linux with `taskset` and 48+ physical cores for 12 workers of four cores (fewer workers work; pass `--workers`); CPU JAX float64
+  (`JAX_PLATFORMS=cpu`, `JAX_DEFAULT_MATMUL_PRECISION=highest`, set by the launchers).
+- Python packages: `pyproject.toml` lists loose lower bounds (jax, diffrax, numpy, scipy). **Exact versions are not committed** (see gaps).
+- Unit tests for the new tooling (pure logic, no JAX needed): `python -m pytest tests/test_vault_results.py tests/test_behavior_scoreboard.py
+  tests/test_gait_sensitivity.py tests/test_gait_subspace.py tests/test_build_gait_candidates.py tests/test_gait_ensemble.py tests/test_gait_control.py`
+  (70 tests at E135 planning). They verify gate logic, group definitions, planning and report assembly; **the simulation path is validated only
+  by the server preflight and runs.** The last full-suite status recorded (E121) was 620 passed, 6 failed (dtype/precision); it has not been re-run since.
+
+### Inputs and where they live
+
+| Input | Value / identity | In the repository? |
+|---|---|---|
+| E071 network | sha256 `8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a`, 113,417 bytes | **No** (vault `params/<sha256>.npz`, server and Mac copies) |
+| E071 closed-loop inputs | gains, reference neuron RMDR, sensory configuration, response protocol | **Yes**: `experiments/inputs/e071_closed_loop_inputs_v1.json` (copied from the vault records archive with member hashes) |
+| Parent actor / NMJ readout | `r_elegans/assets/mac_rhythm_v1/parent_actor.npz` | Yes |
+| Data polarity | `r_elegans/assets/edge_polarity_v1.npz` (Fenyves et al. 2020 derived signs) | Yes |
+| Mac reference networks | `r_elegans/assets/mac_rhythm_v1*/network.npz` | Yes |
+| E134 final base recipe | 175 polarity groups, 28 extra edges, CCA1 +0.02 | Yes: `E134-server-summary.json` (`final_base_recipe`) |
+| Vault | `/data/carsonc/r-elegans-vault-20261128`, manifest `b475076e3bef`, 10,993 files, 21.805 GiB | No (external; copy on the Mac OneDrive) |
+
+The scripts read the E071 network and the two input JSON files from `--vault` (default `/data/carsonc/r-elegans-vault-20261128`) and the launchers
+hard-code the server paths and the conda interpreter; edit those variables to run elsewhere.
+
+### Known gaps (as of 2026-11-30)
+
+1. The E071 network is only in the external vault. A reproducer needs that 113 KB file (or the E071 search lineage, which is not reproduced here).
+2. The exact package versions and Python of the server environment are recorded only in each run's server `run_records/` and are not committed.
+3. Per-run source revisions are recorded server-side (`run_records/*/source_record.json`: git revision and dirty status); this document does not
+   yet list them. Each run was launched after pulling the latest push at that time; this is not independently verified, and the server record is authoritative.
+4. Per-task result files (hundreds to thousands of small JSON files per run) exist only in the server results folders; the repository holds the
+   compact summaries I transcribed from pasted server output.
+5. Server paths and the interpreter are hard-coded in launchers and default arguments.
+6. Experiments before E131 (E071 search lineage, E092-E130) are documented in the notebook but depended on run directories that were vaulted and purged
+   on 2026-11-29; raw arrays are no longer available.
+
+
+---
+
 ## E121 execution audit — 2026-11-23
 
 **Finding: the repository contains substantial working simulation and audit code,
