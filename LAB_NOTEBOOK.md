@@ -15298,3 +15298,34 @@ end-to-end test of the adaptive pipeline against a fake evaluator with known poi
 shift (the pipeline rejects the poison and weak edges, picks the right shift, samples, validates and reports); the JAX
 path is validated only by the server preflight. Purpose: supply the behavior-valid, polarity-compliant ensemble from which
 imaging data (J1b) can select. No result yet; E133 may be run independently.
+
+
+## 2026-11-30 — E134 completed (user-reported): a 99.8% polarity-compliant autonomous gait ensemble
+
+Evidence: user-pasted readout from gait-ensemble-20261130T025303Z-1729635; compact record with the full final-base recipe
+`experiments/records/E134-server-summary.json`. Audit. Execution/budget: FINISHED; preflight OK; 457.7 minutes (420-minute
+admission allowance for stages 1-4, then the uncut validation); 0 task errors, 0 stage errors; 2364 sampled candidates.
+Evaluator valid: the E071 control passes the full protocol and reproduces E071 (frequency 2.2e-05, cycles about 1e-6
+relative). Candidate selection: CCA1 shift chosen by margin; polarity edges accepted by greedy prefix batches; ensemble members
+chosen by 40 s margin among gate-passing samples (members reproducible from their recorded seeds). Parameters: no training;
+the changes are reversal edits (polarity, a soft prior), one CCA1 density shift and sloppy-subspace noise; RMDL/RMDR densities
+and the global channel balance untouched. Controls and numerics: held-voltage control true for all 11 validated networks;
+refinements consistent; full protocol includes the 300 s case. Unavailable: raw trajectories; imaging; start/stop.
+
+Results. (1) The polarity base of E132b (98.9%) passes the FULL E071 protocol with no failing gate. (2) The CCA1 line search
+is monotone (about +4-5% frequency per 1% shift; 1.286 Hz at -2%, 1.629 at 0, 1.786 at +2%, 1.976 at +6%); +2% maximised the
+margin. (3) Polarity completion added 28 of the 33 remaining contradicting edges in three rounds (24, 2, 2), reaching 99.83%
+compliance (5 contradicting edges unflipped). (4) Of 2364 sloppy-subspace perturbations (connection strengths up to 5%, non-RMD
+densities up to 10%) the rhythm was kept in all 2364 and 2092 (88.5%) passed the 40 s gate; pass fraction 0.997 (densities
+10%), 0.970 (edges 2% + densities 5%), 0.898 (edges 3% + densities 5%), 0.827 (edges 5%), 0.734 (edges 5% + densities 10%).
+Together with E132b this bounds the edge-noise limit between 5% and 10%. (5) The completed base and the ten top members
+(40 s margins .647-.828) all pass the full E071 protocol and the held control, each with 0.998 polarity compliance. Note: the
+completion stage spent margin; the completed base runs at 1.901 Hz with a tail 15% over the floor, while sampled members
+reach larger margins.
+
+Interpretation: the plan of mapping stiff and sloppy directions, then spending the sloppy subspace on soft priors, worked:
+the legacy-sign E071 gait (74.3% polarity compliance) became a 99.8% compliant gait that passes the same gates, with a large
+space of valid neighbours for later selection by imaging. This is an autonomous bend rhythm and amplitude in the water model
+only; sensory-controlled start/stop (H1.2) is NOT achieved, and net propulsion and travelling-wave claims remain unmade.
+Decision: treat the base and members as the behavior platform. Next candidates (not launched): H1.2 start/stop search in the
+sloppy subspace (cue pathway edges are sloppy), and a small imaging-selection test (J1b) on a few members.

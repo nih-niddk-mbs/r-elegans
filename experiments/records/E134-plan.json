@@ -1,6 +1,6 @@
 {
   "experiment": "E134",
-  "status": "planned; not executed. Pure logic and the adaptive pipeline (with a fake evaluator) unit-tested locally, 60 tests across the suites; the simulation path is validated by the server preflight.",
+  "status": "executed 2026-11-30 (user-reported); see E134-server-summary.json",
   "recorded_date": "2026-11-30",
   "user_direction": "Set up an eight-hour unattended run (H2.0: an ensemble of behavior-valid, robust candidates; imaging as a later selector; polarity a soft prior).",
   "parents": "E132a (stiff: RMDL/RMDR densities and global channel balance; sloppy: connection strengths and non-RMD densities); E132b (175 individually safe polarity groups give a 98.9% compliant, gate-passing network); E133 (full validation of fixed candidates, may or may not have run)",
@@ -16,12 +16,21 @@
   "fixed": "everything not named; no optimization or gradient step; the stiff coordinates are touched only by the explicit CCA1 knob",
   "compute": "CPU float64, four pinned cores per worker, up to 12 workers; about 2,000-2,600 samples expected",
   "budget": "Admission allowance 420 minutes for stages 1-4; the stage-5 validation (about 50 minutes) is not cut off, so the total is about eight hours; resumable at task boundaries (decisions are recomputed from the result files)",
-  "commands": {"unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_ensemble_unattended_mbslnx2.sh", "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_ensemble report --run-dir <folder>/run"},
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_ensemble_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_ensemble report --run-dir <folder>/run"
+  },
   "acceptance": {
     "evaluator_valid": "the E071 control passes the full protocol and reproduces 1.8727 Hz and .00316677/.03875394/.01320867 rad within 2% / 5% (reported as the reference deviation)",
     "all_other_results": "descriptive: compliance, margins, pass fractions by perturbation size, and which members pass the full protocol; no pass requirement"
   },
   "stop_rule": "Preflight must print PREFLIGHT OK (enforced). Admission stops in a stage if its first twelve tasks all error; a failing stage is recorded and later stages use the last valid base.",
-  "limits": ["E071 only; E071 gains and sensory configuration assumed", "Edge completion is a greedy prefix search, not an exhaustive one", "40 s protocol for screening, full protocol only for the final members", "Imaging scoring and peptide dynamics are not part of this run", "Class membership is a naming heuristic; reversal values are the asset priors 0 and -85 mV"],
+  "limits": [
+    "E071 only; E071 gains and sensory configuration assumed",
+    "Edge completion is a greedy prefix search, not an exhaustive one",
+    "40 s protocol for screening, full protocol only for the final members",
+    "Imaging scoring and peptide dynamics are not part of this run",
+    "Class membership is a naming heuristic; reversal values are the asset priors 0 and -85 mV"
+  ],
   "claims_not_made": "No start/stop, propulsion, imaging or biological claim."
 }

@@ -1,5 +1,10 @@
 # Current model: exact scope and computation path
 
+2026-11-30 E134 completed (user-reported): an autonomous water-gait ensemble with 99.83% data-polarity compliance
+(5 of 2921 determined edges contradict). The base and ten top members pass the full E071 protocol; of 2364 sloppy-subspace
+perturbations the rhythm was kept in all and 88.5% passed the 40 s gate. Autonomous bend rhythm only: start/stop (H1.2),
+propulsion and imaging selection not yet done. [Summary](experiments/records/E134-server-summary.json).
+
 2026-11-29 E131-J1a behavior scoreboard completed (user-reported): 207/207 tasks, 57 min, evaluator valid
 (reproduces E071 to ~1e-6, E099 and the E103 full-polarity row). Only the E071 lineage has the water gait; data polarity
 removes it; the Mac and pre-atlas (E128 parent) networks oscillate at ~4.5 Hz with negligible tail/middle bends. E071

@@ -1,0 +1,519 @@
+{
+  "experiment": "E134",
+  "recorded_date": "2026-11-30",
+  "evidence": "User-pasted stage, preflight tail, budget receipt, decision summary and ensemble.md from /home/carsonc/r-elegans-results/gait-ensemble-20261130T025303Z-1729635. Not independently retrieved; per-task result files and trajectories stay on the server (trajectories were not saved by design).",
+  "execution": {
+    "stage": "FINISHED",
+    "preflight": "OK (175 safe groups; smoke spec flips 719 of 752 edges; 2.50 s per simulated second)",
+    "elapsed_minutes": 457.72,
+    "admission_allowance_minutes": 420,
+    "task_errors": 0,
+    "stage_errors": [],
+    "abort_reason": null,
+    "samples": 2364
+  },
+  "evaluator_validity": "E071 control passes the full protocol (7 cases) with frequency deviation 2.2e-05 and cycle deviations 1.1e-06/1.2e-07/3.8e-07 relative to the recorded E071 numbers",
+  "stage1": {
+    "polarity_base_unshifted": "98.9% compliance (719 of 752 contradicting edges flipped): E071-style pass over all 7 cases, no failing gate",
+    "cca1_line_search_40s": {
+      "-0.02": {
+        "hz": 1.2821,
+        "gate": false
+      },
+      "-0.01": {
+        "hz": 1.4881,
+        "gate": false
+      },
+      "0.00": {
+        "hz": 1.6287,
+        "gate": true,
+        "margin": 0.087
+      },
+      "+0.01": {
+        "hz": 1.7182,
+        "margin": 0.982
+      },
+      "+0.02": {
+        "hz": 1.7857,
+        "margin": 1.348
+      },
+      "+0.03": {
+        "hz": 1.845,
+        "margin": 1.302
+      },
+      "+0.04": {
+        "hz": 1.8939,
+        "margin": 0.861
+      },
+      "+0.05": {
+        "hz": 1.938,
+        "margin": 0.42
+      },
+      "+0.06": {
+        "hz": 1.9763,
+        "margin": 0.037
+      },
+      "+0.08": {
+        "hz": 2.0492,
+        "gate": false
+      }
+    },
+    "chosen_cca1_log_shift": 0.02
+  },
+  "stage2_polarity_completion": {
+    "rounds": [
+      {
+        "remaining": 33,
+        "individually_acceptable": 32,
+        "accepted": 24
+      },
+      {
+        "remaining": 9,
+        "individually_acceptable": 7,
+        "accepted": 2
+      },
+      {
+        "remaining": 7,
+        "individually_acceptable": 4,
+        "accepted": 2
+      }
+    ],
+    "edges_added": 28,
+    "compliance_after": 0.9982882574460801,
+    "contradicting_edges_unflipped": 5,
+    "acceptance_threshold_margin": 0.3
+  },
+  "stage4_sampling": {
+    "total_runs": 2364,
+    "rhythm_kept": 2364,
+    "gate_passed": 2092,
+    "by_noise": {
+      "edges0.02_dens0.05": {
+        "runs": 473,
+        "gate_passed": 459
+      },
+      "edges0.03_dens0.05": {
+        "runs": 472,
+        "gate_passed": 424
+      },
+      "edges0.05_dens0.0": {
+        "runs": 473,
+        "gate_passed": 391
+      },
+      "edges0.05_dens0.1": {
+        "runs": 473,
+        "gate_passed": 347
+      },
+      "edges0.0_dens0.1": {
+        "runs": 473,
+        "gate_passed": 471
+      }
+    },
+    "margin_median_and_p90": {
+      "edges0.02_dens0.05": [
+        0.2718,
+        0.4387
+      ],
+      "edges0.03_dens0.05": [
+        0.2779,
+        0.4604
+      ],
+      "edges0.05_dens0.0": [
+        0.3287,
+        0.5191
+      ],
+      "edges0.05_dens0.1": [
+        0.3205,
+        0.5223
+      ],
+      "edges0.0_dens0.1": [
+        0.2591,
+        0.4075
+      ]
+    }
+  },
+  "stage5_full_protocol": {
+    "completed_base": {
+      "e071_style_pass": true,
+      "ordinary_hz": 1.90114068441066,
+      "min_cycles_rad": [
+        0.003460094060906166,
+        0.040163488270761535,
+        0.012907699978786227
+      ]
+    },
+    "top_members": [
+      {
+        "seed": 100448,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.1,
+        "margin_40s": 0.828
+      },
+      {
+        "seed": 200033,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.771
+      },
+      {
+        "seed": 200175,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.7
+      },
+      {
+        "seed": 200290,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.698
+      },
+      {
+        "seed": 200391,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.698
+      },
+      {
+        "seed": 100065,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.1,
+        "margin_40s": 0.682
+      },
+      {
+        "seed": 100047,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.1,
+        "margin_40s": 0.666
+      },
+      {
+        "seed": 100288,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.1,
+        "margin_40s": 0.665
+      },
+      {
+        "seed": 200327,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.662
+      },
+      {
+        "seed": 200150,
+        "sigma_edges": 0.05,
+        "sigma_dens": 0.0,
+        "margin_40s": 0.647
+      }
+    ],
+    "result": "all ten pass the full E071 protocol and the held-voltage control; compliance 0.998 each"
+  },
+  "final_base_recipe": {
+    "network": "e071 8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a",
+    "cca1_log_shift": 0.02,
+    "polarity_members": [
+      "pre:VB",
+      "pre:DVA",
+      "pre:HSN",
+      "pre:AVJ",
+      "pre:RIS",
+      "pre:AVE",
+      "pre:PVN",
+      "pre:IL1",
+      "pre:VD",
+      "pre:AVF",
+      "pre:RIB",
+      "pre:ADF",
+      "pre:AV",
+      "pre:VA",
+      "pre:IL1V",
+      "pre:SMDD",
+      "pre:OLL",
+      "pre:SDQ",
+      "pre:SMBV",
+      "pre:RMDV",
+      "pre:RIV",
+      "pre:URB",
+      "pre:IL2",
+      "pre:URX",
+      "pre:AVA",
+      "pre:AWB",
+      "pre:RI",
+      "pre:RME",
+      "pre:SAAV",
+      "pre:SIAV",
+      "pre:URAV",
+      "pre:AIN",
+      "pre:ALA",
+      "pre:IL2V",
+      "pre:PVC",
+      "pre:RMDD",
+      "pre:RMED",
+      "pre:RMH",
+      "pre:SMBD",
+      "pre:AIA",
+      "pre:ALN",
+      "pre:ASE",
+      "pre:RIH",
+      "pre:RMF",
+      "pre:AIM",
+      "pre:AVB",
+      "pre:AWC",
+      "pre:PDB",
+      "pre:SIAD",
+      "pre:AUA",
+      "pre:AVD",
+      "pre:AVG",
+      "pre:DD",
+      "pre:MI",
+      "pre:PHC",
+      "pre:PLN",
+      "pre:PVP",
+      "pre:SIBV",
+      "pre:SMDV",
+      "pre:ASG",
+      "pre:BAG",
+      "pre:DVB",
+      "pre:I2",
+      "pre:I5",
+      "pre:IL2D",
+      "pre:PVD",
+      "pre:PVQ",
+      "pre:URAD",
+      "pre:URYV",
+      "post:AVE",
+      "post:VA",
+      "post:RMD",
+      "post:VD",
+      "post:DD",
+      "post:URX",
+      "post:RMDD",
+      "post:AIZ",
+      "post:AVB",
+      "post:RMDV",
+      "post:AVD",
+      "post:OLL",
+      "post:SMBD",
+      "post:AIB",
+      "post:VB",
+      "post:RIH",
+      "post:SMBV",
+      "post:AVJ",
+      "post:SMDV",
+      "post:AS",
+      "post:DA",
+      "post:PVN",
+      "post:PVW",
+      "post:RIS",
+      "post:SMDD",
+      "post:VC",
+      "post:AVH",
+      "post:IL1",
+      "post:PVP",
+      "post:SABV",
+      "post:RIV",
+      "post:RMF",
+      "post:RMH",
+      "post:SAAD",
+      "post:SABD",
+      "post:CEPV",
+      "post:DB",
+      "post:HSN",
+      "post:RMG",
+      "post:SIAV",
+      "post:URYV",
+      "post:AIA",
+      "post:ALM",
+      "post:AUA",
+      "post:AV",
+      "post:AVF",
+      "post:AWC",
+      "post:M2",
+      "post:OLQV",
+      "post:PVT",
+      "post:RME",
+      "post:RMEV",
+      "post:URAV",
+      "post:URYD",
+      "post:ADE",
+      "post:ADL",
+      "post:AFD",
+      "post:AIN",
+      "post:ASE",
+      "post:ASH",
+      "post:AVG",
+      "post:AVK",
+      "post:AWB",
+      "post:BDU",
+      "post:CEPD",
+      "post:DVA",
+      "post:LUA",
+      "post:RI",
+      "post:RIG",
+      "post:RIP",
+      "post:SAAV",
+      "post:ADA",
+      "post:AIM",
+      "post:AQ",
+      "post:AWA",
+      "post:FLP",
+      "post:IL1D",
+      "post:IL1V",
+      "post:IL2",
+      "post:IL2V",
+      "post:PHB",
+      "post:PLN",
+      "post:PQ",
+      "post:PV",
+      "post:PVD",
+      "post:PVQ",
+      "post:RIC",
+      "post:RIF",
+      "post:RMED",
+      "post:SIAD",
+      "post:ADF",
+      "post:ALN",
+      "post:ASG",
+      "post:ASJ",
+      "post:AVM",
+      "post:BAG",
+      "post:DVB",
+      "post:DVC",
+      "post:PDA",
+      "post:PDB",
+      "post:PHA",
+      "post:PHC",
+      "post:RID",
+      "post:SDQ",
+      "post:SIBV",
+      "post:URB"
+    ],
+    "extra_flipped_edges_post_pre": [
+      [
+        181,
+        74
+      ],
+      [
+        178,
+        73
+      ],
+      [
+        178,
+        62
+      ],
+      [
+        178,
+        74
+      ],
+      [
+        143,
+        112
+      ],
+      [
+        181,
+        62
+      ],
+      [
+        111,
+        34
+      ],
+      [
+        178,
+        137
+      ],
+      [
+        181,
+        137
+      ],
+      [
+        167,
+        149
+      ],
+      [
+        168,
+        194
+      ],
+      [
+        168,
+        195
+      ],
+      [
+        178,
+        153
+      ],
+      [
+        168,
+        126
+      ],
+      [
+        142,
+        149
+      ],
+      [
+        142,
+        111
+      ],
+      [
+        111,
+        112
+      ],
+      [
+        170,
+        149
+      ],
+      [
+        180,
+        74
+      ],
+      [
+        170,
+        153
+      ],
+      [
+        180,
+        73
+      ],
+      [
+        179,
+        149
+      ],
+      [
+        167,
+        194
+      ],
+      [
+        179,
+        153
+      ],
+      [
+        112,
+        35
+      ],
+      [
+        169,
+        153
+      ],
+      [
+        179,
+        62
+      ],
+      [
+        179,
+        137
+      ]
+    ],
+    "flip_values_mV": {
+      "excitatory": 0.0,
+      "inhibitory": -85.0
+    },
+    "reproduce": "scripts/gait_ensemble.py build_spec_context with spec {members, edges, cca1}; members seed = pair_index*100000+index with pair 1 = (edges .05, dens .10) and pair 2 = (edges .05, dens 0) over sample_offsets(masks, sigma_edges, sigma_dens, seed)"
+  },
+  "interpretation": "A data-polarity-compliant autonomous water gait exists: 99.83% of the 2921 data-determined edges now carry the data sign (5 contradicting edges remain), the gait passes the full E071 protocol, and 2092 of 2364 random sloppy-subspace perturbations (up to 5% on connection strengths and 10% on non-RMD densities) still pass the 40 s gate with the rhythm kept in every run. The edge-noise limit lies between 5% (never lost in 1419 runs here) and the 10% that lost the rhythm in 2 of 3 E132b runs. The completion stage used up margin: the completed base sits at 1.901 Hz with a tail 15% over the floor, while sampled members reach 40 s margins up to 0.83.",
+  "limits": [
+    "Autonomous bend rhythm and amplitude in the water model only: no sensory start/stop (H1.2 unmet), no net propulsion or travelling-wave claim",
+    "E071 gains and sensory configuration assumed; E071 network only",
+    "Robustness is within the sloppy subspace by construction; RMD and global channel directions are stiff",
+    "The .003 rad tail floor and the 1.62-1.98 Hz band are engineering thresholds",
+    "Imaging data not yet used; peptide dynamics not simulated",
+    "Completion accepted a margin of 0.3, which left the base near the upper frequency edge"
+  ],
+  "claims_not_made": "No start/stop, propulsion, imaging or biological claim."
+}
