@@ -15406,3 +15406,23 @@ probe is an imposed conductance diagnostic using the existing `diagnostic_membra
 argument; default unchanged). Valid only if every probe run's pre-pulse window equals the sham's and trajectories are finite. Local verification:
 unit tests (10 for the new module, with the probe construction checked in JAX; related E131-E135 tests pass in a scratch environment); the simulation path
 is untested until the server preflight. Command: `sh scripts/launch_gait_access_unattended_mbslnx2.sh` on mbslnx2. Planned, not executed.
+
+
+## 2026-11-30 — E136 completed (user-reported): the gait is controllable through RMDR; restart through RIS/RIVR needs verification
+
+Evidence: user-pasted stage, budget receipt, `access.md` head (9000 characters) and a filtered restart-table readout from the latest gait-access folder (exact folder
+name not captured); record `experiments/records/E136-server-summary.json`. Audit. Execution: FINISHED, 80.8 minutes (105-minute allowance), 0 task errors, 0 stage errors;
+604 screen runs, 14 refined sites (70 runs), 31 restart runs. Parameters: none trained; the base is the E134 recipe; frozen fields unchanged. Controls: sham valid; the pre-pulse
+window of every screen run equals the sham's (True); the stop-only control stays at rest (5.2e-7 rad at 38-44 s). Unavailable: trajectories; stage C rows other than the filtered ones; the
+run folder name.
+Results. Screen (0.1 nS, 6 s): one neuron suppresses to S >= 0.9 in each polarity, RMDR (inhibit .986, excite .956); RIAL .887/.853 and AIYL .628 (inhibit) follow; RMDL .019. The
+sensory neurons driven directly give S .06-.16 (ASEL .161). Refinement: RMDR inhibition S .999-1.000 from 0.01 nS (reversible); RMDR excitation latches from 0.03 nS (S .978-.997,
+no motion 12 s after the pulse), none at 0.01 nS; RIAL saturates at S .90; AIYL inhibition .83 at 1 nS; no other latched site. Restart (stop RMDR excitation 1 nS 10-18 s; start
+excitation 0.3 nS 28-34 s on 30 candidates): rest range 1.44e-4 rad (misses the 1e-4 criterion), stop-only control stays at rest; RIS and RIVR pulses restore the oscillation (range
+4.0898e-2/4.0894e-2 vs 4.0892e-2 rad before, median 1.908 Hz) but the gait gate reports minimum cycles 0,0,0 so the preregistered "controllable" count is 0; the other 28 candidates
+restore nothing (<= 1.75e-4 rad).
+Interpretation: the rest state is reachable and stable and the oscillator is exquisitely sensitive at RMDR (10 pS), so the missing element is a route from a cue to RMDR/RIS-scale drive
+(E135: none as wired). The excitatory latch may be depolarization block of the oscillator cell and not a physiological stop; the RIS/RIVR restart may be real, but the gate failure on a
+6 s window has no sham control, so the restart is unverified (hypothesis: cycle counter needs a longer window). No H1.2, sensory-cue, propulsion or biological claim.
+Decision: verify the restart with a long window and a sham-window gate control, add inhibitory start pulses and shorter (2 s) pulses, then test whether strengthening the two-hop
+edges into RMDR/RIS lets a cue deliver the needed drive (E137, to be planned; edge strengths are the sloppy, free coordinates).

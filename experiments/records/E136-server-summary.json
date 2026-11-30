@@ -1,0 +1,29 @@
+{
+  "experiment": "E136", "recorded_date": "2026-11-30",
+  "evidence": "User-pasted stage, budget receipt, access.md (first 9000 characters) and a second readout of the restart table from the latest /home/carsonc/r-elegans-results/gait-access-* folder (exact folder name not captured). No trajectories saved by design; remaining access.md rows (stage C tail beyond RIVR) not seen except the filtered rows listed here.",
+  "execution": {"stage": "FINISHED", "elapsed_minutes": 80.82, "admission_allowance_minutes": 105, "task_errors": 0, "stage_errors": [], "screen_runs": 604, "refine_sites": 14, "refine_runs": 70, "restart_runs": 31},
+  "validity": "sham range 0.040916 rad; pre-pulse windows identical to the sham in every screen run (True); all runs finite",
+  "stage_A_screen_0.1nS": {
+    "inhibit": {"S_ge_0.9": 1, "S_ge_0.5": 3, "S_ge_0.1": 6, "S_le_-0.1": 0, "top": {"RMDR": 0.986, "RIAL": 0.887, "AIYL": 0.628, "SMDVL": 0.363, "SMDVR": 0.182, "AIBR": 0.160}, "RMDL": 0.019},
+    "excite": {"S_ge_0.9": 1, "S_ge_0.5": 3, "S_ge_0.1": 16, "S_le_-0.1": 2, "top": {"RMDR": 0.956, "RIAL": 0.853, "RIAR": 0.520, "SMDVR": 0.478, "SMDVL": 0.324, "RIML": 0.251}, "sensory_neurons": {"ASEL": 0.161, "AWCR": 0.120, "AWAR": 0.098, "AWCL": 0.062}},
+    "hops_from_AWA_AWC_ASE": "RMDR 2, RIAL 1, AIYL 1, SMDVL 1, RIS 2, RIVR 2"
+  },
+  "stage_B_refine": {
+    "RMDR_inhibit": "S 0.999-1.000 at every strength from 0.01 to 1 nS; the gait returned after the pulse (reversible)",
+    "RMDR_excite": "0.01 nS: S 0.091 (none); 0.03, 0.1, 0.3, 1 nS: S 0.978, 0.986, 0.993, 0.997 and no motion in 30-40 s, 12 s after the pulse (latched)",
+    "RIAL": "S saturates at 0.90 from 0.1 nS in both polarities (0.899-0.900); gait returned; classified partial",
+    "AIYL_inhibit": "S 0.65, 0.80, 0.83 at 0.1, 0.3, 1 nS (partial); other sites at most about 0.55 (partial or none)",
+    "latched_sites": ["RMDR excite (0.03 nS and above)"]
+  },
+  "stage_C_restart": {
+    "stop": "RMDR excitatory 1 nS, 10-18 s", "start": "excitatory 0.3 nS, 28-34 s, 30 candidate neurons",
+    "rest_range_22_28s_rad": 1.44e-04, "rest_criterion_rad": 1e-04, "stop_only_restart_range_rad": 5.2e-07,
+    "restarted_range_rad": {"RIS": 4.0898e-02, "RIVR": 4.0894e-02, "pre_range": 4.0892e-02, "SMDDL": 7.3e-05, "all_other_candidates": "<= 1.75e-04"},
+    "RIS_RIVR_gait_gate": "failed: median frequency 1.908 Hz but minimum regional cycles 0, 0, 0 on the 6 s window 38-44 s",
+    "preregistered_controllable_count": 0,
+    "reading": "RIS and RIVR pulses re-established the original oscillation (range equal to the pre-pulse range to four digits, 1.908 Hz) while the stop-only control stayed at rest; the gait gate failure is unexplained and may be a short-window artifact of the cycle counter (hypothesis; the gate was validated on 8-10 s windows and has no sham control on a 6 s window)"
+  },
+  "interpretation": "The gait is controllable through the oscillator cell RMDR: 10 pS of inhibition silences it reversibly, an excitatory pulse of 30 pS or more latches a rest state, and a pulse on RIS or RIVR returned the same limit cycle. Other neurons, including the cells one hop from AWA/AWC/ASE (RIAL, AIYL, SMDV), only attenuate the rhythm by at most about 90%. Imposed conductance is not a sensory cue: ASEL, AWCR and AWAR driven directly at 0.1 nS change the range by at most 16%, so the missing element is a route that delivers RMDR-scale drive from a cue (E135: none exists as wired).",
+  "limits": ["Stop strengths of 0.1-1 nS exceed the E076 diagnostic envelope and the excitatory RMDR latch may be depolarization block of the oscillator cell, not a physiological stop", "One stop site and excitatory start pulses only (no inhibitory start pulses tried)", "Pulses of 6-8 s, not the 2 s H1.2 cue", "Rest range 1.44e-4 rad misses the 1e-4 rad criterion during 22-28 s (stop-only control reaches 5e-7 by 38-44 s)", "The 6 s restart window failed the gait gate for RIS and RIVR; no trajectories were saved, so the restart is unverified", "No genetic-biology claim: RIS is a quiescence-associated neuron in vivo; this model is not evidence about it"],
+  "claims_not_made": "No H1.2 qualification, no sensory-cue control, no propulsion, no imaging or biological claim."
+}

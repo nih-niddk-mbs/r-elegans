@@ -31,7 +31,7 @@ select among candidates. The gait thresholds (.003 rad, 1.62-1.98 Hz) are engine
 | 4 Rebuilding a gait | Nov 12 - 13 | E067-E071 | connection strengths and densities under a timing and amplitude objective | accept/reject search with the 1.8 Hz band and regional amplitude floors as the objective | **E071 qualifies**: 1.8727 Hz, .00317/.03875/.01321 rad |
 | 5 Controllability attempts | Nov 13 - 20 | E072-E099 | sensory-to-motor pathway so that a cue stops the worm | search (later CMA-ES) on cue-response objectives | audits found the route but suppression only reached about 1%; **no start/stop** |
 | 6 Fitting to the Randi atlas | Nov 19 - 26 | E100-E130 | physiology (channels, edges, peptide gains) against stimulus-response data | gradient, SPSA, five-fold CV, GPU batching | tiny gains; the data polarity broke the E099 gait; lineage disjoint from the gait |
-| 7 Reset and stiff/sloppy design | Nov 28 - 30 | E131-E135 | nothing trained by gradient; a map of which parameters the gait depends on, then polarity edits and ensemble sampling inside the free subspace | fast evaluator, sensitivity maps, greedy edge completion, random sampling | **99.83% polarity-compliant gait ensemble** (E134); start/stop map (E135): no cue authority in the existing channels |
+| 7 Reset and stiff/sloppy design | Nov 28 - 30 | E131-E136 | nothing trained by gradient; a map of which parameters the gait depends on, then polarity edits and ensemble sampling inside the free subspace | fast evaluator, sensitivity maps, greedy edge completion, random sampling | **99.83% polarity-compliant gait ensemble** (E134); start/stop maps: no cue authority (E135); control through RMDR and RIS/RIVR (E136) |
 
 ## 3. The story phase by phase
 
@@ -109,7 +109,7 @@ numerical validation passed (E128); five-fold cross-validated fits (E129-E130, h
 worsened held-out loss where they changed anything, and moved no neural coordinate at all in E130. Two structural problems surfaced: the atlas fits descended from the early Mac reference, which never had a real gait,
 and E103 found that adopting the data polarity (changing only reversal potentials) destroyed the E099 gait.
 
-### Phase 7: reset and the stiff/sloppy approach (E131-E135)
+### Phase 7: reset and the stiff/sloppy approach (E131-E136)
 
 On 2026-11-28 the project was deliberately reset (goal H2.0): the **behaving worm comes first**, imaging data are only a selector
 among behavior-valid candidates, and data polarity is a soft prior. After clearing 669 GiB of simulation arrays into a verified
@@ -127,6 +127,10 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
    but with the opposite sign (motion up to 17% larger). The real H1.2 cues had no effect. A flaw in the pipeline made its connection-group scan run
    under a null cue, so whether any pathway edit can convert a route into suppression is untested. The next step is a neuron-level map of where
    input *can* suppress the gait (E136).
+6. **E136:** a neuron-level access map (302 neurons x two polarities, then refinement and a restart test). The gait is controllable through the oscillator cell RMDR itself:
+   10 pS of inhibition silences it reversibly, 30 pS or more of excitation latches a rest state, and an excitatory pulse on RIS or RIVR then brought back the original
+   oscillation (range equal to the pre-pulse range, 1.9 Hz). Neurons one hop from the sensory cells only attenuate it. The restart failed the short-window gait gate and is
+   unverified; this is imposed conductance, not a sensory cue.
 
 ## 4. The recipe for the working worm
 
@@ -149,7 +153,7 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
 
 ## 6. Still open
 
-- Sensory-controlled start/stop and restart (H1.2): E135 found no cue authority through AWA, AWC or ASE; a neuron-level access map (E136) is next; even a pass needs the full validation battery on the actual checkpoint.
+- Sensory-controlled start/stop and restart (H1.2): E135 found no cue authority through AWA, AWC or ASE; E136 found imposed-conductance control through RMDR (stop) and RIS/RIVR (restart, unverified) but no cue route to them; even a pass needs the full validation battery on the actual checkpoint.
 - A travelling body wave and net propulsion; crawling on a compliant surface.
 - Using imaging data (the Randi atlas, paired calcium) to select among the behavior-valid candidates, and checking whether it discriminates.
 - Peptide dynamics in the body loop; the five contradicting edges that still disagree with the polarity data; the 788 edges with undetermined sign.
