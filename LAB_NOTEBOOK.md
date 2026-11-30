@@ -15224,3 +15224,19 @@ balance. Hypothesis (untested): random noise on the 26 RMD coordinates caused th
 touching the gait, subject to the untested interaction and large-move limits. Reversal potentials are not coordinates
 here, so the E103 polarity conflict is not addressed. Decision: test the sloppy subspace at larger and combined moves and
 test which polarity-contradicting edge groups can be flipped without losing the gait (E132b, to be planned).
+
+
+## 2026-11-29 — E132b planned: sloppy-subspace noise and polarity-flip groups (not executed)
+
+Preregistered in `experiments/records/E132b-plan.json`. E132a left two gaps: it moved one group by 5% at a time, and
+reversal potentials (polarity) were not coordinates. Part A applies random noise at 5-40% confined to the sloppy
+subspaces (edges; non-RMD densities; both) and 1-3% on the RMD densities as a control for the hypothesis that RMD noise
+caused the E131-J1a rhythm losses. Part B sets the polarity-contradicting edges (about 752 of 2921 determined; compliance
+.7426) to the data polarity one presynaptic or postsynaptic class at a time, with the all-at-once E103 control, then
+accumulates the individually safe groups in fixed orders (round 2, planned from round-1 results inside the same run).
+Implemented as `scripts/gait_subspace.py` (the coordinator loop of `scripts/gait_sensitivity.py` was factored into a
+reusable `execute`, behavior unchanged) with `scripts/launch_gait_subspace_unattended_mbslnx2.sh` (unit tests, preflight,
+then the run). Local verification: 47 pure-logic tests pass, including independent checks of the noise subspaces, the
+contradiction mask, the flip matrix and the round-2 planning; the JAX path is validated only by the server preflight.
+Expected runtime about 45-60 minutes; no result yet. Purpose: size the free region for imaging selection and find how much
+polarity compliance the gait tolerates (H2.0 soft prior).

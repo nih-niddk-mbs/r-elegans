@@ -1,0 +1,25 @@
+{
+  "experiment": "E132b",
+  "status": "planned; not executed. Implemented and unit-tested locally (pure-logic parts, 47 tests across the sensitivity, scoreboard, subspace and vault suites); the simulation path is validated by the server preflight.",
+  "recorded_date": "2026-11-29",
+  "parent": "E132a: the E071 gait is carried by the RMDL/RMDR densities and the global voltage-gated channel balance; chemical strengths, gap junctions and non-RMD densities are sloppy at coherent 5% single-group shifts",
+  "questions": ["A. How large is the free region: does the gait survive large random noise confined to the sloppy subspaces, while noise on the RMD densities breaks it (testing the E132a hypothesis for the E131-J1a failures)?", "B. Which polarity-contradicting edge groups can be set to the data polarity individually without losing the gait, and how much polarity compliance does the gait tolerate when the safe groups are accumulated?"],
+  "model": "e071 8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a (verified vault); E071 gains, sensory configuration and parent actor as in E131-J1a",
+  "protocol": "closed-loop liquid rollout, 40 s, 10 s windows, same rollout code and gates as E131-J1a/E132a",
+  "part_A_noise": {"seeds": [0, 1, 2], "variants_sigma_log_multiplier": {"edges-0.05/0.10/0.20/0.40": "chemical and electrical strengths only", "dens-nonrmd-0.05/0.10/0.20": "unknown non-leak densities of all cells except the RMDL/RMDR class", "rmd-only-0.01/0.03": "RMD densities only (stiff control)", "sloppy-all-0.10/0.20": "edges and non-RMD densities together"}, "runs": 33},
+  "part_B_polarity": {
+    "definition": "contradicting edges: chemical edges with a Fenyves et al. 2020 data sign whose E071 reversal sign (threshold -42.5 mV) differs; about 752 of 2921 determined edges (compliance .7426)",
+    "round_1": "one run per presynaptic class and per postsynaptic class (about 78 + 112 groups) that sets only its contradicting edges to the data polarity (0 or -85 mV, converted to a per-edge reversal matrix), plus all-contradicting-at-once as the E103 control",
+    "round_2": "accumulation of individually safe groups: top 3, 6, 12 and 24 by edges, all safe pre groups, all safe post groups, and all safe groups together (planned from round-1 results inside the same run)",
+    "reported": "edges flipped, compliance after, fraction of contradicting weight flipped, gait outcome (lost, rhythm kept but gate failed, pass), frequency and cycles"
+  },
+  "fixed": "everything not named; no optimization",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers; round 1 has 225 tasks (about 40 minutes), round 2 about 10-20 tasks",
+  "budget": "Three-hour admission allowance; running tasks and the report finish afterwards; resumable at task boundaries.",
+  "commands": {"unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_subspace_unattended_mbslnx2.sh", "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_subspace report --run-dir <folder>/run"},
+  "acceptance": {"valid_baseline": "40 s baseline passes the gate with median frequency within 0.5% of 1.8727 Hz and minimum cycles within 2% of .00317/.03875/.01321 rad; otherwise no other result is interpreted", "control_consistent_with_E103": "flipping all contradicting edges at once loses the gait or removes the tail (E103: contradicting_only reproduced full polarity); if it does not, the flip machinery is suspect", "all_other_results": "descriptive"},
+  "hypothesis_prospective": "Noise on the 26 RMD coordinates alone (1-3%) loses the rhythm in at least one of three seeds, while sloppy-subspace noise up to 20% keeps the rhythm in most seeds. Not required to hold; a failure is reported.",
+  "stop_rule": "Admission stops if the baseline fails or the first twelve tasks all fail; the preflight must print PREFLIGHT OK first (enforced by the unattended launcher).",
+  "limits": ["One E71 network", "Group flips tested individually then accumulated in fixed orders, not a greedy search", "Class membership is a naming heuristic", "Reversal values set to 0 or -85 mV as in the polarity asset", "Polarity is a soft prior (H2.0); compliance is reported, never required"],
+  "claims_not_made": "No fitting, start/stop, propulsion, imaging or biological claim."
+}

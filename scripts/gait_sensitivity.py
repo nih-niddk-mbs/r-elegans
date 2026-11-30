@@ -273,33 +273,15 @@ def prepare(run_dir, vault):
     return groups
 
 
-def run_coordinator(args):
-    import fcntl
-    run_dir = Path(args.output_dir).resolve()
-    run_dir.mkdir(parents=True, exist_ok=True)
-    lock = open(run_dir/'.lock', 'a+')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        print('Another coordinator holds this run directory; nothing started.', flush=True)
-        return 3
-    from scripts.experiment_records import capture_run_record
-    if not (run_dir/'run_record_captured').exists():
-        capture_run_record(run_dir, REPO, args)
-        (run_dir/'run_record_captured').write_text(sb.now_utc() + '\n')
-    groups = prepare(run_dir, Path(args.vault))
-    tasks = make_tasks(groups)
-    sb.write_json(run_dir/'tasks.json', tasks)
-    cpu = sb.cpu_groups(args.workers)
-    allowance_end = time.monotonic() + 60. * args.allowance_minutes
-    started = time.monotonic()
-    pending = [t for t in tasks if not sb.task_done(run_dir, t['id'], args.retry_errors)]
+def execute(run_dir, tasks, module, cpu, allowance_end, retry_errors, started):
+    """Run tasks on pinned workers until done; admission closes at allowance_end or on an early-abort condition."""
+    run_dir = Path(run_dir)
+    pending = [t for t in tasks if not sb.task_done(run_dir, t['id'], retry_errors)]
     running, free = {}, list(range(len(cpu)))
     finished = errors = 0
     first_statuses = []
     abort_reason = None
     heartbeat = 0.
-    print(json.dumps(dict(groups=len(groups), tasks=len(tasks), pending=len(pending), workers=len(cpu), allowance_minutes=args.allowance_minutes)), flush=True)
     while True:
         for slot, (process, log, spec) in list(running.items()):
             if process.poll() is None:
@@ -322,7 +304,7 @@ def run_coordinator(args):
             while pending and free:
                 spec = pending.pop(0)
                 slot = free.pop(0)
-                process, log = sb.launch(run_dir, spec, cpu[slot], module='scripts.gait_sensitivity')
+                process, log = sb.launch(run_dir, spec, cpu[slot], module=module)
                 running[slot] = (process, log, spec)
         else:
             pending = []
@@ -333,6 +315,32 @@ def run_coordinator(args):
             sb.write_json(run_dir/'progress.json', dict(updated=sb.now_utc(), finished=finished, errors=errors, running=len(running), pending=len(pending),
                                                         elapsed_minutes=(time.monotonic() - started) / 60, admission_open=admitting, abort_reason=abort_reason))
         time.sleep(1.)
+    return dict(finished=finished, errors=errors, abort_reason=abort_reason)
+
+
+def run_coordinator(args):
+    import fcntl
+    run_dir = Path(args.output_dir).resolve()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    lock = open(run_dir/'.lock', 'a+')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print('Another coordinator holds this run directory; nothing started.', flush=True)
+        return 3
+    from scripts.experiment_records import capture_run_record
+    if not (run_dir/'run_record_captured').exists():
+        capture_run_record(run_dir, REPO, args)
+        (run_dir/'run_record_captured').write_text(sb.now_utc() + '\n')
+    groups = prepare(run_dir, Path(args.vault))
+    tasks = make_tasks(groups)
+    sb.write_json(run_dir/'tasks.json', tasks)
+    cpu = sb.cpu_groups(args.workers)
+    allowance_end = time.monotonic() + 60. * args.allowance_minutes
+    started = time.monotonic()
+    print(json.dumps(dict(groups=len(groups), tasks=len(tasks), workers=len(cpu), allowance_minutes=args.allowance_minutes)), flush=True)
+    state = execute(run_dir, tasks, 'scripts.gait_sensitivity', cpu, allowance_end, args.retry_errors, started)
+    finished, errors, abort_reason = state['finished'], state['errors'], state['abort_reason']
     board = report(run_dir)
     complete = all(sb.task_done(run_dir, t['id'], True) for t in tasks)
     sb.write_json(run_dir/'budget_receipt.json', dict(status='finished', elapsed_minutes=(time.monotonic() - started) / 60, allowance_minutes=args.allowance_minutes,
