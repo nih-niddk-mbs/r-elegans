@@ -15454,3 +15454,13 @@ dip then an overshoot (1.2-4 times the pre-cue range) and no stop.
 Interpretation: the rest state and a restart mechanism exist and are verified; a cue route to RMDR can latch it from a 2 s cue, but the strengthened route shifts the baseline frequency; whether CCA1 can recentre it without losing the stop is untested.
 Missing: a start cue route (diacetyl to RIS/RIVR has two edges; not yet tested with a stop present) and the real H1.2 90 s protocol, noise and timing robustness, and the full validation battery. No H1.2, propulsion, imaging or biological claim.
 Decision: E138 to combine a stop route (NaCl to RMDR) with a start route (diacetyl to RIS/RIVR or RMDR inhibition), recentre the frequency with CCA1, and evaluate the real H1.2 protocol (to be planned).
+
+
+## 2026-11-30 — E138 planned: cue-controlled stop/start build and validation (not executed)
+
+User direction: "set up a 3 hour run" after the E138 proposal. Preregistered in `experiments/records/E138-plan.json`. Question: can a NaCl cue stop and a diacetyl cue restart the worm in the real H1.2 90 s protocol with the baseline gait
+inside the 1.62-1.98 Hz band, and does it survive the validation battery and sloppy-subspace perturbations? Parent: E137 (NaCl-to-RMDR path x16 latches a stop after a 2 s cue; baseline 2.1-2.2 Hz out of band) on the E134 base; nothing trained.
+Stages: 1 stop screen (6 route strengths x 3 gains x 6 CCA1 values, 108 runs, then frequency-corrected CCA1 refinement of near misses); 2 start routes (diacetyl to RIVR/RIS, x4/x16/x64) in the real H1.2 protocol with refinement and, only if nothing
+passes, a wider search; 3 validation battery (positives, negatives, cue specificity; controller-group causal tests not run); 4 ensemble (E134 noise levels, 12 seeds each). Valid only with zero task errors and matching pre-cue trajectories in the no-cue case.
+Local verification: 11 new unit tests including three fake-evaluator pipeline runs (all stages, no stop, no start, widened start search) and the E135-E137 tests pass in a scratch environment; the simulation path is untested until the server preflight.
+Command: `sh scripts/launch_gait_h12_unattended_mbslnx2.sh` on mbslnx2 (about 100-130 minutes expected, 170-minute admission allowance). Planned, not executed.

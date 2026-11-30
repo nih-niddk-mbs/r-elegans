@@ -1,0 +1,28 @@
+{
+  "experiment": "E138",
+  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "recorded_date": "2026-11-30",
+  "user_direction": "'set up a 3 hour run' after the E138 proposal (recentre frequency, add a start route, run the real H1.2 protocol, noise robustness).",
+  "parents": "E137 (NaCl-to-RMDR path x16 makes a 2 s cue latch a stop, baseline 2.1-2.2 Hz out of band; the rest is a stable fixed point; RIS/RIVR excitation or RMDR inhibition restarts it under imposed conductance), E136, E134 base, E132/E134 (CCA1 frequency knob; sloppy subspace)",
+  "question": "Can a NaCl cue stop and a diacetyl cue restart the worm, in the real H1.2 90 s protocol with the baseline gait inside the 1.62-1.98 Hz band, and does it survive the validation battery and sloppy-subspace perturbations?",
+  "stages": {
+    "1": "stop screen, probe protocol (2 s NaCl at 20 s, 50 s runs): NaCl-to-RMDR chemical path (4 edges, ASE sources) scaled x6, 8, 12, 16, 24, 32 at chemical gains 100, 300, 1000 and CCA1 log shifts +0.02, +0.01, 0, -0.01, -0.02, -0.03 (108 runs); stop_ok = pre-cue gait gate passed, suppression post >= 0.9, 40-50 s range <= 1e-4 rad; 1b = for up to 10 near misses (latched, baseline amplitude >= 0.03 rad, gait gate failed) three CCA1 values corrected by the measured frequency (8 Hz per unit of log shift) and +-0.005; select the six stop_ok runs with the largest gait margin",
+    "2": "real H1.2 90 s protocol (NaCl STOP 40-42 s, diacetyl START 58-60 s), nominal, for each selected stop: stop-only reference and a start route diacetyl-to-RIVR or diacetyl-to-RIS (chemical edges on the shortest paths) scaled x4, x16, x64; 2b = scale (x0.5, x0.71, x1.41, x2) and gain (x0.5, x2) neighbours of the three best start configurations; 2c (only if no configuration passes) = the two best stops with start targets RIVR, RIS, RIAL, RMDR at scales x2, 8, 32, 128 and gain multipliers x1 and x3. Trajectories saved. Passing = bc.metrics control_passed (three active windows, the rest window <= 1e-4 rad, frequency band, amplitude floors)",
+    "3": "validation battery for up to four passing candidates: positives repeat, long-rest, onset-shift, dose-low, dose-high, redundant, neural-half, body-half; negatives no-cue, chemical-blocked (chemical gain 0), stop-blocked, start-blocked, held-voltage; cue specificity from pre-cue joint hashes and rest/active windows. The controller-group causal tests (CONTROL_GROUPS) are not run, so no qualification is claimed",
+    "4": "sloppy-subspace ensemble for up to two candidates: E134 noise levels (edges .02/densities .05 and .05/.10), 12 seeds each, nominal H1.2 protocol"
+  },
+  "fixed": "everything not named; E134 base; nothing trained; route strengths and the chemical gain are measurements of required drive, not physiological values",
+  "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
+  "budget": "Admission allowance 170 minutes (a three-hour job); about 100-130 minutes expected; resumable at task boundaries",
+  "commands": {
+    "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_h12_unattended_mbslnx2.sh",
+    "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_h12 report --run-dir <folder>/run"
+  },
+  "acceptance": {
+    "valid": "zero task errors; stage 1 produces stop_ok runs with the pre-cue gait gate passed; the no-cue case matches the nominal case before the cue",
+    "reported": "stop_ok and near-miss counts; the CCA1 and route strength of the selected stops; for each candidate the H1.2 windows, rest ranges, frequencies, latencies; battery verdicts; ensemble pass counts; what failed and where",
+    "success_levels": "L1 = a candidate passes the nominal H1.2 protocol; L2 = it also passes the battery (without the controller-group tests); L3 = it survives most ensemble members"
+  },
+  "limits": ["deterministic single runs for the screen", "route and gain values are far from physiological", "propulsion is not required or claimed (swimming_passed is reported)", "controller-group causal tests are not run"],
+  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
+}
