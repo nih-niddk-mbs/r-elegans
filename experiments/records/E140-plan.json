@@ -2,7 +2,7 @@
   "experiment": "E140",
   "status": "planned 2026-11-30; launcher updated, not yet executed",
   "recorded_date": "2026-11-30",
-  "user_direction": "Continuation of the four-hour search after E139 (no new instruction given; the same four-hour budget is reused and stated in the launch message).",
+  "user_direction": "'do a 3 hour run' (2026-11-30), after the E139 outcome and the E140 proposal.",
   "parents": "E139 (frequency depends on the later-hop scale b only; the stop needs a >= 16 and b >= 8; non-monotone knob responses), E138, E137, E134 base",
   "question": "Can single later edges, intermediate later-hop scales, and greedy descent on the global channel balances produce a latched NaCl stop with the baseline gait in 1.62-1.98 Hz, and then a diacetyl start in the real H1.2 protocol that survives the battery and sloppy-subspace perturbations?",
   "stages": {
@@ -14,7 +14,7 @@
   },
   "fixed": "everything not named; E134 base; nothing trained",
   "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
-  "budget": "Admission allowance 240 minutes; 2-4 hours expected; resumable at task boundaries",
+  "budget": "Admission allowance 170 minutes (a three-hour job); 2-3 hours expected; resumable at task boundaries; the descent stage is cut at admission if it is still running",
   "commands": {
     "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_hops_unattended_mbslnx2.sh",
     "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_hops report --run-dir <folder>/run"

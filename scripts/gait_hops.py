@@ -584,7 +584,7 @@ def main(argv=None):
         p.add_argument('--vault', type=Path, default=sb.VAULT)
         p.add_argument('--workers', type=int, default=12)
         if name == 'run':
-            p.add_argument('--allowance-minutes', type=float, default=240.)
+            p.add_argument('--allowance-minutes', type=float, default=170.)
             p.add_argument('--retry-errors', action='store_true')
     t = sub.add_parser('task')
     t.add_argument('--run-dir', type=Path, required=True)

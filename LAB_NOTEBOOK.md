@@ -15502,3 +15502,8 @@ adds intermediate later-hop scales and single-edge scaling, falls back to relaxe
 No new user instruction beyond the standing four-hour budget; preregistered in `experiments/records/E140-plan.json`. Question: can single later edges, intermediate later-hop scales (5-12) and greedy descent on CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1 give a latched NaCl stop in 1.62-1.98 Hz and then a diacetyl start in the
 real H1.2 protocol, surviving the battery and sloppy-subspace perturbations? Parent: E139 on the E134 base; nothing trained. Stages 1, 1k (descent, up to four chains, eight rounds), 2 (strict or relaxed stops), 2b/2c, 3, 4 as preregistered. Local verification: 10 unit tests including four fake-evaluator pipeline runs (descent through a monotone knob
 with a non-monotone decoy; no descent needed; relaxed fallback; nothing latches) and the E135-E139 tests pass in a scratch environment (50 passed); the simulation path is untested until the server preflight. The code of E139 as run is commit 50cfedb; E140 edits the same module. Command: `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` (budget 4 hours; admission allowance 240 minutes). Planned, not executed.
+
+
+## 2026-11-30 — E140 budget set by the user: three hours
+
+User instruction: "do a 3 hour run". The E140 plan's budget is changed from four hours (240-minute admission allowance) to three hours (170 minutes); nothing else in the plan changed. If stage 1k (descent) is still running at admission close, later stages do not start and the report says so. Still planned, not executed.
