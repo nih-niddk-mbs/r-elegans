@@ -29,65 +29,95 @@ def test_path_by_hop_splits_first_hop_from_later_hops():
     assert gp.path_by_hop(m, 'ASE', 'RIVR') is None and gp.path_by_hop(m, 'ASE', 'ASEL') is None
 
 
-def test_cfg_tag_mk_cfg_and_groups():
-    base = gp.mk_cfg(16, 4, 1000)
-    assert gp.cfg_tag(base) == 'a16b4g1000' and gp.mk_cfg(16, 4, 1000, knobs=dict(NCA=0., CCA1=.00000001))['knobs'] == {}
-    knob = gp.mk_cfg(16, 4, 1000, knobs=dict(SHK1=.05, NCA=-.02))
-    assert gp.cfg_tag(knob) == 'a16b4g1000_NCA-0.0200_SHK1+0.0500'
+def test_cfg_tag_mk_cfg_groups_and_edge_vectors():
+    base = gp.mk_cfg(64, 8, 1000)
+    assert gp.cfg_tag(base) == 'a64b8g1000' and gp.mk_cfg(64, 8, 1000, knobs=dict(NCA=0., CCA1=.00000001))['knobs'] == {}
+    vec = gp.mk_cfg(64, [8, 1], 1000)
+    assert gp.cfg_tag(vec) == 'a64bv8-1g1000' and vec['b'] == [8., 1.]
+    knob = gp.mk_cfg(64, 8, 1000, knobs=dict(SHL1=-.04, NCA=.02))
+    assert gp.cfg_tag(knob) == 'a64b8g1000_NCA+0.0200_SHL1-0.0400'
     full = dict(knob, start=dict(target='RIVR', a=16., b=1.), noise=dict(sigma_edges=.02, sigma_dens=.05, seed=101))
-    assert len({gp.cfg_tag(c) for c in (base, knob, full, dict(base, start=dict(target='RIS', a=16., b=1.)))}) == 4
-    assert gp.groups_of(ROUTES['stop'], 1., 1.) == [] and len(gp.groups_of(ROUTES['stop'], 16., 1.)) == 1
+    assert len({gp.cfg_tag(c) for c in (base, vec, knob, full, dict(base, start=dict(target='RIS', a=16., b=1.)))}) == 5
+    assert gp.groups_of(ROUTES['stop'], 1., 1.) == []
+    assert [g['scale'] for g in gp.groups_of(ROUTES['stop'], 64., 8.)] == [64., 8., 8.]                     # one group per later edge
+    assert [(g['edges'], g['scale']) for g in gp.groups_of(ROUTES['stop'], 1., [1., 8.])] == [([[4, 1]], 8.)]
+    with pytest.raises(ValueError):
+        gp.groups_of(ROUTES['stop'], 1., [1., 8., 2.])
+    assert gp.edge_vectors(ROUTES['stop'], 8.) == [[8., 1.], [1., 8.]]
+    rows = gp.stage1_rows(ROUTES)
+    assert len(rows) == len(gp.HOP1_SCALES) * len(gp.LATER_SCALES) * len(gp.GAINS) + len(gp.EDGE_SCALES) * 2 and len({r['id'] for r in rows}) == len(rows)
     row = gp.make_row('2', 'nominal', dict(base, start=dict(target='RIS', a=4., b=4.)), ROUTES)
-    assert [g['scale'] for g in row['groups']] == [16., 4., 4., 4.] and row['id'].endswith('__nominal') and len(gp.stage1_rows(ROUTES)) == 4 * 5 * 4
+    assert [g['scale'] for g in row['groups']] == [64., 8., 8., 4., 4.] and row['id'].endswith('__nominal')
 
 
 def probe_rec(cfg, hz, latched=True, pre=.038):
     row = gp.make_row('1', 'probe', cfg, ROUTES)
-    m = th.probe_metrics(hz, pre=pre, late=1e-6 if latched else .04, s_post=.99 if latched else 0.)
-    return dict(id=row['id'], status='ok', cfg=cfg, stage='1', metrics=m)
+    return dict(id=row['id'], status='ok', cfg=cfg, stage='1', metrics=th.probe_metrics(hz, pre=pre, late=1e-6 if latched else .04, s_post=.99 if latched else 0.))
 
 
-def test_slopes_and_correction_rows():
-    base_cfg = gp.mk_cfg(16, 4, 1000)
-    base = probe_rec(base_cfg, 2.25)
-    by_id = {base['id']: base}
-    for name, slope in dict(SHK1=-6., NCA=-5.5, CCA1=.1, EGL19=2.).items():
-        for sign in (1, -1):
-            cfg = gp.mk_cfg(16, 4, 1000, knobs={name: sign * gp.SCAN_DELTA})
-            r = probe_rec(cfg, 2.25 + slope * sign * gp.SCAN_DELTA)
-            by_id[r['id']] = r
-    lost = gp.mk_cfg(16, 4, 1000, knobs={'KCNL': -gp.SCAN_DELTA})
-    by_id['P__' + gp.cfg_tag(lost)] = probe_rec(lost, 2.0, latched=False)
-    slopes = gp.slopes_for(by_id, base)
-    assert slopes['SHK1'] == pytest.approx(-6.) and slopes['NCA'] == pytest.approx(-5.5) and slopes['CCA1'] == pytest.approx(.1) and 'KCNL' not in slopes and 'IRK' not in slopes
-    rows = gp.correction_rows(base, slopes, ROUTES)
-    assert len(rows) == 2 * len(gp.CORRECT_FACTORS)                       # only the two knobs with |slope| >= MIN_SLOPE
-    shk = sorted(r['cfg']['knobs'].get('SHK1') for r in rows if 'SHK1' in r['cfg']['knobs'])
-    assert shk[2] == pytest.approx((gp.TARGET_HZ - 2.25) / -6., abs=1e-3) and shk == sorted(shk)
-    assert gp.scan_rows([base], ROUTES) and len(gp.scan_rows([base], ROUTES)) == 2 * len(gp.KNOBS)
+def test_seed_chains_one_per_lineage_closest_first():
+    rows = [dict(id=r['id'], cfg=r['cfg'], metrics=r['metrics']) for r in (
+        probe_rec(gp.mk_cfg(64, 8, 1000), 2.17), probe_rec(gp.mk_cfg(64, 8, 3000), 2.17), probe_rec(gp.mk_cfg(64, 16, 1000), 2.23), probe_rec(gp.mk_cfg(64, 5, 1000), 2.0, latched=False),
+        probe_rec(gp.mk_cfg(64, 8, 1000, knobs=dict(SHL1=-.02)), 2.1))]
+    chains = gp.seed_chains(rows, limit=3)
+    assert [(c['cfg']['b'], c['cfg']['gain']) for c in chains] == [(8., 1000.), (8., 3000.), (16., 1000.)]            # the knob run shares the first lineage and is not a second chain... best of it wins
+    assert chains[0]['cfg']['knobs'] == {'SHL1': -.02} and chains[0]['hz'] == pytest.approx(2.1)
 
 
-def test_secant_rows_use_the_moved_knob_and_origin_slope():
-    base_cfg = gp.mk_cfg(16, 4, 1000)
-    moved = gp.mk_cfg(16, 4, 1000, knobs={'SHK1': .05})
-    row = dict(probe_rec(moved, 1.95))
-    rows = gp.secant_rows([dict(id=row['id'], cfg=moved, metrics=row['metrics'])], {gp.lineage(base_cfg): dict(SHK1=-6.)}, ROUTES)
-    assert len(rows) == len(gp.SECANT_FACTORS)
-    assert sorted(r['cfg']['knobs']['SHK1'] for r in rows)[1] == pytest.approx(.05 + (gp.TARGET_HZ - 1.95) / -6., abs=1e-3)
-    assert gp.secant_rows([dict(id=row['id'], cfg=base_cfg, metrics=row['metrics'])], {}, ROUTES) == []          # nothing moved, nothing to refine
+def test_descent_rows_cover_both_signs_and_descent_update_accepts_the_best_valid_change():
+    cfg = gp.mk_cfg(64, 8, 1000, knobs=dict(SHL1=-.02))
+    chain = dict(cfg=cfg, hz=2.13, step=0, done=False, found=False, history=[(gp.cfg_tag(cfg), 2.13)])
+    rows = gp.descent_rows(chain, ROUTES)
+    assert len(rows) == 2 * len(gp.KNOBS) and len({r['id'] for r in rows}) == len(rows) and 'EGL19' not in {k for r in rows for k in r['cfg']['knobs']}
+    by_id = {}
+    for r in rows:
+        k = [(n, v) for n, v in r['cfg']['knobs'].items()]
+        hz = 2.13 + 6. * (r['cfg']['knobs'].get('SHL1', 0.) + .02)                     # only SHL1 moves the frequency (monotone)
+        by_id[r['id']] = probe_rec(r['cfg'], hz, latched=not (r['cfg']['knobs'].get('KCNL', 0) < 0))
+    gp.descent_update(chain, by_id, ROUTES)
+    assert chain['cfg']['knobs']['SHL1'] == pytest.approx(-.04) and chain['hz'] == pytest.approx(2.01) and chain['step'] == 0 and not chain['done'] and len(chain['history']) == 2
+    stuck = dict(cfg=cfg, hz=1.5, step=0, done=False, found=False, history=[])
+    gp.descent_update(stuck, by_id, ROUTES)                                              # nothing lowers a frequency of 1.5 Hz: step up
+    assert stuck['step'] == 1 and not stuck['done']
+    gp.descent_update(stuck, by_id, ROUTES)
+    assert stuck['done'] and not stuck['found']
 
 
-def test_select_stops_prefers_margin_then_fewer_knobs():
-    a = dict(id='a', cfg=gp.mk_cfg(16, 4, 1000, knobs={'SHK1': .07}), metrics=th.probe_metrics(1.82))
-    b = dict(id='b', cfg=gp.mk_cfg(16, 2, 1000), metrics=th.probe_metrics(1.82))
-    c = dict(id='c', cfg=gp.mk_cfg(16, 1, 3000), metrics=th.probe_metrics(2.2))
-    assert [x['id'] for x in (a, b)] and gp.select_stops([a, b, c]) == [b['cfg'], a['cfg']]
+def test_descent_ignores_changes_that_lose_the_stop_or_the_gait():
+    cfg = gp.mk_cfg(64, 8, 1000)
+    chain = dict(cfg=cfg, hz=2.17, step=0, done=False, found=False, history=[(gp.cfg_tag(cfg), 2.17)])
+    by_id = {}
+    for r in gp.descent_rows(chain, ROUTES):
+        by_id[r['id']] = probe_rec(r['cfg'], 1.9, latched=False)                          # a lower frequency but the stop is lost
+    gp.descent_update(chain, by_id, ROUTES)
+    assert chain['cfg'] == cfg and chain['step'] == 1
+
+
+def test_select_relaxed_functional_and_key():
+    a = dict(id='a', cfg=gp.mk_cfg(64, 8, 1000, knobs={'SHL1': -.06}), metrics=th.probe_metrics(1.85))
+    b = dict(id='b', cfg=gp.mk_cfg(64, 6, 1000), metrics=th.probe_metrics(1.85))
+    c = dict(id='c', cfg=gp.mk_cfg(64, 16, 3000), metrics=th.probe_metrics(2.2))
+    assert gp.select_stops([a, b, c]) == [b['cfg'], a['cfg']]                           # fewer knobs first at equal margin
+    assert gp.select_stops([c]) == [] and gp.relaxed_stops([c, dict(c, id='d', cfg=gp.mk_cfg(64, 12, 1000), metrics=th.probe_metrics(2.1))], count=1) == [gp.mk_cfg(64, 12, 1000)]
+    good = th.h12_metrics(False, on=(True, True, True), off=(1e-5,))
+    for w in good['on']:
+        w.update(amplitudes=[.004, .04, .013], amplitude_floor=[.003] * 3, maximum_interpeak_gap_s=[.6, .6, .6])
+    assert gp.functional(good)
+    slow = json.loads(json.dumps(good))
+    slow['on'][1]['amplitudes'] = [.0001, .04, .013]
+    assert not gp.functional(slow)
+    gap = json.loads(json.dumps(good))
+    gap['on'][2]['maximum_interpeak_gap_s'] = [.6, 1.4, .6]
+    assert not gp.functional(gap) and not gp.functional(dict(good, off=[dict(passed=False, maximum_raw_joint_range_rad=.04)]))
+    rec = lambda m: dict(status='ok', metrics=m)
+    assert gp.h12_key(rec(dict(good, control_passed=True)))[0] and gp.h12_key(rec(good)) > gp.h12_key(rec(slow))
 
 
 def fake_rules(row, probe_hz):
     cfg, case = row['cfg'], row['protocol']
     if case == 'probe':
-        latched = cfg['a'] >= 16 and cfg['gain'] >= 1000
+        b = max(cfg['b']) if isinstance(cfg['b'], list) else cfg['b']
+        latched = cfg['a'] >= 64 and b >= 8 and cfg['gain'] >= 1000
         return th.probe_metrics(probe_hz(cfg), late=1e-6 if latched else .04, s_post=.99 if latched else 0.)
     start = cfg.get('start')
     works = bool(start) and start['target'] == 'RIVR' and start['a'] == 16. and start['b'] == 4.
@@ -96,7 +126,11 @@ def fake_rules(row, probe_hz):
         if case == 'start-blocked':
             m['on'][1]['maximum_raw_joint_range_rad'] = m['on'][2]['maximum_raw_joint_range_rad'] = 5e-5
         return m
-    return th.h12_metrics(works, on=(True, works, works), off=(1e-5,) if works else (.04,), total=0. if works else 3.)
+    in_band = 1.62 <= probe_hz(cfg) <= 1.98                                              # bc.metrics enforces the frequency band
+    m = th.h12_metrics(works and in_band, on=(True, works and in_band, works and in_band), off=(1e-5,) if works else (.04,), total=0. if works else 3.)
+    for w in m['on']:
+        w.update(amplitudes=[.004, .04, .013] if works else [.0001, .04, .013], amplitude_floor=[.003] * 3, maximum_interpeak_gap_s=[.6, .6, .6])
+    return m
 
 
 def fake_batch(probe_hz, log):
@@ -113,33 +147,49 @@ def fake_batch(probe_hz, log):
     return batch
 
 
-def test_pipeline_needs_the_knob_search_then_completes(tmp_path, monkeypatch):
+def base_hz(cfg):
+    b = max(cfg['b']) if isinstance(cfg['b'], list) else cfg['b']
+    k = cfg['knobs']
+    return 1.9 + .05 * b + 6. * k.get('SHL1', 0.) + 40. * k.get('SHK1', 0.) ** 2 + 2. * k.get('CCA1', 0.)         # SHL1 is monotone, SHK1 raises the frequency on both sides
+
+
+def test_pipeline_descends_through_the_knobs_then_completes(tmp_path, monkeypatch):
     log = []
-    probe_hz = lambda cfg: 2.25 + .1 * cfg['knobs'].get('CCA1', 0.) - 6. * cfg['knobs'].get('SHK1', 0.) - 5.5 * cfg['knobs'].get('NCA', 0.) + 2. * cfg['knobs'].get('EGL19', 0.)
     monkeypatch.setattr(gp, 'build_routes', lambda m: ROUTES)
-    monkeypatch.setattr(gp, 'batch', fake_batch(probe_hz, log))
+    monkeypatch.setattr(gp, 'batch', fake_batch(base_hz, log))
     d = gp.run_stages(tmp_path, dict(ids=['A']), [0], float('inf'), 0., False)
     assert d['errors'] == [], d
-    assert log.count('1k') >= 2 and d['stages']['1']['knobs']['rounds'] >= 1 and d['stages']['1']['stop_ok'] > 0
-    assert d['stages']['1']['knobs']['slopes'] and d['stages']['2']['control_passed'] and all('RIVRa16b4' in t for t in d['stages']['2']['control_passed'])
+    s1 = d['stages']['1']
+    assert log.count('1k') >= 2 and s1['descent']['rounds'] >= 2 and s1['stop_ok'] > 0 and not s1['relaxed'] and any(c['found'] for c in s1['descent']['chains'])
+    assert d['stages']['2']['control_passed'] and all('RIVRa16b4' in t for t in d['stages']['2']['control_passed'])
     assert all(v['battery_passed'] for v in d['stages']['3']['verdicts'].values())
     assert all(v['runs'] == gp.NOISE_SEEDS for e in d['stages']['4']['ensembles'].values() for v in e.values())
     board = gp.report(tmp_path)
     assert board['h12'][0]['control_passed'] and 'sloppy-subspace' in (tmp_path/'hops.md').read_text()
 
 
-def test_pipeline_skips_the_knob_search_when_the_frequency_is_already_fine(tmp_path, monkeypatch):
+def test_pipeline_skips_descent_when_the_frequency_is_already_fine(tmp_path, monkeypatch):
     log = []
     monkeypatch.setattr(gp, 'build_routes', lambda m: ROUTES)
     monkeypatch.setattr(gp, 'batch', fake_batch(lambda cfg: 1.85, log))
     d = gp.run_stages(tmp_path, dict(ids=['A']), [0], float('inf'), 0., False)
-    assert d['errors'] == [] and not any(s.startswith('1k') for s in log) and len(d['stages']['1']['selected']) == gp.TOP_STOPS
+    assert d['errors'] == [] and 'descent' in d['stages']['1'] and '1k' not in log and len(d['stages']['1']['selected']) == gp.TOP_STOPS
 
 
-def test_pipeline_reports_when_nothing_latches_or_the_knobs_cannot_help(tmp_path, monkeypatch):
+def test_pipeline_falls_back_to_relaxed_stops_and_stops_without_a_strict_pass(tmp_path, monkeypatch):
+    log = []
     monkeypatch.setattr(gp, 'build_routes', lambda m: ROUTES)
-    (tmp_path/'a').mkdir()
+    monkeypatch.setattr(gp, 'batch', fake_batch(lambda cfg: 2.3, log))                  # no knob changes the frequency
+    d = gp.run_stages(tmp_path, dict(ids=['A']), [0], float('inf'), 0., False)
+    s1 = d['stages']['1']
+    assert s1['stop_ok'] == 0 and s1['relaxed'] and len(s1['selected']) == gp.RELAXED_STOPS and s1['descent']['rounds'] >= 1 and all(c['done'] for c in s1['descent']['chains'])
+    assert any('relaxed' in e for e in d['errors']) and any('strict' in e for e in d['errors']) and '2' in d['stages'] and '3' not in d['stages']
+    assert d['stages']['2']['functional'] and d['stages']['2']['control_passed'] == []
+
+
+def test_pipeline_reports_when_nothing_latches(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, 'build_routes', lambda m: ROUTES)
     monkeypatch.setattr(gp, 'batch', fake_batch(lambda cfg: 2.3, []))
-    d = gp.run_stages(tmp_path / 'a', dict(ids=['A']), [0], float('inf'), 0., False)       # latches at a>=16 but no knob helps (2.3 Hz fixed)
-    assert d['errors'] and 'no stop configuration' in d['errors'][0] and d['stages']['1']['stop_ok'] == 0 and d['stages']['1']['knobs']['rounds'] >= 1
-    assert d['stages']['1']['closest'] and '2' not in d['stages']
+    monkeypatch.setattr(gp, 'latched', lambda m: False)
+    d = gp.run_stages(tmp_path, dict(ids=['A']), [0], float('inf'), 0., False)
+    assert d['errors'] == ['no latched stop in stage 1; later stages not run'] and '2' not in d['stages']

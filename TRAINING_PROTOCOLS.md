@@ -1,5 +1,8 @@
 # WormGym: training and validation protocols
 
+2026-11-30 E139 completed (user-reported): hop-separated route scaling shows that the baseline frequency depends only on the relay-to-RMDR scale (1.90, 1.96, 2.06, 2.17, 2.23 Hz at x1, 2, 4, 8, 16) while the stop needs
+hop 1 x16-64 and the later hops x8 or more; the best stop so far has 2.023 Hz (limit 1.98) with SHL1 -0.02; knob responses are non-monotone, so the linear correction failed. [Summary](experiments/records/E139-server-summary.json).
+
 2026-11-30 E138 completed (user-reported): the NaCl-to-RMDR route latches a stop only at x16 and chemical gain 1000, but the baseline frequency is 2.1-2.2 Hz (limit 1.98) and CCA1 barely moves it
 (about 0.013 Hz per 0.01); no stop passed the gait gate, so the real H1.2 protocol, battery and ensemble did not run. [Summary](experiments/records/E138-server-summary.json).
 

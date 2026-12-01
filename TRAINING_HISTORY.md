@@ -135,7 +135,8 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
    rest (decaying to 1e-9 rad) and 36 of 36 starts through RIS, RIVR or RMDR inhibition restored the original oscillation. Strengthening the two chemical hops from NaCl (or benzaldehyde)
    to RMDR x16 made a 2 s cue trigger a latched stop, but the scaled route raises the baseline frequency to 2.1-2.2 Hz, outside the gate; no start cue yet.
 8. **E138:** a three-hour pipeline (CCA1 recentring, start route, real H1.2 protocol, battery, ensemble) stopped after its first stage: no stop passed the gait gate because CCA1 moves the
-   route-scaled frequency only about 0.013 Hz per 0.01 (the design had assumed 0.08). The next step (E139) scales the route's two hops separately and searches the other global channel balances as frequency knobs.
+   route-scaled frequency only about 0.013 Hz per 0.01 (the design had assumed 0.08). E139 then scaled the route's two hops separately: the baseline frequency depends only on the relay-to-RMDR scale (1.90 Hz at x1 up to 2.23 Hz at x16), while the stop needs both hops strong, and the
+   channel-balance knobs respond non-monotonically, so a linear correction failed (best stop so far 2.023 Hz, limit 1.98). E140 replaces the correction with a greedy measured descent on the channel balances.
 
 ## 4. The recipe for the working worm
 

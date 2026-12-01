@@ -15483,3 +15483,22 @@ User direction: "ok, you can do a 4 hour run". Preregistered in `experiments/rec
 2 start routes in the real H1.2 protocol with refinement and a wider fallback; 3 battery (controller-group tests not run); 4 ensemble (16 seeds x 2 noise levels for up to three candidates). Valid with zero task errors. Local verification: 8 new unit tests including three fake-evaluator pipeline runs (needs the
 knob search; no knob search needed; nothing latches or knobs cannot help) and the E135-E138 tests pass in a scratch environment; the simulation path is untested until the server preflight. The frequency of E138 is the median regional frequency of a 5 s window; no hidden-row check of E138 was made before this plan.
 Command: `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` on mbslnx2 (budget 4 hours; admission allowance 230 minutes). Planned, not executed.
+
+
+## 2026-11-30 — E139 completed (user-reported): the later-hop drive sets the frequency; no stop in band; the linear knob correction failed
+
+Evidence: user-pasted receipt and the head of `hops.md` (20000 characters; the stage 1 table was truncated at 120 of 164 rows, all 59 latched runs visible); record `experiments/records/E139-server-summary.json`. Audit. Execution: FINISHED, 36.6 of 230 minutes,
+0 task errors; stage error "no stop configuration passed stage 1; later stages not run"; 80 grid + 84 knob runs. Parameters: none trained; route strengths, gains and channel-balance log shifts were probes on the E134 base. Unavailable: the hidden rows, run folder name.
+Results. Without knobs the pre-cue frequency depends only on the later-hop (relay-to-RMDR) scale b: 1.901, 1.961, 2.058, 2.167, 2.227 Hz at b = 1, 2, 4, 8, 16, independent (within 0.01 Hz) of the hop-1 scale a and of gain; the stop latches only for a >= 16 with b >= 8 (a16b16 at gains 1000/3000;
+a64b16 at 300/1000/3000; a64b8 at 1000/3000); in band needs b <= 2. Knob scans of +-0.02 at the latched base a64b16g1000 (2.226 Hz): SHL1 -0.02 gives 2.023 Hz (stop kept; best so far, 0.043 Hz above the limit); CCA1 about 0.012 Hz per 0.01; IRK, SHK1 raise the frequency on both sides (SHK1 -0.02: 4.03 Hz);
+EGL19 +0.02 abolishes the gait. At a64b8 (2.174 Hz) CCA1 +0.02, IRK -0.02, KCNL -0.02, NCA +0.02, SHK1 -0.02 and SHL1 -0.02 each lower the frequency by 0.01-0.08 Hz with the stop kept. The linear slope correction chose IRK and SHK1 (fitted slopes -14 and -42 Hz per unit from a non-monotone response) and raised the
+frequency; the secant refinement did not run. The pipeline again ended after stage 1 (stages 2-4 gated on a stop_ok configuration).
+Interpretation: the relay-to-RMDR drive sets the baseline frequency and the stop requires it, so route scaling alone cannot give both; compensation must come from elsewhere (the channel balances); additivity of the knob effects is untested. Decision: E140 replaces the linear correction with a greedy measured descent on seven channel balances from up to four latched bases,
+adds intermediate later-hop scales and single-edge scaling, falls back to relaxed stops to test the start route even if no stop reaches the band, and prints the full stage 1 table.
+
+
+## 2026-11-30 — E140 planned: greedy frequency descent plus stop/start build and validation (not executed)
+
+No new user instruction beyond the standing four-hour budget; preregistered in `experiments/records/E140-plan.json`. Question: can single later edges, intermediate later-hop scales (5-12) and greedy descent on CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1 give a latched NaCl stop in 1.62-1.98 Hz and then a diacetyl start in the
+real H1.2 protocol, surviving the battery and sloppy-subspace perturbations? Parent: E139 on the E134 base; nothing trained. Stages 1, 1k (descent, up to four chains, eight rounds), 2 (strict or relaxed stops), 2b/2c, 3, 4 as preregistered. Local verification: 10 unit tests including four fake-evaluator pipeline runs (descent through a monotone knob
+with a non-monotone decoy; no descent needed; relaxed fallback; nothing latches) and the E135-E139 tests pass in a scratch environment (50 passed); the simulation path is untested until the server preflight. The code of E139 as run is commit 50cfedb; E140 edits the same module. Command: `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` (budget 4 hours; admission allowance 240 minutes). Planned, not executed.

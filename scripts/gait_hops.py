@@ -1,14 +1,16 @@
-"""E139: hop-separated route strengthening plus frequency knobs, then the real H1.2 start/stop and its validation.
+"""E139/E140: hop-separated route strengthening, greedy frequency descent on the global channel balances, then the real H1.2 start/stop and its validation.
 
-Question (H1.2): E137 found that scaling the NaCl-to-RMDR chemical path x16 latches a stop after a 2 s cue; E138 found that this raises the baseline frequency
-to 2.1-2.2 Hz (outside 1.62-1.98 Hz) and that CCA1 cannot recentre it (about 0.013 Hz per 0.01 of log shift instead of the assumed 0.08). Hypothesis (not
-measured): scaling the relay-to-RMDR edges changes RMDR's tonic drive, so the sensory-to-relay edges (hop 1) and the later hops are scaled separately.
-  1  stop screen: hop-1 scale a (1, 4, 16, 64) x later-hop scale b (1, 2, 4, 8, 16) x chemical gain (100, 300, 1000, 3000); stop_ok = pre-cue gait gate passed,
-     post-cue range suppressed >= 90% and the 40-50 s range <= 1e-4 rad; latched = the same without the gait gate
-  1k frequency knobs (only if nothing is stop_ok): for the latched runs closest to 1.82 Hz scan the global channel balances CCA1, EGL19, EGL36, IRK, KCNL, NCA, SHK1,
-     SHL1 by +-0.02, solve for the log shift that brings the frequency to 1.82 Hz with the most effective channels (measured slope), then a secant refinement
-  2  start route (real H1.2 90 s protocol): diacetyl-to-RIVR / RIS paths with separate hop scales; 2b refines the best; 2c widens it if nothing passes
-  3  battery: repeat, long-rest, onset-shift, dose-low/high, redundant, neural-half, body-half, no-cue, chemical-blocked, stop-blocked, start-blocked, held-voltage
+Question (H1.2): E137 found that scaling the NaCl-to-RMDR chemical path x16 latches a stop after a 2 s cue; E138 found that this raises the baseline frequency to 2.1-2.2 Hz
+(gate 1.62-1.98 Hz). E139 (hop-separated scaling) showed that the baseline frequency depends only on the later-hop (relay-to-RMDR) scale b (1.90, 1.96, 2.06, 2.17, 2.23 Hz at b = 1, 2,
+4, 8, 16; independent of the hop-1 scale a and of the gain) but the stop needs a >= 16-64 AND b >= 8, so hop separation alone does not decouple them; a +-0.02 scan of
+the global channel balances found non-monotonic responses (IRK and SHK1 raise the frequency on both sides of the base), so a linear slope correction cannot work.
+  1  stop screen: hop-1 scale a (64, 256) x later-hop scale b (5, 6, 8, 10, 12) x chemical gain (1000, 3000); and single later edges scaled alone (4-32x) with a = 64, gain 1000;
+     latched = S post >= 0.9, 40-50 s range <= 1e-4 rad, pre-cue range >= 0.03 rad; stop_ok = latched and the pre-cue gait gate passed
+  1k greedy frequency descent (only if nothing is stop_ok): from up to four latched runs closest to 1.82 Hz, each round measures +-step (0.02, then 0.04 if stuck) on CCA1, EGL36, IRK,
+     KCNL, NCA, SHK1 and SHL1 and takes the single change that lowers the frequency most while the stop stays latched; up to eight rounds per chain
+  2  start route (real H1.2 90 s protocol) for the stops in band (or, if none, the two latched stops closest to the band, marked relaxed): diacetyl-to-RIVR / RIS paths with separate
+     hop scales; 2b refines; 2c widens. Ranking: control_passed, then functional (rest windows at rest, active windows above the amplitude floor, frequency band ignored), then windows passed
+  3  battery for strict (in-band) winners: repeat, long-rest, onset-shift, dose-low/high, redundant, neural-half, body-half, no-cue, chemical-blocked, stop-blocked, start-blocked, held-voltage
      (the controller-group causal tests are NOT run: no qualification is claimed)
   4  ensemble: sloppy-subspace noise (E134 levels), 16 seeds each
 Nothing is trained. Gains and route strengths are measurements of the drive needed, not physiological values.
@@ -35,17 +37,17 @@ from scripts import gait_sensitivity as gs
 
 REPO = sb.REPO
 REST = gc.REST_RANGE_RAD
-HOP1_SCALES = (1., 4., 16., 64.)
-LATER_SCALES = (1., 2., 4., 8., 16.)
-GAINS = (100., 300., 1000., 3000.)
-KNOBS = ('CCA1', 'EGL19', 'EGL36', 'IRK', 'KCNL', 'NCA', 'SHK1', 'SHL1')
-SCAN_DELTA = .02
-MAX_SCAN_BASES = 4
-MIN_SLOPE = 5.                           # Hz per unit of log shift (0.05 Hz per 0.01)
-MAX_KNOB_SHIFT = .08
-CORRECT_FACTORS = (.5, .75, 1., 1.25, 1.5)
-SECANT_FACTORS = (.9, 1., 1.1)
-TOP_CHANNELS = 2
+HOP1_SCALES = (64., 256.)
+LATER_SCALES = (5., 6., 8., 10., 12.)
+GAINS = (1000., 3000.)
+EDGE_SCALES = (4., 8., 16., 32.)
+EDGE_A = 64.
+EDGE_GAIN = 1000.
+KNOBS = ('CCA1', 'EGL36', 'IRK', 'KCNL', 'NCA', 'SHK1', 'SHL1')      # EGL19 +0.02 abolished the gait in E139, so it is not a descent knob
+DESCENT_STEPS = (.02, .04)
+MAX_DESCENT_ROUNDS = 8
+MAX_CHAINS = 4
+MIN_GAIN_HZ = .01
 TARGET_HZ = gh.TARGET_HZ
 START_TARGETS = ('RIVR', 'RIS')
 START_A = (4., 16., 64.)
@@ -55,6 +57,7 @@ WIDE_A = (2., 8., 32., 128.)
 WIDE_B = (1., 8.)
 WIDE_GAIN_MULTS = (1., 3.)
 TOP_STOPS = 4
+RELAXED_STOPS = 2
 TOP_START_REFINE = 3
 TOP_CANDIDATES = 4
 TOP_ENSEMBLE = 3
@@ -98,8 +101,12 @@ def knob_text(knobs):
     return ''.join('_%s%+.4f' % (k, v) for k, v in sorted(knobs.items()) if abs(v) > 1e-9)
 
 
+def b_text(b):
+    return 'v' + '-'.join('%g' % x for x in b) if isinstance(b, (list, tuple)) else '%g' % b
+
+
 def cfg_tag(cfg):
-    tag = 'a%gb%gg%g%s' % (cfg['a'], cfg['b'], cfg['gain'], knob_text(cfg.get('knobs') or {}))
+    tag = 'a%gb%sg%g%s' % (cfg['a'], b_text(cfg['b']), cfg['gain'], knob_text(cfg.get('knobs') or {}))
     if cfg.get('start'):
         tag += '__%sa%gb%g' % (cfg['start']['target'], cfg['start']['a'], cfg['start']['b'])
     if cfg.get('noise'):
@@ -109,15 +116,19 @@ def cfg_tag(cfg):
 
 def mk_cfg(a, b, gain, knobs=None, start=None, noise=None):
     clean = {k: r for k, r in ((k, round(float(v), 4)) for k, v in sorted((knobs or {}).items())) if r != 0.}
-    return dict(a=float(a), b=float(b), gain=float(gain), knobs=clean, start=start, noise=noise)
+    b = [float(x) for x in b] if isinstance(b, (list, tuple)) else float(b)
+    return dict(a=float(a), b=b, gain=float(gain), knobs=clean, start=start, noise=noise)
 
 
 def groups_of(route, a, b):
+    """Edge groups scaled together: hop 1 by a; the later hops by b (one scale for all, or a list with one scale per later edge)."""
     out = []
     if route['hop1'] and a != 1.:
         out.append(dict(edges=[list(e) for e in route['hop1']], scale=float(a)))
-    if route['later'] and b != 1.:
-        out.append(dict(edges=[list(e) for e in route['later']], scale=float(b)))
+    scales = list(b) if isinstance(b, (list, tuple)) else [float(b)] * len(route['later'])
+    if len(scales) != len(route['later']):
+        raise ValueError('One later-edge scale per later edge required')
+    out += [dict(edges=[list(e)], scale=float(x)) for e, x in zip(route['later'], scales) if x != 1.]
     return out
 
 
@@ -129,8 +140,16 @@ def make_row(stage, protocol, cfg, routes, save=False):
     return dict(id=task_id, kind='access', stage=stage, protocol=protocol, cfg=cfg, groups=groups, save=save, duration=0., windows={})
 
 
+def edge_vectors(route, scale):
+    n = len(route['later'])
+    return [[scale if i == j else 1. for j in range(n)] for i in range(n)]
+
+
 def stage1_rows(routes):
-    return [make_row('1', 'probe', mk_cfg(a, b, g), routes) for a in HOP1_SCALES for b in LATER_SCALES for g in GAINS]
+    rows = [make_row('1', 'probe', mk_cfg(a, b, g), routes) for a in HOP1_SCALES for b in LATER_SCALES for g in GAINS]
+    for scale in EDGE_SCALES:
+        rows += [make_row('1', 'probe', mk_cfg(EDGE_A, vec, EDGE_GAIN), routes) for vec in edge_vectors(routes['stop'], scale)]
+    return rows
 
 
 def results_of(records, prefix='P__'):
@@ -152,82 +171,73 @@ def closest(rows, limit):
 
 
 def lineage(cfg):
-    return (cfg['a'], cfg['b'], cfg['gain'])
+    return (cfg['a'], cfg['b'] if not isinstance(cfg['b'], list) else tuple(cfg['b']), cfg['gain'])
 
 
-def scan_rows(bases, routes):
-    out, seen = [], set()
-    for r in bases:
-        c = r['cfg']
-        for name in KNOBS:
-            for sign in (1, -1):
-                knobs = dict(c['knobs'])
-                knobs[name] = knobs.get(name, 0.) + sign * SCAN_DELTA
-                row = make_row('1k', 'probe', mk_cfg(c['a'], c['b'], c['gain'], knobs), routes)
-                if row['id'] not in seen:
-                    seen.add(row['id'])
-                    out.append(row)
-    return out
+def valid_step(m):
+    """A descent candidate must keep the stop latched and the baseline gait present (measured frequency)."""
+    return bool(latched(m) and hz_of(m))
 
 
-def slopes_for(rows_by_id, base):
-    """Measured dHz/d(log shift) of each knob around a base run; only where both signs kept the stop and gave a frequency."""
-    c = base['cfg']
-    out = {}
+def seed_chains(rows, limit=MAX_CHAINS):
+    """Latched runs closest to the target frequency, one per lineage, each starting a descent chain."""
+    chains, seen = [], set()
+    for r in closest(rows, 10 * limit):
+        if lineage(r['cfg']) not in seen:
+            seen.add(lineage(r['cfg']))
+            chains.append(dict(cfg=r['cfg'], hz=hz_of(r['metrics']), step=0, done=False, found=False, history=[(cfg_tag(r['cfg']), round(hz_of(r['metrics']), 3))]))
+        if len(chains) == limit:
+            break
+    return chains
+
+
+def descent_rows(chain, routes):
+    c, step = chain['cfg'], DESCENT_STEPS[chain['step']]
+    out = []
     for name in KNOBS:
-        pair = []
         for sign in (1, -1):
             knobs = dict(c['knobs'])
-            knobs[name] = knobs.get(name, 0.) + sign * SCAN_DELTA
-            r = rows_by_id.get('P__' + cfg_tag(mk_cfg(c['a'], c['b'], c['gain'], knobs)))
-            pair.append(r)
-        if all(r and latched(r['metrics']) and hz_of(r['metrics']) for r in pair):
-            out[name] = (hz_of(pair[0]['metrics']) - hz_of(pair[1]['metrics'])) / (2 * SCAN_DELTA)
+            knobs[name] = knobs.get(name, 0.) + sign * step
+            out.append(make_row('1k', 'probe', mk_cfg(c['a'], c['b'], c['gain'], knobs, c.get('start'), c.get('noise')), routes))
     return out
 
 
-def correction_rows(base, slopes, routes):
-    """Rows at the log shift predicted to bring the base frequency to the target, using the most effective knobs."""
-    hz = hz_of(base['metrics'])
-    c = base['cfg']
-    best = sorted((n for n, s in slopes.items() if abs(s) >= MIN_SLOPE), key=lambda n: (-abs(slopes[n]), n))[:TOP_CHANNELS]
-    out, seen = [], set()
-    for name in best:
-        delta = max(-MAX_KNOB_SHIFT, min(MAX_KNOB_SHIFT, (TARGET_HZ - hz) / slopes[name]))
-        for f in CORRECT_FACTORS:
-            knobs = dict(c['knobs'])
-            knobs[name] = knobs.get(name, 0.) + delta * f
-            row = make_row('1k', 'probe', mk_cfg(c['a'], c['b'], c['gain'], knobs), routes)
-            if row['id'] not in seen:
-                seen.add(row['id'])
-                out.append(row)
-    return out
-
-
-def secant_rows(rows, origin_slopes, routes, limit=4):
-    """Second correction from the closest latched runs of each lineage, along the knob that was moved (local slope from the run and its parent)."""
-    out, seen = [], set()
-    for r in closest(rows, limit):
-        c = r['cfg']
-        hz = hz_of(r['metrics'])
-        moved = [k for k, v in c['knobs'].items() if abs(v) > SCAN_DELTA]
-        slopes = origin_slopes.get(lineage(c), {})
-        for name in moved:
-            if abs(slopes.get(name, 0.)) >= MIN_SLOPE:
-                delta = max(-MAX_KNOB_SHIFT, min(MAX_KNOB_SHIFT, (TARGET_HZ - hz) / slopes[name]))
-                for f in SECANT_FACTORS:
-                    knobs = dict(c['knobs'])
-                    knobs[name] = knobs[name] + delta * f
-                    row = make_row('1k', 'probe', mk_cfg(c['a'], c['b'], c['gain'], knobs), routes)
-                    if row['id'] not in seen:
-                        seen.add(row['id'])
-                        out.append(row)
-    return out
+def descent_update(chain, rows_by_id, routes):
+    """Take the single measured change that lowers the frequency most (stop kept); in band means found; stuck steps up the step size, then ends the chain."""
+    candidates = [rows_by_id.get(r['id']) for r in descent_rows(chain, routes)]
+    valid = [r for r in candidates if r and valid_step(r['metrics'])]
+    best = min(valid, key=lambda r: (hz_of(r['metrics']), r['id']), default=None)
+    if best is not None and hz_of(best['metrics']) <= chain['hz'] - MIN_GAIN_HZ:
+        chain.update(cfg=best['cfg'], hz=hz_of(best['metrics']), step=0)
+        chain['history'].append((cfg_tag(best['cfg']), round(chain['hz'], 3)))
+        if gh.stop_ok(best['metrics']):
+            chain.update(done=True, found=True)
+    elif chain['step'] + 1 < len(DESCENT_STEPS):
+        chain['step'] += 1
+    else:
+        chain['done'] = True
+    return chain
 
 
 def select_stops(rows, count=TOP_STOPS):
     good = sorted((r for r in rows if gh.stop_ok(r['metrics'])), key=lambda r: (-gh.gait_margin(r['metrics']), r['cfg']['gain'], len(r['cfg']['knobs']), r['id']))
     return [r['cfg'] for r in good[:count]]
+
+
+def relaxed_stops(rows, count=RELAXED_STOPS):
+    """No latched stop is in the frequency band: the latched stops closest to it, to test the start route (their H1.2 runs cannot pass the band)."""
+    return [r['cfg'] for r in closest(rows, 10 * count)][:count]
+
+
+def functional(m):
+    """Rest windows at rest and active windows above the amplitude floor with no long gaps; the frequency band is ignored."""
+    return bool(m['safety_passed'] and all(w['passed'] for w in m['off']) and all(all(a >= f for a, f in zip(w['amplitudes'], w['amplitude_floor'])) and max(w['maximum_interpeak_gap_s']) <= 1. for w in m['on']))
+
+
+def h12_key(record):
+    m = ga.metrics_of(record)
+    windows = sum(w['passed'] for w in m['on']) + sum(w['passed'] for w in m['off'])
+    return (bool(m['control_passed']), functional(m), int(windows), -float(m['total']))
 
 
 def start_cfg(stop, target, a, b):
@@ -275,7 +285,7 @@ def h12_candidates(records, require_start=True):
     rows = []
     for task_id, r in records.items():
         if task_id.startswith('H__') and task_id.endswith('__nominal') and ga.metrics_of(r) and not r['cfg'].get('noise') and (r['cfg'].get('start') or not require_start):
-            rows.append((gh.h12_key(r), r))
+            rows.append((h12_key(r), r))
     rows.sort(key=lambda x: (x[0], x[1]['id']), reverse=True)
     return [r for _, r in rows]
 
@@ -377,30 +387,31 @@ def run_stages(run_dir, masks, cpu, allowance_end, started, retry_errors):
     try:
         run('1', stage1_rows(routes))
         rows = probes()
-        knob_log = dict(rounds=0, scan_runs=0, slopes={})
+        descent = dict(rounds=0, chains=[])
         if not select_stops(rows):
-            bases = closest(rows, MAX_SCAN_BASES)
-            if bases:
-                run('1k-scan', scan_rows(bases, routes))
+            chains = seed_chains(rows)
+            for round_no in range(MAX_DESCENT_ROUNDS):
+                active = [c for c in chains if not c['done']]
+                if not active or any(c['found'] for c in chains) or time.monotonic() >= allowance_end:
+                    break
+                run('1k', [row for c in active for row in descent_rows(c, routes)])
                 by_id = {r['id']: r for r in probes()}
-                origin = {lineage(b['cfg']): slopes_for(by_id, b) for b in bases}
-                knob_log.update(rounds=1, slopes={str(k): {n: round(s, 2) for n, s in v.items()} for k, v in origin.items()})
-                extra = [row for b in bases for row in correction_rows(b, origin[lineage(b['cfg'])], routes)]
-                if extra:
-                    run('1k-correct', extra)
-                rows = probes()
-                if not select_stops(rows):
-                    extra = secant_rows(rows, origin, routes)
-                    if extra:
-                        run('1k-secant', extra)
-                        knob_log['rounds'] = 2
-                        rows = probes()
+                for c in active:
+                    descent_update(c, by_id, routes)
+                descent['rounds'] = round_no + 1
+            rows = probes()
+            descent['chains'] = [dict(start=c['history'][0], end=c['history'][-1], found=c['found'], done=c['done'], steps=len(c['history']) - 1, history=c['history']) for c in chains]
         stops = select_stops(rows)
-        finish('1', runs=len(rows), latched=sum(latched(r['metrics']) for r in rows), stop_ok=sum(gh.stop_ok(r['metrics']) for r in rows), knobs=knob_log, selected=[cfg_tag(c) for c in stops],
+        relaxed = not stops
+        if relaxed:
+            stops = relaxed_stops(rows)
+        finish('1', runs=len(rows), latched=sum(latched(r['metrics']) for r in rows), stop_ok=sum(gh.stop_ok(r['metrics']) for r in rows), descent=descent, relaxed=relaxed, selected=[cfg_tag(c) for c in stops],
                closest=[(cfg_tag(r['cfg']), round(hz_of(r['metrics']), 3)) for r in closest(rows, 5)])
         if not stops:
-            decisions['errors'].append('no stop configuration passed stage 1; later stages not run')
+            decisions['errors'].append('no latched stop in stage 1; later stages not run')
             return decisions
+        if relaxed:
+            decisions['errors'].append('no stop in the frequency band: stage 2 ran on the latched stops closest to it (relaxed); stages 3-4 need a strict H1.2 pass')
         run('2', stage2_rows(stops, routes))
         records = ge.load_records(run_dir)
         cands = h12_candidates(records)
@@ -413,9 +424,9 @@ def run_stages(run_dir, masks, cpu, allowance_end, started, retry_errors):
             run('2c', wide_rows(stops, routes))
             records = ge.load_records(run_dir)
         cands, winners = h12_candidates(records), passing(records)
-        finish('2', candidates=len(cands), control_passed=[cfg_tag(r['cfg']) for r in winners], best=[(cfg_tag(r['cfg']), list(gh.h12_key(r))) for r in cands[:5]])
+        finish('2', candidates=len(cands), control_passed=[cfg_tag(r['cfg']) for r in winners], functional=[cfg_tag(r['cfg']) for r in cands if functional(ga.metrics_of(r))][:10], best=[(cfg_tag(r['cfg']), list(h12_key(r))) for r in cands[:5]])
         if not winners:
-            decisions['errors'].append('no start/stop candidate passed the nominal H1.2 protocol; stages 3-4 not run')
+            decisions['errors'].append('no start/stop candidate passed the strict nominal H1.2 protocol; stages 3-4 not run')
             return decisions
         chosen = winners[:TOP_CANDIDATES]
         run('3', battery_rows(chosen, routes))
@@ -440,14 +451,14 @@ def build_board(run_dir):
     records = ge.load_records(run_dir)
     decisions = json.loads((run_dir/'decisions.json').read_text()) if (run_dir/'decisions.json').exists() else {}
     rows = results_of(records)
-    board = dict(experiment='E139', decisions=decisions)
+    board = dict(experiment='E139-E140', decisions=decisions)
     board['stage1'] = [dict(tag=cfg_tag(r['cfg']), stage=records[r['id']]['stage'], stop_ok=gh.stop_ok(r['metrics']), latched=latched(r['metrics']), pre_gait=r['metrics']['gait_pre_passed'], hz=hz_of(r['metrics']),
                             pre_range=r['metrics']['pre_range_rad'], S_post=r['metrics']['suppression_post'], late_range=r['metrics']['late_range_rad'], margin=gh.gait_margin(r['metrics']))
                        for r in sorted(rows, key=lambda r: (not gh.stop_ok(r['metrics']), not latched(r['metrics']), r['id']))]
     board['h12'] = []
     for r in h12_candidates(records, require_start=False):
         m = ga.metrics_of(r)
-        board['h12'].append(dict(tag=cfg_tag(r['cfg']), stage=r['stage'], control_passed=m['control_passed'], on_passed=[w['passed'] for w in m['on']], off_ranges=[w['maximum_raw_joint_range_rad'] for w in m['off']],
+        board['h12'].append(dict(tag=cfg_tag(r['cfg']), stage=r['stage'], control_passed=m['control_passed'], functional=functional(m), on_passed=[w['passed'] for w in m['on']], off_ranges=[w['maximum_raw_joint_range_rad'] for w in m['off']],
                                  on_hz=[w['frequency_hz'] for w in m['on']], total=m['total'], latencies=m['transition_latencies'], swimming_passed=m['swimming_passed']))
     winners = passing(records)
     board['batteries'] = {cfg_tag(r['cfg']): gh.battery_verdict(records, r['cfg'], cfg_tag(r['cfg'])) for r in winners[:TOP_CANDIDATES]}
@@ -461,11 +472,11 @@ def board_markdown(board):
     lines = ['## 1. stop screen (hop-1 scale a, later-hop scale b, chemical gain g, knob shifts; stop_ok = pre-cue gait gate passed, S post >= 0.9, 40-50 s range <= 1e-4 rad)', '',
              'runs %d; latched %d; stop_ok %d' % (len(s), sum(r['latched'] for r in s), sum(r['stop_ok'] for r in s)), '',
              '| run | stage | stop_ok | latched | pre-cue Hz | pre range | S post | late range | margin |', '|---|---|---|---|---|---|---|---|---|']
-    for r in s[:120]:
+    for r in s:
         lines.append('| %s | %s | %s | %s | %s | %.2e | %.3f | %.1e | %.2f |' % (r['tag'], r['stage'], r['stop_ok'], r['latched'], '%.3f' % r['hz'] if r['hz'] else None, r['pre_range'], r['S_post'], r['late_range'], r['margin']))
-    lines += ['', '## 2. real H1.2 90 s protocol (nominal): best first', '', '| config | stage | control passed | on windows | rest range(s) | on Hz | loss |', '|---|---|---|---|---|---|---|']
+    lines += ['', '## 2. real H1.2 90 s protocol (nominal): best first', '', '| config | stage | control passed | functional | on windows | rest range(s) | on Hz | loss |', '|---|---|---|---|---|---|---|---|']
     for r in board['h12'][:50]:
-        lines.append('| %s | %s | %s | %s | %s | %s | %.2f |' % (r['tag'], r['stage'], r['control_passed'], r['on_passed'], ['%.1e' % x for x in r['off_ranges']], r['on_hz'], r['total']))
+        lines.append('| %s | %s | %s | %s | %s | %s | %s | %.2f |' % (r['tag'], r['stage'], r['control_passed'], r['functional'], r['on_passed'], ['%.1e' % x for x in r['off_ranges']], r['on_hz'], r['total']))
     lines += ['', '## 3. validation battery (controller-group causal tests not run)', '']
     lines += ['- %s: %s' % (tag, json.dumps(v)) for tag, v in board['batteries'].items()]
     lines += ['', '## 4. sloppy-subspace ensembles (nominal H1.2)', '']
@@ -517,7 +528,7 @@ def smoke(run_dir):
     from r_elegans.brain.joint_autonomous_fit import apply_joint_offsets
     ctx, jspec, masks = gs.worker_context(run_dir)
     routes = build_routes(masks)
-    cfg = mk_cfg(16., 4., 1000., knobs=dict(NCA=.02, CCA1=-.02), start=dict(target='RIVR', a=16., b=4.))
+    cfg = mk_cfg(64., edge_vectors(routes['stop'], 8.)[0], 1000., knobs=dict(NCA=.02, CCA1=-.02), start=dict(target='RIVR', a=16., b=4.))
     row = make_row('smoke', 'nominal', cfg, routes)
     _, sign, reversal, contra, determined = ge.polarity_arrays(run_dir)
     run_ctx, params, flip = ge.build_spec_context(ctx, dict(spec=gc.load_base_spec()), masks, sign, reversal, contra, jspec)
@@ -557,7 +568,7 @@ def preflight(args):
     per = lambda runs, seconds: runs * seconds * rate / 60 / workers
     print('  chemical paths (hops, hop-1 edges, later edges):', json.dumps(record['routes']))
     print(f"  smoke: 3 s run {record['timings'][0]['wall_seconds']:.0f} s, 6 s run {timed['wall_seconds']:.0f} s, finite {all(t['finite'] for t in record['timings'])}")
-    print(f"  steady rate {rate:.2f} s per simulated second; estimates on {workers} workers: stage 1 about {per(record['stage1_runs'], 50):.0f} min, knob scan up to {per(MAX_SCAN_BASES * len(KNOBS) * 2, 50) + per(40, 50):.0f} min, "
+    print(f"  steady rate {rate:.2f} s per simulated second; estimates on {workers} workers: stage 1 about {per(record['stage1_runs'], 50):.0f} min, frequency descent up to {per(MAX_CHAINS * len(KNOBS) * 2 * MAX_DESCENT_ROUNDS, 50):.0f} min, "
           f"stage 2 up to {per(TOP_STOPS * (1 + len(START_TARGETS) * len(START_A) * len(START_B)), 90):.0f} min (plus refinement), stage 3 up to {per(TOP_CANDIDATES * len(BATTERY), 130):.0f} min, "
           f"stage 4 up to {per(TOP_ENSEMBLE * len(NOISE_LEVELS) * NOISE_SEEDS, 90):.0f} min")
     print('PREFLIGHT OK')
@@ -573,7 +584,7 @@ def main(argv=None):
         p.add_argument('--vault', type=Path, default=sb.VAULT)
         p.add_argument('--workers', type=int, default=12)
         if name == 'run':
-            p.add_argument('--allowance-minutes', type=float, default=230.)
+            p.add_argument('--allowance-minutes', type=float, default=240.)
             p.add_argument('--retry-errors', action='store_true')
     t = sub.add_parser('task')
     t.add_argument('--run-dir', type=Path, required=True)

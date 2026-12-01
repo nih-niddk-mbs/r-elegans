@@ -20,7 +20,8 @@ files and trajectories were not committed.
 | E136 neuron access map | `sh scripts/launch_gait_access_unattended_mbslnx2.sh` | `E136-plan.json`, `E136-server-summary.json` | executed 2026-11-30 (RMDR control point; restart unverified) |
 | E137 restart verification and cue route | `sh scripts/launch_gait_route_unattended_mbslnx2.sh` | `E137-plan.json`, `E137-server-summary.json` | executed 2026-11-30 (stop/start verified under imposed conductance; cue-triggered stop at x16 route scaling, frequency out of band) |
 | E138 stop/start build (route x16 + CCA1) | `sh scripts/launch_gait_h12_unattended_mbslnx2.sh` | `E138-plan.json`, `E138-server-summary.json` | executed 2026-11-30 (no stop passed the gait gate; stages 2-4 not run) |
-| E139 hop-separated route + frequency knobs | `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` | `E139-plan.json` | planned |
+| E139 hop-separated route + knob scan | `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` (as of commit 50cfedb) | `E139-plan.json`, `E139-server-summary.json` | executed 2026-11-30 (frequency set by the later-hop scale; no stop in band) |
+| E140 greedy frequency descent + stop/start build | `sh scripts/launch_gait_hops_unattended_mbslnx2.sh` | `E140-plan.json` | planned |
 
 Each launcher runs its own unit tests (non-gating), a short preflight, then the run; E133 and E134 read the newest E132b run folder
 (`gait-subspace-*/run` under `/home/carsonc/r-elegans-results`) by default. Read results with the `report` sub-command of the module (for example

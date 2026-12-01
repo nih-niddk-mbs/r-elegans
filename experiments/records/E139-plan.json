@@ -1,6 +1,6 @@
 {
   "experiment": "E139",
-  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "status": "executed 2026-11-30 (user-reported); stopped after stage 1 (no stop_ok); see E139-server-summary.json",
   "recorded_date": "2026-11-30",
   "user_direction": "'ok, you can do a 4 hour run' after the proposal to scale the two hops separately.",
   "parents": "E138 (stop latches only with the NaCl-to-RMDR x16 route at gain 1000; baseline 2.1-2.2 Hz; CCA1 slope about 0.013 Hz per 0.01), E137, E136, E134 base",
