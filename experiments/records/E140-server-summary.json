@@ -1,0 +1,46 @@
+{
+  "experiment": "E140",
+  "recorded_date": "2026-11-30",
+  "evidence": "User-pasted stage, budget receipt and the head of hops.md (first 20000 characters; the H1.2 table was cut after the first 32 rows, and the decisions line was not seen) from the latest /home/carsonc/r-elegans-results/gait-hops-* folder (exact folder name not captured). Code as run: commit fb61a38.",
+  "execution": {
+    "stage": "FINISHED",
+    "elapsed_minutes": 115.82,
+    "admission_allowance_minutes": 170,
+    "task_errors": 0,
+    "stage_errors": [
+      "no start/stop candidate passed the strict nominal H1.2 protocol; stages 3-4 not run"
+    ],
+    "stage1_runs": 136,
+    "latched": 104,
+    "stop_ok": 14
+  },
+  "stage1_no_knobs": {
+    "baseline_frequency_hz_by_later_scale_b": {
+      "5": 2.092,
+      "6": 2.128,
+      "8": 2.174,
+      "10": "2.203 (a=64) / 2.210 (a=256)",
+      "12": "2.230 (a=64) / 2.232 (a=256)"
+    },
+    "latching": "a = 256 latches for b = 5 and 6 (and every larger b); a = 64 latches for b = 8, 10, 12 but not for b = 5, 6",
+    "single_later_edges_alone_a64_g1000": "edge 1 alone x4, x8, x16, x32: baseline 1.901 Hz, no stop (it does nothing); edge 2 alone x4: 2.058 Hz no stop; x8: 2.174 Hz latched; x16: 2.225 Hz latched; x32: gait abolished (pre-cue range 3.8e-4 rad). The second later edge carries both the frequency shift and the stop."
+  },
+  "stops_in_band": {
+    "count": 14,
+    "all": "a = 256, later scale b = 5 or 6, chemical gain 1000 or 3000 (identical within 0.003 in S), knobs: b5: KCNL-0.02+SHK1-0.02 (1.951 Hz), NCA+0.02+SHK1-0.02 (1.971), NCA-0.02+SHK1-0.02 (1.969), SHK1-0.04 (1.959); b6: KCNL-0.02+SHK1-0.02 (1.949), NCA+0.02+SHK1-0.02 (1.900), SHK1-0.04 (1.976)",
+    "best_margin": "a256 b6 g1000 KCNL-0.02 SHK1-0.02: 1.949 Hz, pre range 4.08e-2 rad, S post 0.997, 40-50 s range 2.8e-6 rad (margin 0.30); lowest frequency 1.900 Hz (a256 b6 NCA+0.02 SHK1-0.02, margin 0.26)",
+    "knob_effects_at_a256_b5_g1000_2.092Hz": "SHK1 -0.02: 2.033; -0.04: 1.959; KCNL -0.02: 2.049; with SHK1 -0.02: 1.951; CCA1 -0.02+SHK1 -0.02: 1.984; EGL36 -0.02 abolishes the gait (pre-cue range 4.1e-4 rad); EGL36 +0.02, KCNL +0.02 and NCA -0.02 alone lose the stop while keeping the gait (S -0.001 to -0.11)"
+  },
+  "stage2_real_h1.2": {
+    "result": "no candidate control_passed; none functional; in the visible rows the first active window (30-40 s) passes and the two windows after the start cue fail with no measurable frequency (no restart)",
+    "rest_window": "stop-only and the RIVR, RIAL and small-scale RIS start variants: rest range 2.8e-4 to 3.1e-4 rad in 48-58 s against the 1e-4 rad criterion (the probe's 40-50 s range is 3e-6 rad; the H1.2 window begins only 6 s after the cue ends and the stop relaxes with an e-fold time of about 3 s)",
+    "start_routes_tested": "diacetyl to RIVR and RIS (hop-1 scale 2 to 8, later scale 0.5 to 16), RIAL (2 to 128, b 1), RMDR (2 to 128, b 1 and 8), including 2b neighbours with gain 500: none restarted; rows with RMDR a2-128 b8 and RIS a4-8 b0.5-1 have the rest window passing (1.5e-5 to 9.9e-5 rad) but lose the first active window (baseline gait lost)"
+  },
+  "interpretation": "First latched NaCl stop with the baseline gait in the frequency band (1.90-1.98 Hz, amplitude 4.0-4.1e-2 rad): the cue-triggered stop is demonstrated in the probe protocol. In the real H1.2 protocol the rest window range is about three times the criterion and no diacetyl route restarts the worm. Hypotheses (unverified): the stop relaxes too slowly for the 6-16 s window; every shortest-path edge was scaled without regard to sign, so a route can cancel itself (RIS/RIVR excitation and RMDR inhibition restart under imposed conductance, E136-E137).",
+  "limits": [
+    "the visible H1.2 rows only; the rows beyond the first 32 were not seen",
+    "single deterministic runs",
+    "chemical gain and route strengths far from physiological"
+  ],
+  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
+}

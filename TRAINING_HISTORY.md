@@ -136,7 +136,8 @@ parameter-and-records vault, the regimen changed from fitting to *understanding 
    to RMDR x16 made a 2 s cue trigger a latched stop, but the scaled route raises the baseline frequency to 2.1-2.2 Hz, outside the gate; no start cue yet.
 8. **E138:** a three-hour pipeline (CCA1 recentring, start route, real H1.2 protocol, battery, ensemble) stopped after its first stage: no stop passed the gait gate because CCA1 moves the
    route-scaled frequency only about 0.013 Hz per 0.01 (the design had assumed 0.08). E139 then scaled the route's two hops separately: the baseline frequency depends only on the relay-to-RMDR scale (1.90 Hz at x1 up to 2.23 Hz at x16), while the stop needs both hops strong, and the
-   channel-balance knobs respond non-monotonically, so a linear correction failed (best stop so far 2.023 Hz, limit 1.98). E140 replaces the correction with a greedy measured descent on the channel balances.
+   channel-balance knobs respond non-monotonically, so a linear correction failed (best stop so far 2.023 Hz, limit 1.98). E140 replaced the correction with a greedy measured descent on the channel balances and produced the first latched NaCl stops with the baseline gait in the frequency band (14 configurations, 1.90-1.98 Hz).
+   In the real H1.2 protocol their rest window held 3e-4 rad (criterion 1e-4) and no diacetyl route restarted the worm; E141 deepens the stop, maps which neurons restart it and builds sign-consistent start routes.
 
 ## 4. The recipe for the working worm
 

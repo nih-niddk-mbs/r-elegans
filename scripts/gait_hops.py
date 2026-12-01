@@ -49,6 +49,7 @@ MAX_DESCENT_ROUNDS = 8
 MAX_CHAINS = 4
 MIN_GAIN_HZ = .01
 TARGET_HZ = gh.TARGET_HZ
+REST_H12_WINDOW = (28., 38.)          # 6-16 s after the 2 s cue ends at 22 s: the H1.2 rest window (48-58 s) timing
 START_TARGETS = ('RIVR', 'RIS')
 START_A = (4., 16., 64.)
 START_B = (1., 4., 16.)
@@ -323,13 +324,15 @@ def run_task(run_dir, row):
     settings = gh.CASE_SETTINGS.get(row['protocol'], {})
     gains = np.array(ctx['gains'], dtype=float)
     gains[0] = cfg['gain'] * settings.get('gain_mult', 1.)
-    if row['protocol'] == 'probe':
+    if row['protocol'] in ('probe', 'pulse'):
         world, duration, protocol = gc.make_world(dict(protocol='probe', channel='NaCl'))
     else:
         protocol = bc.case_protocol(row['protocol'])
         world, duration = bc.bath_schedule(protocol), protocol.duration
     run_ctx = dict(run_ctx, world=world)
-    trace = sb.make_run(run_ctx, settings.get('dt', .002), settings.get('brain', .1), 0., settings.get('held', False))(params, np.linspace(0, duration, 121), gains)
+    pulses = row.get('pulses') or []
+    membrane = ga.make_probe(len(masks['ids']), pulses) if pulses else None
+    trace = sb.make_run(run_ctx, settings.get('dt', .002), settings.get('brain', .1), 0., settings.get('held', False), diagnostic_membrane=membrane)(params, np.linspace(0, duration, 121), gains)
     record = dict(row, edges_flipped=int(flip.sum()), duration=duration)
     if row.get('save'):
         (Path(run_dir)/'trajectories').mkdir(exist_ok=True)
@@ -337,7 +340,10 @@ def run_task(run_dir, row):
     if row['protocol'] == 'probe':
         metrics = gc.probe_metrics(trace, ga.make_gait_fn(run_ctx))
         metrics['suppression_transient'] = gr.transient_suppression(trace, metrics['pre_range_rad'])
+        metrics['rest_h12_range_rad'] = gc.max_range(gc.window_trace(trace, REST_H12_WINDOW[0], REST_H12_WINDOW[1])['dense_joints'])
         record['metrics'] = metrics
+    elif row['protocol'] == 'pulse':
+        record['metrics'] = ga.trace_metrics(trace, {k: tuple(v) for k, v in row['windows'].items()}, duration, ga.make_gait_fn(run_ctx), ('late',))
     else:
         record['metrics'] = bc.metrics(trace, protocol)
         q, t = np.asarray(trace['dense_joints']), np.asarray(trace['dense_time_s'])

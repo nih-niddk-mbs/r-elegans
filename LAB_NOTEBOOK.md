@@ -15507,3 +15507,23 @@ with a non-monotone decoy; no descent needed; relaxed fallback; nothing latches)
 ## 2026-11-30 — E140 budget set by the user: three hours
 
 User instruction: "do a 3 hour run". The E140 plan's budget is changed from four hours (240-minute admission allowance) to three hours (170 minutes); nothing else in the plan changed. If stage 1k (descent) is still running at admission close, later stages do not start and the report says so. Still planned, not executed.
+
+
+## 2026-11-30 — E140 completed (user-reported): first in-band latched NaCl stops; rest window and restart still fail in the real H1.2 protocol
+
+Evidence: user-pasted receipt and the head of `hops.md` (20000 characters; the H1.2 table cut after 32 rows; the decisions line unseen); record `experiments/records/E140-server-summary.json`. Audit. Execution: FINISHED, 115.8 of 170 minutes, 0 task errors; stage error "no start/stop candidate passed the strict nominal H1.2 protocol; stages 3-4 not run";
+code as run: commit fb61a38. Parameters: none trained; route strengths, gains and channel-balance log shifts were probes on the E134 base. Unavailable: the hidden H1.2 rows, the descent chain histories, run folder name.
+Results. Stage 1: 136 probes, 104 latched, 14 stop_ok (latched stop with the pre-cue gait gate passed): all a = 256, b = 5 or 6, gain 1000 or 3000, with SHK1 -0.04 or KCNL -0.02 / NCA +-0.02 plus SHK1 -0.02; frequencies 1.900-1.976 Hz, pre-cue range 4.04-4.12e-2 rad, S post >= 0.994, 40-50 s range <= 4.6e-6 rad; best margin 0.30 (a256 b6 g1000 KCNL-0.02 SHK1-0.02, 1.949 Hz).
+The second later edge carries both the stop and the frequency shift (edge 1 alone does nothing; edge 2 alone x8 latches at 2.17 Hz; x32 abolishes the gait). EGL36 -0.02 abolishes the gait; EGL36 +0.02, KCNL +0.02, NCA -0.02 alone lose the stop. Stage 2 (real H1.2): no control_passed and no functional candidate; the first active window passes (baseline in band) but the stop-only
+rest window (48-58 s) holds 2.8-3.1e-4 rad (criterion 1e-4; the probe's 40-50 s range is 3e-6 rad: the stop relaxes with an e-fold time of about 3 s and the H1.2 window starts 6 s after the cue ends), and none of the diacetyl routes to RIVR, RIS, RIAL or RMDR restarted the worm (windows 2-3 have no measurable frequency).
+Rows where the start-route scaling altered the network pass the rest window (1.5e-5 to 9.9e-5 rad) but lose the baseline gait in the first window.
+Interpretation: the cue-triggered stop in band exists (probe protocol); depth in the H1.2 window and the restart are open. Hypotheses: (a) a deeper stop is reachable (later scale, channel balances); (b) E140 scaled all shortest-path edges regardless of sign. No H1.2, propulsion, imaging or biological claim.
+Decision: E141 measures stop depth with an H1.2-timed rest window and descends on it, maps which neurons restart the latched stop (imposed pulses on up to 200 neurons near AWA, both polarities), then builds sign-consistent AWA routes to the restart sites and tests them in the real H1.2 protocol.
+
+
+## 2026-11-30 — E141 planned: stop depth, restart map and sign-consistent start routes (not executed)
+
+No new user instruction beyond the standing long-run budget (three hours used again); preregistered in `experiments/records/E141-plan.json`. Question: can the in-band stop reach the H1.2 rest criterion, which neurons restart it, and can a sign-consistent diacetyl route restart it in the real H1.2 protocol? Parent: E140 on the E134 base; nothing trained.
+Stages S (stop depth with an H1.2-timed rest window, greedy descent), M (restart map: 2 s imposed 0.3 nS pulses at 36-38 s on up to 200 neurons within four hops of AWA, both polarities, with a stop-only control), T (sign-consistent AWA routes to the restart sites, hop-1 x16/x256 and later x1/x8, real H1.2 protocol, refinement), 3 and 4 as E140 for strict winners.
+Valid only with zero task errors and a holding stop-only control. Local verification: 9 new unit tests (including signed routes on a toy graph with opposing paths, the restart map classification and three fake-evaluator pipeline runs) and the E135-E140 tests pass in a scratch environment (59 passed); the simulation path is untested until the server preflight.
+Known limitation recorded in advance: edge scaling cannot separate states of a shared later edge; the later scale x1 is the selective variant. Command: `sh scripts/launch_gait_restart_unattended_mbslnx2.sh` on mbslnx2 (budget 3 hours; admission allowance 170 minutes). Planned, not executed.
