@@ -144,13 +144,17 @@ def fake_rules(row):
     return m
 
 
+class fake_rules_holder:
+    rules = None
+
+
 def fake_batch(log):
     def batch(run_dir, rows, cpu, allowance_end, retry_errors, started):
         log.append(rows[0]['stage'])
         ge.write_tasks(run_dir, rows)
         (run_dir/'results').mkdir(exist_ok=True)
         for row in rows:
-            record = dict(row, status='ok', metrics=fake_rules(row))
+            record = dict(row, status='ok', metrics=(fake_rules_holder.rules or fake_rules)(row))
             if row['protocol'] not in ('probe', 'pulse'):
                 record.update(pre_cue_joints_sha256='a' * 64, pre_start_joints_sha256='c' * 64)
             (run_dir/'results'/f"{row['id']}.json").write_text(json.dumps(record))
@@ -171,11 +175,11 @@ def test_pipeline_end_to_end(tmp_path, monkeypatch):
     d = gr.run_stages(tmp_path, m, sign, [0], float('inf'), 0., False)
     assert d['errors'] == [], d
     assert d['stages']['S']['deep'] and d['stages']['S']['depth_rad'] <= 7e-5 and 'S2' in log and d['stages']['S']['chosen'].startswith('a256b6')
-    assert d['stages']['M']['stop_holds'] and 'RIS' in d['stages']['M']['excite'] and 'RMDR' in d['stages']['M']['inhibit']
+    assert d['stages']['M']['levels'][0]['stop_holds'] and 'RIS' in d['stages']['M']['excite'] and 'RMDR' in d['stages']['M']['inhibit']
     assert d['stages']['T']['control_passed'] and all('RIS+a256b1' in t for t in d['stages']['T']['control_passed'])
     assert 'RIS+' in d['stages']['T']['routes'] and d['stages']['3']['verdicts']
     board = gr.report(tmp_path)
-    assert board['restart']['restart_ok'] == 2 and 'restart map' in (tmp_path/'restart.md').read_text()
+    assert board['restart'][0]['restart_ok'] == 2 and 'restart map' in (tmp_path/'restart.md').read_text() and board['scores']
 
 
 def test_pipeline_stops_without_a_restart_site(tmp_path, monkeypatch):
@@ -194,7 +198,7 @@ def test_pipeline_stops_without_a_restart_site(tmp_path, monkeypatch):
         return out
     monkeypatch.setattr(gr, 'batch', no_site)
     d = gr.run_stages(tmp_path, m, sign, [0], float('inf'), 0., False)
-    assert any('no neuron restarted' in e for e in d['errors']) and 'T' not in d['stages'] and d['stages']['M']['restart_ok'] == 0
+    assert any('no neuron restarted' in e for e in d['errors']) and 'T' not in d['stages'] and d['stages']['M']['levels'][0]['restart_ok'] == 0 and len(d['stages']['M']['levels']) == 2
 
 
 def test_pipeline_reports_when_seeds_do_not_reproduce(tmp_path, monkeypatch):
@@ -212,3 +216,104 @@ def test_pipeline_reports_when_seeds_do_not_reproduce(tmp_path, monkeypatch):
     monkeypatch.setattr(gr, 'batch', band_lost)
     d = gr.run_stages(tmp_path, m, sign, [0], float('inf'), 0., False)
     assert d['errors'] == ['none of the E140 in-band stops reproduced in band; later stages not run'] and 'M' not in d['stages']
+
+
+def h12_with_ranges(passed, base=.04, restart=.04, rest=1e-5, first_ok=True):
+    m = th.h12_metrics(passed, on=(first_ok, passed, passed), off=(rest,))
+    m['on'][0]['maximum_raw_joint_range_rad'] = base
+    m['on'][1]['maximum_raw_joint_range_rad'] = m['on'][2]['maximum_raw_joint_range_rad'] = restart
+    m['off'][0]['maximum_raw_joint_range_rad'] = rest
+    for w in m['on']:
+        w.update(amplitudes=[.004, .04, .013], amplitude_floor=[.003] * 3, maximum_interpeak_gap_s=[.6, .6, .6])
+    return m
+
+
+def test_progress_score_orders_restart_rest_baseline_and_pass():
+    perfect = gr.progress_of(dict(h12_with_ranges(True), control_passed=True))
+    no_restart = gr.progress_of(h12_with_ranges(False, restart=1e-4))
+    some_restart = gr.progress_of(h12_with_ranges(False, restart=4e-3))
+    shallow_rest = gr.progress_of(h12_with_ranges(False, restart=4e-3, rest=3e-4))
+    lost_baseline = gr.progress_of(h12_with_ranges(False, restart=4e-3, first_ok=False))
+    assert perfect == pytest.approx(.5) and perfect > some_restart > no_restart and some_restart > shallow_rest and shallow_rest > lost_baseline
+    assert some_restart == pytest.approx(-1., abs=1e-6) and no_restart == pytest.approx(-2.6, abs=.01) and shallow_rest == pytest.approx(-1. + np.log10(1e-4 / 3e-4), abs=1e-6)
+    assert gr.score_of(dict(metrics=dict(finite=True))) is None and gr.score_of({}) is None
+
+
+def start_cfg_full(a=256., b=1.):
+    return dict(gp.mk_cfg(256, 6, 1000, knobs=dict(SHK1=-.04)), start=dict(target='RIS+', a=a, b=b))
+
+
+def test_chain_moves_cover_the_parameter_families_and_grow_with_stale_rounds():
+    routes = dict(tp.ROUTES, **{'RIS+': dict(hops=2, hop1=[(1, 2)], later=[(3, 1)]), 'RMDR-': dict(hops=2, hop1=[(4, 5)], later=[(6, 4)]), 'RIVR+': dict(hops=2, hop1=[(7, 8)], later=[(9, 7)])})
+    cfg = start_cfg_full()
+    moves = gr.chain_moves(cfg, 0, ['RIS+', 'RMDR-', 'RIVR+'], routes)
+    tags = [gp.cfg_tag(m) for m in moves]
+    assert len(tags) == len(set(tags)) and gp.cfg_tag(cfg) not in tags
+    assert any(m['start']['a'] == 128. for m in moves) and any(m['start']['a'] == 512. for m in moves) and any(m['gain'] == 2000. for m in moves) and any(m['a'] == 512. for m in moves)
+    assert any(m['b'] == 7. for m in moves) and any(m['b'] == 5. for m in moves) and any(m['knobs'].get('SHK1') == -.02 for m in moves) and any(m['knobs'].get('KCNL') == .02 for m in moves)
+    assert sorted(m['start_more'][0]['target'] for m in moves if m.get('start_more')) == ['RIVR+', 'RMDR-']                 # the current start route is not added again
+    later = gr.chain_moves(cfg, 2, ['RMDR-'], routes)
+    assert any(m['start']['a'] == 32. for m in later) and any(m['start']['a'] == 2048. for m in later)
+    more = dict(cfg, start_more=[dict(target='RMDR-', a=64., b=1.)])
+    moves = gr.chain_moves(more, 0, ['RMDR-', 'RIVR+'], routes)
+    assert any(not m.get('start_more') for m in moves) and any(m.get('start_more') and m['start_more'][0]['a'] == 128. for m in moves) and gp.cfg_tag(more).endswith('+RMDR-a64b1')
+
+
+def test_chain_update_accepts_improvements_and_ends_after_stale_rounds():
+    routes = dict(tp.ROUTES, **{'RIS+': dict(hops=2, hop1=[(1, 2)], later=[(3, 1)])})
+    cfg = start_cfg_full()
+    records = {}
+    for m in gr.chain_moves(cfg, 0, [], routes):
+        r = dict(gp.make_row('C', 'nominal', m, routes), status='ok', metrics=h12_with_ranges(False, restart=4e-3 if m['start']['a'] == 512. else 1e-4))
+        records[r['id']] = r
+    chain = dict(cfg=cfg, score=-2.6, stale=0, done=False, history=[(gp.cfg_tag(cfg), -2.6)])
+    gr.chain_update(chain, records, [], routes)
+    assert chain['cfg']['start']['a'] == 512. and chain['score'] == pytest.approx(-1., abs=1e-6) and chain['stale'] == 0 and len(chain['history']) == 2
+    for _ in range(gr.STALE_LIMIT):
+        gr.chain_update(chain, {}, [], routes)
+    assert chain['done'] and chain['stale'] == gr.STALE_LIMIT
+
+
+def rules_campaign(row):
+    if row['protocol'] in ('probe', 'pulse'):
+        return fake_rules(row)
+    cfg = row['cfg']
+    start = cfg.get('start')
+    a = start['a'] if start else 0.
+    works = bool(start) and a >= 1024.
+    if row['protocol'] in gp.gh.NEGATIVE:
+        m = th.h12_metrics(False, off=(1e-5,) if row['protocol'] == 'start-blocked' else (.04,))
+        if row['protocol'] == 'start-blocked':
+            m['on'][1]['maximum_raw_joint_range_rad'] = m['on'][2]['maximum_raw_joint_range_rad'] = 5e-5
+        return m
+    restart = .04 * min(1., (a / 1024.) ** 2) if start else 1e-5
+    m = h12_with_ranges(works, restart=restart)
+    m['control_passed'] = works
+    return m
+
+
+def test_campaign_hill_climbs_to_a_strict_pass_then_runs_battery_and_ensemble(tmp_path, monkeypatch):
+    log = []
+    m, sign = toy()
+    monkeypatch.setattr(gp, 'build_routes', lambda masks: tp.ROUTES)
+    base = fake_batch(log)
+    monkeypatch.setattr(gr, 'batch', lambda run_dir, rows, *a: base(run_dir, rows, *a))
+    monkeypatch.setattr(fake_rules_holder, 'rules', rules_campaign)
+    d = gr.run_stages(tmp_path, m, sign, [0], float('inf'), 0., False)
+    assert d['errors'] == [], d
+    assert 'C' in log and d['stages']['C']['rounds'] >= 1 and d['stages']['C']['chains'][0]['steps'] >= 1
+    assert d['stages']['T']['control_passed'] and all(any(f'a{x}' in t for x in ('1024', '2048', '4096')) for t in d['stages']['T']['control_passed'])
+    assert all(v['battery_passed'] for v in d['stages']['3']['verdicts'].values()) and d['stages']['4']['ensembles']
+    board = gr.report(tmp_path)
+    assert board['scores'][0]['control_passed'] and '## C. best H1.2 progress scores' in (tmp_path/'restart.md').read_text()
+
+
+def test_campaign_does_not_run_without_time(tmp_path, monkeypatch):
+    import time as _time
+    log = []
+    m, sign = toy()
+    monkeypatch.setattr(gp, 'build_routes', lambda masks: tp.ROUTES)
+    monkeypatch.setattr(gr, 'batch', fake_batch(log))
+    monkeypatch.setattr(fake_rules_holder, 'rules', rules_campaign)
+    d = gr.run_stages(tmp_path, m, sign, [0], _time.monotonic() + 60., 0., False)             # less than the 75 minute reserve: no campaign
+    assert 'C' not in log and 'C' not in d['stages'] and any('strict' in e for e in d['errors']) and d['stages']['T']['campaign_rounds'] == 0

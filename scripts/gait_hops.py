@@ -110,6 +110,8 @@ def cfg_tag(cfg):
     tag = 'a%gb%sg%g%s' % (cfg['a'], b_text(cfg['b']), cfg['gain'], knob_text(cfg.get('knobs') or {}))
     if cfg.get('start'):
         tag += '__%sa%gb%g' % (cfg['start']['target'], cfg['start']['a'], cfg['start']['b'])
+    for extra in cfg.get('start_more') or []:
+        tag += '+%sa%gb%g' % (extra['target'], extra['a'], extra['b'])
     if cfg.get('noise'):
         tag += '__n%g_%g_%d' % (cfg['noise']['sigma_edges'], cfg['noise']['sigma_dens'], cfg['noise']['seed'])
     return tag
@@ -137,6 +139,8 @@ def make_row(stage, protocol, cfg, routes, save=False):
     groups = groups_of(routes['stop'], cfg['a'], cfg['b'])
     if cfg.get('start'):
         groups += groups_of(routes[cfg['start']['target']], cfg['start']['a'], cfg['start']['b'])
+    for extra in cfg.get('start_more') or []:
+        groups += groups_of(routes[extra['target']], extra['a'], extra['b'])
     task_id = ('P__' if protocol == 'probe' else 'H__') + cfg_tag(cfg) + ('' if protocol == 'probe' else '__' + protocol)
     return dict(id=task_id, kind='access', stage=stage, protocol=protocol, cfg=cfg, groups=groups, save=save, duration=0., windows={})
 

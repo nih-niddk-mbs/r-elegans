@@ -11,6 +11,11 @@ edges whose sign opposes the intended effect (an excitatory restart needs a net 
   T  sensory start: for the best restart sites (both polarities) the edges on the shortest SIGN-CONSISTENT chemical paths from AWA (net excitatory for an excitatory site, net inhibitory for an
      inhibitory one; effective signs of the E134 base) scaled x16 or x256 (hop 1) and x1 or x8 (later hops) in the real H1.2 protocol, with a stop-only reference; refinement of the best three.
      Edge scaling cannot separate the states of a shared later edge (it also amplifies an opposing path through it); the hop-1 edges are selective and the later scale x1 is the selective variant
+  C  campaign (while no strict winner and time remains, up to the admission allowance minus 75 minutes): greedy hill-climbing on a continuous H1.2 progress score (log10 of the
+     restart-to-baseline range ratio plus log10 of the rest-depth ratio, -3 if the first active window fails, +0.5 on control_passed) from the best three start/stop configurations;
+     each round measures every one-step variant (start and stop route strengths, gain, later scale, channel balances, extra start routes to other restart sites) in the real
+     H1.2 protocol; step sizes grow when stuck; a chain ends after three stale rounds and the next best unused configurations seed new chains; a snapshot report is written after
+     every round (cat <folder>/run/restart.md); if no neuron restarts the stop at level 0 (0.3 nS, 2 s) the map is repeated at level 1 (1 nS, 4 s, up to 400 neurons)
   3  battery and 4 ensemble for strict winners (as E140; the controller-group causal tests are not run)
 Nothing is trained. Gains, route strengths and imposed conductances are measurements of required drive, not physiological values.
 Sub-commands: preflight, run, task, smoke-worker, report.
@@ -45,7 +50,18 @@ SEED_KNOBS = {5.: ({'KCNL': -.02, 'SHK1': -.02}, {'NCA': .02, 'SHK1': -.02}, {'N
 DEPTH_STEP = .02
 MAX_DEPTH_ROUNDS = 6
 IMPROVE = .9
-PULSE = dict(strength=.3, onset=36., offset=38., duration=50., windows=dict(pre=(10., 20.), rest=(28., 36.), late=(40., 50.)))
+PULSE_LEVELS = (dict(prefix='M', strength=.3, onset=36., offset=38., duration=50., windows=dict(pre=(10., 20.), rest=(28., 36.), late=(40., 50.))),
+                dict(prefix='N', strength=1., onset=36., offset=40., duration=52., windows=dict(pre=(10., 20.), rest=(28., 36.), late=(42., 52.))))
+PULSE = PULSE_LEVELS[0]
+MAX_SITES_LEVEL1 = 400
+CAMPAIGN_RESERVE_MIN = 75
+CHAIN_COUNT = 3
+STALE_LIMIT = 3
+MOVE_FACTORS = ((.5, 2.), (.25, 4.), (.125, 8.))
+MIN_SCORE_GAIN = .02
+KNOB_STEP = .02
+ADD_ROUTE = dict(a=64., b=1.)
+MAX_ADD_ROUTES = 8
 RESTART_FRACTION = .8
 PARTIAL_FRACTION = .1
 SITES_PER_POLARITY = 8
@@ -127,34 +143,36 @@ def reachable(masks, source=SOURCE, max_hops=MAX_REACH_HOPS):
     return dist
 
 
-def pulse_row(stop, routes, tag, name, index, polarity):
+def pulse_row(stop, routes, tag, name, index, polarity, level=0):
+    L = PULSE_LEVELS[level]
     row = gp.make_row('M', 'pulse', stop, routes)
-    row.update(id=f'M__{tag}__{polarity}__{name}', duration=PULSE['duration'], windows={k: list(v) for k, v in PULSE['windows'].items()},
-               pulses=[ga.pulse(index, name, polarity, PULSE['strength'], PULSE['onset'], PULSE['offset'])])
+    row.update(id=f"{L['prefix']}__{tag}__{polarity}__{name}", duration=L['duration'], windows={k: list(v) for k, v in L['windows'].items()},
+               pulses=[ga.pulse(index, name, polarity, L['strength'], L['onset'], L['offset'])])
     return row
 
 
-def restart_rows(stop, ids, sites, routes):
+def restart_rows(stop, ids, sites, routes, level=0):
     tag = gp.cfg_tag(stop)
-    rows = [dict(pulse_row(stop, routes, tag, 'none', 0, 'excite'), id=f'M__{tag}__noY', pulses=[])]
+    rows = [dict(pulse_row(stop, routes, tag, 'none', 0, 'excite', level), id=f"{PULSE_LEVELS[level]['prefix']}__{tag}__noY", pulses=[])]
     for index in sorted(sites):
         for polarity in ('excite', 'inhibit'):
-            rows.append(pulse_row(stop, routes, tag, ids[index], index, polarity))
+            rows.append(pulse_row(stop, routes, tag, ids[index], index, polarity, level))
     return rows
 
 
-def restart_table(records, tag):
-    control = ga.metrics_of(records.get(f'M__{tag}__noY'))
+def restart_table(records, tag, level=0):
+    prefix = PULSE_LEVELS[level]['prefix']
+    control = ga.metrics_of(records.get(f'{prefix}__{tag}__noY'))
     holds = bool(control and control['ranges_rad']['late'] <= REST)
     rows = []
     for task_id, r in sorted(records.items()):
         m = ga.metrics_of(r)
-        if task_id.startswith(f'M__{tag}__') and not task_id.endswith('__noY') and m:
+        if task_id.startswith(f'{prefix}__{tag}__') and not task_id.endswith('__noY') and m:
             rng = m['ranges_rad']
             pulse = r['pulses'][0]
             ratio = rng['late'] / max(rng['pre'], 1e-12)
             gate = bool(m.get('gait_late', {}).get('passed'))
-            rows.append(dict(id=task_id, name=pulse['name'], index=pulse['neuron'], polarity=pulse['polarity'], pre=rng['pre'], rest=rng['rest'], late=rng['late'], ratio=ratio, gate=gate,
+            rows.append(dict(id=task_id, level=level, name=pulse['name'], index=pulse['neuron'], polarity=pulse['polarity'], pre=rng['pre'], rest=rng['rest'], late=rng['late'], ratio=ratio, gate=gate,
                              restart_ok=bool(holds and gate and ratio >= RESTART_FRACTION and m['finite']), partial=bool(holds and ratio >= PARTIAL_FRACTION and m['finite'])))
     return rows, holds
 
@@ -233,6 +251,99 @@ def start_grid(stop, route_keys, routes):
     return rows
 
 
+def progress_of(m):
+    """A continuous score of one H1.2 run: 0 is a perfect restart (range ratio 1) and rest (<= 1e-4 rad); -3 more if the first active window fails; +0.5 if control_passed."""
+    on, off = m['on'], m['off']
+    base = on[0]['maximum_raw_joint_range_rad']
+    restart = max(w['maximum_raw_joint_range_rad'] for w in on[1:])
+    rest = max(w['maximum_raw_joint_range_rad'] for w in off)
+    r_ratio = min(1., restart / max(base, 1e-12))
+    s_ratio = min(1., REST / max(rest, 1e-12))
+    return float(math.log10(max(r_ratio, 1e-6)) + math.log10(max(s_ratio, 1e-6)) - (0. if on[0]['passed'] else 3.) + (.5 if m['control_passed'] else 0.))
+
+
+def score_of(record):
+    m = ga.metrics_of(record)
+    return progress_of(m) if m and m.get('on') and m.get('off') else None
+
+
+def start_dict(cfg):
+    return cfg['start']
+
+
+def chain_moves(cfg, stale, site_keys, routes):
+    """One-step variants of a full start/stop configuration: start and stop route strengths, gain, later scale, channel balances, and added or removed extra start routes."""
+    lo, hi = MOVE_FACTORS[min(stale, len(MOVE_FACTORS) - 1)]
+    step = KNOB_STEP * (1 + stale)
+    moves = []
+
+    def variant(**changes):
+        c = dict(cfg)
+        c.update(changes)
+        moves.append(c)
+    s = cfg['start']
+    for f in (lo, hi):
+        variant(start=dict(s, a=round(max(1., s['a'] * f), 3)))
+        variant(start=dict(s, b=round(max(.1, s['b'] * f), 3)))
+        variant(gain=round(cfg['gain'] * f, 3))
+        variant(a=round(max(1., cfg['a'] * f), 3))
+    for d in (1., -1.):
+        variant(b=max(1., cfg['b'] + d * (1 + stale)) if not isinstance(cfg['b'], list) else cfg['b'])
+    for name in gp.KNOBS:
+        for sign in (1, -1):
+            knobs = dict(cfg['knobs'])
+            knobs[name] = round(knobs.get(name, 0.) + sign * step, 4)
+            variant(knobs={k: v for k, v in knobs.items() if abs(v) > 1e-9})
+    more = list(cfg.get('start_more') or [])
+    present = {s['target']} | {m['target'] for m in more}
+    for key in site_keys[:MAX_ADD_ROUTES]:
+        if key in routes and key not in present and len(more) < MAX_ADD_ROUTES:
+            variant(start_more=more + [dict(target=key, **ADD_ROUTE)])
+    if more:
+        variant(start_more=more[:-1])
+        variant(start_more=[dict(m, a=round(m['a'] * hi, 3)) for m in more])
+    seen, out = set(), []
+    for c in moves:
+        tag = gp.cfg_tag(c)
+        if tag != gp.cfg_tag(cfg) and tag not in seen:
+            seen.add(tag)
+            out.append(c)
+    return out
+
+
+def new_chain(record):
+    return dict(cfg=record['cfg'], score=score_of(record), stale=0, done=False, history=[(gp.cfg_tag(record['cfg']), round(score_of(record), 3))])
+
+
+def pick_chain_seeds(records, used, count):
+    """Best scored start/stop configurations not yet used as a chain start."""
+    scored = [(score_of(r), r) for r in gp.h12_candidates(records) if score_of(r) is not None and gp.cfg_tag(r['cfg']) not in used]
+    scored.sort(key=lambda x: (-x[0], x[1]['id']))
+    out = []
+    for _, r in scored:
+        out.append(new_chain(r))
+        used.add(gp.cfg_tag(r['cfg']))
+        if len(out) == count:
+            break
+    return out
+
+
+def chain_update(chain, records, site_keys, routes):
+    best = None
+    for c in chain_moves(chain['cfg'], chain['stale'], site_keys, routes):
+        r = records.get('H__' + gp.cfg_tag(c) + '__nominal')
+        sc = score_of(r)
+        if sc is not None and (best is None or sc > best[0]):
+            best = (sc, c)
+    if best is not None and best[0] >= chain['score'] + MIN_SCORE_GAIN:
+        chain.update(cfg=best[1], score=best[0], stale=0)
+        chain['history'].append((gp.cfg_tag(best[1]), round(best[0], 3)))
+    else:
+        chain['stale'] += 1
+        chain['done'] = chain['stale'] >= STALE_LIMIT
+    return chain
+
+
 def load_signs(run_dir, masks):
     """Effective sign matrix [post, pre] of the E134 base (E071 reversals with the data polarity on the flipped edges); numpy only."""
     _, sign, reversal, contra, determined = ge.polarity_arrays(run_dir)
@@ -252,6 +363,7 @@ def run_stages(run_dir, masks, eff_sign, cpu, allowance_end, started, retry_erro
     run_dir = Path(run_dir)
     ids = masks['ids']
     routes = gp.build_routes(masks)
+    campaign_end = allowance_end - 60. * CAMPAIGN_RESERVE_MIN
     decisions = dict(stages={}, errors=[])
 
     def finish(stage, **info):
@@ -266,6 +378,12 @@ def run_stages(run_dir, masks, eff_sign, cpu, allowance_end, started, retry_erro
 
     def probes():
         return gp.results_of(ge.load_records(run_dir))
+
+    def snapshot():
+        try:
+            report(run_dir)
+        except Exception:
+            pass
     try:
         run('S', [gp.make_row('S', 'probe', c, routes) for c in seed_cfgs()])
         rows = probes()
@@ -277,26 +395,35 @@ def run_stages(run_dir, masks, eff_sign, cpu, allowance_end, started, retry_erro
         chain = dict(cfg=best['cfg'], depth=depth_of(best['metrics']), done=False, history=[(gp.cfg_tag(best['cfg']), depth_of(best['metrics']))])
         chain['done'] = chain['depth'] <= DEEP
         for _ in range(MAX_DEPTH_ROUNDS):
-            if chain['done'] or time.monotonic() >= allowance_end:
+            if chain['done'] or time.monotonic() >= campaign_end:
                 break
             run('S2', depth_rows(chain, routes))
             depth_update(chain, {r['id']: r for r in probes()}, routes)
         stop = chain['cfg']
         finish('S', runs=len(probes()), in_band=len(in_band_rows(probes())), chosen=gp.cfg_tag(stop), depth_rad=chain['depth'], deep=chain['depth'] <= REST, history=chain['history'])
         if chain['depth'] > REST:
-            decisions['errors'].append('stop depth above 1e-4 rad in the H1.2-timed window: a strict H1.2 pass is not possible; the restart search continues')
+            decisions['errors'].append('stop depth above 1e-4 rad in the H1.2-timed window: a strict H1.2 pass is not possible until the campaign deepens it; the restart search continues')
         tag = gp.cfg_tag(stop)
         reach = reachable(masks)
         sites = {i: d for i, d in reach.items() if not ids[i].startswith(SOURCE)}
-        sites = dict(sorted(sites.items(), key=lambda kv: (kv[1], kv[0]))[:MAX_SITES])
-        sites.update({ids.index(n): reach.get(ids.index(n), MAX_REACH_HOPS + 1) for n in KNOWN_SITES if n in ids})
-        run('M', restart_rows(stop, ids, sites, routes))
-        table, holds = restart_table(ge.load_records(run_dir), tag)
+        known = {ids.index(n): reach.get(ids.index(n), MAX_REACH_HOPS + 1) for n in KNOWN_SITES if n in ids}
+        near = dict(sorted(sites.items(), key=lambda kv: (kv[1], kv[0]))[:MAX_SITES])
+        near.update(known)
+        run('M', restart_rows(stop, ids, near, routes, 0))
+        table, holds = restart_table(ge.load_records(run_dir), tag, 0)
         chosen = select_sites(table)
-        finish('M', reachable=len(sites), runs=len(table), stop_holds=holds, restart_ok=sum(r['restart_ok'] for r in table), partial=sum(r['partial'] for r in table),
-               excite=[r['name'] for r in chosen if r['polarity'] == 'excite'], inhibit=[r['name'] for r in chosen if r['polarity'] == 'inhibit'])
+        levels = [dict(level=0, runs=len(table), stop_holds=holds, restart_ok=sum(r['restart_ok'] for r in table), partial=sum(r['partial'] for r in table))]
+        if holds and not any(r['restart_ok'] for r in table):
+            wide = dict(sorted(sites.items(), key=lambda kv: (kv[1], kv[0]))[:MAX_SITES_LEVEL1])
+            wide.update(known)
+            run('N', restart_rows(stop, ids, wide, routes, 1))
+            table1, holds1 = restart_table(ge.load_records(run_dir), tag, 1)
+            chosen = select_sites(table1) or chosen
+            levels.append(dict(level=1, runs=len(table1), stop_holds=holds1, restart_ok=sum(r['restart_ok'] for r in table1), partial=sum(r['partial'] for r in table1)))
+        finish('M', reachable=len(sites), levels=levels, excite=[r['name'] for r in chosen if r['polarity'] == 'excite'], inhibit=[r['name'] for r in chosen if r['polarity'] == 'inhibit'])
+        snapshot()
         if not holds or not chosen:
-            decisions['errors'].append('stop-only control did not hold' if not holds else 'no neuron restarted the latched stop with a 2 s imposed pulse; later stages not run')
+            decisions['errors'].append('stop-only control did not hold' if not holds else 'no neuron restarted the latched stop even with a 4 s 1 nS imposed pulse; later stages not run')
             return decisions
         routes.update(start_routes(masks, eff_sign, chosen))
         keys = [site_key(r['name'], r['polarity']) for r in chosen if site_key(r['name'], r['polarity']) in routes]
@@ -308,10 +435,29 @@ def run_stages(run_dir, masks, eff_sign, cpu, allowance_end, started, retry_erro
             if extra:
                 run('T2', extra)
                 records = ge.load_records(run_dir)
+        snapshot()
+        used, chains, rounds = set(), [], 0
+        while not gp.passing(records) and time.monotonic() < campaign_end:
+            active = [c for c in chains if not c['done']]
+            if not active:
+                chains += pick_chain_seeds(records, used, CHAIN_COUNT)
+                active = [c for c in chains if not c['done']]
+                if not active:
+                    break
+            rows_c = []
+            for c in active:
+                rows_c += [gp.make_row('C', 'nominal', m, routes) for m in chain_moves(c['cfg'], c['stale'], keys, routes)]
+            run('C', rows_c)
+            records = ge.load_records(run_dir)
+            for c in active:
+                chain_update(c, records, keys, routes)
+            rounds += 1
+            finish('C', rounds=rounds, chains=[dict(score=round(c['score'], 3), stale=c['stale'], done=c['done'], start=c['history'][0], end=c['history'][-1], steps=len(c['history']) - 1) for c in chains])
+            snapshot()
         cands, winners = gp.h12_candidates(records), gp.passing(records)
-        finish('T', routes={k: dict(hops=routes[k]['hops'], hop1=len(routes[k]['hop1']), later=len(routes[k]['later'])) for k in keys}, candidates=len(cands),
+        finish('T', routes={k: dict(hops=routes[k]['hops'], hop1=len(routes[k]['hop1']), later=len(routes[k]['later'])) for k in keys}, candidates=len(cands), campaign_rounds=rounds,
                control_passed=[gp.cfg_tag(r['cfg']) for r in winners], functional=[gp.cfg_tag(r['cfg']) for r in cands if gp.functional(ga.metrics_of(r))][:10],
-               best=[(gp.cfg_tag(r['cfg']), list(gp.h12_key(r))) for r in cands[:5]])
+               best=[(gp.cfg_tag(r['cfg']), list(gp.h12_key(r)), score_of(r)) for r in sorted(cands, key=lambda r: -(score_of(r) or -99))[:5]])
         if not winners:
             decisions['errors'].append('no start/stop candidate passed the strict nominal H1.2 protocol; stages 3-4 not run')
             return decisions
@@ -320,6 +466,7 @@ def run_stages(run_dir, masks, eff_sign, cpu, allowance_end, started, retry_erro
         records = ge.load_records(run_dir)
         verdicts = {gp.cfg_tag(r['cfg']): gh.battery_verdict(records, r['cfg'], gp.cfg_tag(r['cfg'])) for r in chosen_c}
         finish('3', verdicts={k: dict(complete=v.get('complete'), battery_passed=v.get('battery_passed'), missing=v.get('missing')) for k, v in verdicts.items()})
+        snapshot()
         good = [r for r in chosen_c if verdicts[gp.cfg_tag(r['cfg'])].get('battery_passed')] or chosen_c
         run('4', gp.ensemble_rows(good[:TOP_ENSEMBLE], routes))
         records = ge.load_records(run_dir)
@@ -342,19 +489,27 @@ def build_board(run_dir):
     tag = stage_s.get('chosen')
     board['depth'] = sorted((dict(tag=gp.cfg_tag(r['cfg']), stage=records[r['id']]['stage'], stop_ok=gh.stop_ok(r['metrics']), hz=gp.hz_of(r['metrics']), depth=depth_of(r['metrics'])) for r in gp.results_of(records)
                              if depth_of(r['metrics']) is not None), key=lambda x: (not x['stop_ok'], x['depth']))
-    table, holds = restart_table(records, tag) if tag else ([], False)
-    board['restart'] = dict(stop=tag, stop_holds=holds, runs=len(table), restart_ok=sum(r['restart_ok'] for r in table), partial=sum(r['partial'] for r in table),
-                            top=sorted((r for r in table if r['partial']), key=lambda r: (-r['ratio'], r['id']))[:60])
+    levels = []
+    for level in range(len(PULSE_LEVELS)):
+        table, holds = restart_table(records, tag, level) if tag else ([], False)
+        if table:
+            levels.append(dict(level=level, stop=tag, stop_holds=holds, runs=len(table), restart_ok=sum(r['restart_ok'] for r in table), partial=sum(r['partial'] for r in table),
+                               top=sorted((r for r in table if r['partial']), key=lambda r: (-r['ratio'], r['id']))[:40]))
+    board['restart'] = levels
+    scored = sorted(((score_of(r), r) for r in gp.h12_candidates(records) if score_of(r) is not None), key=lambda x: (-x[0], x[1]['id']))
+    board['scores'] = [dict(tag=gp.cfg_tag(r['cfg']), stage=r['stage'], score=sc, control_passed=bool(ga.metrics_of(r)['control_passed'])) for sc, r in scored[:30]]
     return board
 
 
 def board_markdown(board):
     lines = ['## S. stop depth (H1.2-timed rest range 28-38 s, rad; stop_ok = in band and latched)', '', '| run | stage | stop_ok | pre-cue Hz | rest range |', '|---|---|---|---|---|']
     lines += ['| %s | %s | %s | %s | %.2e |' % (r['tag'], r['stage'], r['stop_ok'], '%.3f' % r['hz'] if r['hz'] else None, r['depth']) for r in board['depth']]
-    m = board['restart']
-    lines += ['', '## M. restart map on %s: stop-only holds %s; runs %d; restart_ok %d; partial %d' % (m['stop'], m['stop_holds'], m['runs'], m['restart_ok'], m['partial']), '',
-              '| site | polarity | late/pre range | gate | restart_ok |', '|---|---|---|---|---|']
-    lines += ['| %s | %s | %.3f | %s | %s |' % (r['name'], r['polarity'], r['ratio'], r['gate'], r['restart_ok']) for r in m['top']]
+    for m in board['restart']:
+        lines += ['', '## M. restart map level %d on %s: stop-only holds %s; runs %d; restart_ok %d; partial %d' % (m['level'], m['stop'], m['stop_holds'], m['runs'], m['restart_ok'], m['partial']), '',
+                  '| site | polarity | late/pre range | gate | restart_ok |', '|---|---|---|---|---|']
+        lines += ['| %s | %s | %.3f | %s | %s |' % (r['name'], r['polarity'], r['ratio'], r['gate'], r['restart_ok']) for r in m['top']]
+    lines += ['', '## C. best H1.2 progress scores (0 = perfect restart and rest; +0.5 if control passed)', '', '| config | stage | score | control passed |', '|---|---|---|---|']
+    lines += ['| %s | %s | %.3f | %s |' % (r['tag'], r['stage'], r['score'], r['control_passed']) for r in board['scores']]
     return '\n'.join(lines) + '\n\n' + gp.board_markdown(board)
 
 
@@ -467,7 +622,7 @@ def main(argv=None):
         p.add_argument('--vault', type=Path, default=sb.VAULT)
         p.add_argument('--workers', type=int, default=12)
         if name == 'run':
-            p.add_argument('--allowance-minutes', type=float, default=170.)
+            p.add_argument('--allowance-minutes', type=float, default=1170.)
             p.add_argument('--retry-errors', action='store_true')
     t = sub.add_parser('task')
     t.add_argument('--run-dir', type=Path, required=True)

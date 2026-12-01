@@ -2,7 +2,7 @@
   "experiment": "E141",
   "status": "planned 2026-11-30; launcher built, not yet executed",
   "recorded_date": "2026-11-30",
-  "user_direction": "Continuation of the long-run search after E140 (the same three-hour budget is used and stated in the launch message).",
+  "user_direction": "'You can do a 20 hour run' (2026-11-30), after the E141 build.",
   "parents": "E140 (14 in-band latched NaCl stops; real H1.2 rest window 3e-4 rad; no diacetyl route restarted), E137 (RIS/RIVR excitation and RMDR inhibition restart the latched rest under imposed conductance), E134 base",
   "question": "Can the in-band stop be made deep enough for the H1.2 rest window (<= 1e-4 rad at 48-58 s), which neurons restart it, and can a sign-consistent diacetyl route restart it in the real H1.2 protocol?",
   "hypotheses": [
@@ -11,21 +11,22 @@
   ],
   "stages": {
     "S": "the seven in-band E140 stops (a256, b5/6, gain 1000) as probes with a new rest measure (range 28-38 s, i.e. 6-16 s after the cue ends at 22 s); if the best in-band depth exceeds 7e-5 rad a greedy descent (later scale +-1, channel balances +-0.02; the move with the smallest depth that keeps the stop latched and in band; accept if <= 90% of the current depth) for up to six rounds",
-    "M": "restart map on the chosen stop: a 2 s imposed conductance (0.3 nS, excitatory 0 mV or inhibitory -80 mV) at 36-38 s on each of up to 200 neurons nearest to AWA within four chemical hops, plus RIS, RIVL, RIVR, RMDL, RMDR always, 50 s runs (NaCl cue 20-22 s); restart_ok = stop-only control stays <= 1e-4 rad at 40-50 s, gait gate on 40-50 s passed and range >= 80% of the 10-20 s range; partial >= 10%",
+    "M": "restart map on the chosen stop: a 2 s imposed conductance (0.3 nS, excitatory 0 mV or inhibitory -80 mV) at 36-38 s on each of up to 200 neurons nearest to AWA within four chemical hops, plus RIS, RIVL, RIVR, RMDL, RMDR always, 50 s runs (NaCl cue 20-22 s); restart_ok = stop-only control stays <= 1e-4 rad at 40-50 s, gait gate on 40-50 s passed and range >= 80% of the 10-20 s range; partial >= 10%; if no neuron restarts the stop at level 0, the map is repeated at level 1 (1 nS, 4 s, 52 s runs, up to 400 neurons)",
     "T": "for up to eight excitatory and eight inhibitory restart sites (partial sites added up to three per polarity) the shortest sign-consistent chemical paths from AWA (effective signs of the E134 base: E071 reversals with data polarity on the flipped edges; net excitatory for an excitatory site, net inhibitory for an inhibitory one): hop-1 edges x16 or x256, later edges x1 or x8, real H1.2 90 s protocol with the chosen stop; stop-only reference; 2b refinement of the best three (scale and gain neighbours)",
     "3": "battery for strict winners (up to four): positives repeat, long-rest, onset-shift, dose-low, dose-high, redundant, neural-half, body-half; negatives no-cue, chemical-blocked, stop-blocked, start-blocked, held-voltage; controller-group causal tests not run",
-    "4": "ensemble for up to three battery-passing candidates: E134 noise levels, 16 seeds each"
+    "4": "ensemble for up to three battery-passing candidates: E134 noise levels, 16 seeds each",
+    "C": "campaign while no strict H1.2 winner exists and time remains (admission allowance minus 75 minutes): greedy hill-climbing from the best three start/stop configurations on the progress score log10(min(1, restart range / baseline range)) + log10(min(1, 1e-4 / rest range)) - 3 if the first active window fails + 0.5 if control_passed; every round measures all one-step variants in the real H1.2 90 s protocol: start hop-1 scale, start later scale, chemical gain, stop hop-1 scale (factors 0.5 and 2; 0.25 and 4 and then 0.125 and 8 when stuck), stop later scale +-(1 + stale), channel-balance shifts +-0.02 x (1 + stale) on CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1, adding or removing extra sign-consistent start routes to other restart sites (hop-1 x64, later x1) and rescaling the extra routes; a chain is accepted if the score rises by 0.02 or more, ends after three stale rounds, and then the next best unused configurations seed new chains; a snapshot report is written after every round"
   },
   "fixed": "everything not named; E134 base; nothing trained",
   "compute": "CPU float64, four pinned cores per worker, up to 12 workers",
-  "budget": "Admission allowance 170 minutes (three hours); 2-3 hours expected; resumable at task boundaries",
+  "budget": "Admission allowance 1170 minutes (a twenty-hour job; the last 75 minutes are reserved for the battery and ensemble); S, M, T take about 2 hours; the campaign uses the rest unless a strict pass ends it; resumable at task boundaries",
   "commands": {
     "unattended": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_gait_restart_unattended_mbslnx2.sh",
     "report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.gait_restart report --run-dir <folder>/run"
   },
   "acceptance": {
     "valid": "zero task errors; the stop-only control of stage M holds (late range <= 1e-4 rad); the full stage S table is printed",
-    "reported": "depth of every in-band stop; the restart sites by polarity with their late/pre ratios and hop distance; the signed routes (hops, edge counts); H1.2 windows, rest ranges, frequencies, functional flags; battery verdicts; ensemble counts; where the search failed",
+    "reported": "depth of every in-band stop; the restart sites by polarity with their late/pre ratios and hop distance; the signed routes (hops, edge counts); H1.2 windows, rest ranges, frequencies, functional flags; battery verdicts; ensemble counts; where the search failed; the campaign chains (start, end, steps) and the best progress scores",
     "success_levels": "L0 a stop with rest range <= 1e-4 rad in band; L1 a sensory start restarts the worm; L2 strict nominal H1.2 passes; L3 battery passes; L4 survives most ensemble members"
   },
   "limits": [
@@ -34,5 +35,6 @@
     "effective signs use reversal potentials only (not graded-signal polarity of the presynaptic neuron)",
     "propulsion not required"
   ],
-  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim."
+  "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim.",
+  "stage_order": "S, M (levels), T (+T2), C, 3, 4"
 }

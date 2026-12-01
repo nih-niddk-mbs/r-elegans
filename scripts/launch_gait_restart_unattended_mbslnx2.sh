@@ -1,6 +1,6 @@
 #!/bin/sh
-# E141: THREE-HOUR unattended stop-depth descent, restart map and sign-consistent start routes (about 2-3 hours expected), detached (safe to log out). Unit tests (non-gating) -> preflight -> run.
-# 170-minute admission allowance (admission closes, running tasks finish); resumes at task boundaries: sh scripts/launch_gait_restart_unattended_mbslnx2.sh <existing folder>
+# E141: TWENTY-HOUR unattended stop-depth descent, restart map, sign-consistent start routes and a hill-climbing campaign (ends early on a strict H1.2 pass plus battery and ensemble), detached (safe to log out). Unit tests (non-gating) -> preflight -> run.
+# 1170-minute admission allowance (the last 75 minutes are reserved for the battery and ensemble) (admission closes, running tasks finish); resumes at task boundaries: sh scripts/launch_gait_restart_unattended_mbslnx2.sh <existing folder>
 set -eu
 worm_repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 worm_python=/home/carsonc/miniconda3/envs/r-elegans/bin/python
@@ -19,7 +19,7 @@ nohup sh -c '
     echo "preflight" > "$out/stage.txt"
     if "$py" -u -m scripts.gait_restart preflight --output-dir "$out/preflight" > "$out/preflight.log" 2>&1; then
         echo "run (preflight ok; stages V and T)" > "$out/stage.txt"
-        if "$py" -u -m scripts.gait_restart run --output-dir "$out/run" --allowance-minutes 170 > "$out/coordinator.log" 2>&1; then
+        if "$py" -u -m scripts.gait_restart run --output-dir "$out/run" --allowance-minutes 1170 > "$out/coordinator.log" 2>&1; then
             echo "FINISHED: see run/restart.md" > "$out/stage.txt"
         else
             echo "RUN EXITED WITH AN ERROR: see coordinator.log and run/" > "$out/stage.txt"
@@ -28,7 +28,7 @@ nohup sh -c '
         echo "PREFLIGHT FAILED, full run not started: see preflight.log" > "$out/stage.txt"
     fi
 ' sh "$worm_repo" "$worm_python" "$worm_out" > /dev/null 2>&1 < /dev/null &
-echo "UNATTENDED E141 (budget 3 hours): preflight -> stop depth -> restart map (imposed pulses on every neuron within four hops of AWA) -> sign-consistent diacetyl start routes (real H1.2 protocol) -> battery -> ensemble. Safe to log out."
+echo "UNATTENDED E141 (budget 20 hours; ends early on success): preflight -> stop depth -> restart map -> sign-consistent diacetyl start routes (real H1.2 protocol) -> hill-climbing campaign -> battery -> ensemble. Safe to log out. Peek at any time: cat <folder>/run/restart.md"
 echo "PID: $!"
 echo "Folder: $worm_out"
 echo "Stage: cat $worm_out/stage.txt"
