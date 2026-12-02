@@ -92,5 +92,65 @@
     "Actual server source revision/dirty snapshot and environment",
     "Full validation battery/ensemble (not run)"
   ],
-  "decision": "Inspect saved restart-map partials and best campaign window metrics before designing another run; preserve E134 validated independent gait. No H1.2, propulsion, imaging-selection or biological qualification."
+  "decision": "Inspect saved restart-map partials and best campaign window metrics before designing another run; preserve E134 validated independent gait. No H1.2, propulsion, imaging-selection or biological qualification.",
+  "followup_component_review": {
+    "evidence": "User-pasted saved restart.json top restart rows and top3 campaign window metrics on2026-12-01.",
+    "level0": {
+      "RIS_excite": {
+        "pre": 0.040974383140417375,
+        "late": 0.05522059567530361,
+        "ratio": 1.347685833025603,
+        "gate": false
+      },
+      "RIVR_excite": {
+        "ratio": 1.315405980348049,
+        "gate": false
+      },
+      "RMDR_inhibit": {
+        "ratio": 1.3149474868305815,
+        "gate": false
+      }
+    },
+    "level1": {
+      "RMFL_excite": {
+        "ratio": 1.3046201112741145,
+        "gate": false
+      },
+      "RMDL_excite": {
+        "ratio": 1.0003004414767955,
+        "gate": false
+      },
+      "RIS_excite": {
+        "ratio": 1.0000095690063913,
+        "gate": false
+      },
+      "RMDR_inhibit": {
+        "ratio": 0.9994889876584743,
+        "gate": false
+      },
+      "RIVR_excite": {
+        "ratio": 0.9993855367613508,
+        "gate": false
+      }
+    },
+    "best3_campaign": {
+      "on_passed": [
+        true,
+        true,
+        true
+      ],
+      "regional_active_hz_approx": 1.8315018315018337,
+      "off_ranges_rad": [
+        0.01768688816730149,
+        0.017686889980050635,
+        0.017686893543252313
+      ],
+      "settled_stop_latency_s": null,
+      "control_passed": false,
+      "functional": false
+    },
+    "interpretation": "Amplitude restoration exists under imposed pulses, including almost exactly1.0late/pre at level1; no evidence yet whether frequency/amplitude-neural gate or truncated-window evaluation causes failure. Best campaign rows keep an in-band rhythm in all active windows but rest motion is176.87times the criterion, so no restart-from-rest demonstrated.",
+    "source_inspection_issue": "At6b27387, gait_restart.PULSE_LEVELS[1] declares52s and late42-52s, but gait_hops.run_task sets pulse duration from gait_control.make_world(probe), fixed50s, overwriting record duration. Thus nominal late10s window is truncated to8s in this source. Requires actual server result duration/source confirmation; no historical gate reclassification or simulation performed.",
+    "decision": "Inspect saved per-task durations and gait_late fields for selected high-recovery rows. Do not spend another long fit before resolving evaluation issue; do not modify/recompute existing run artifacts."
+  }
 }

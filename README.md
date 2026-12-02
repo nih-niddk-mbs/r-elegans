@@ -8,6 +8,10 @@ are hypotheses, not verified controllers. Battery/ensemble stages3/4 did not run
 Inspect partial-map gait failures and campaign windows before another search.
 E134 remains the qualified autonomous-gait ensemble; no sensory start/stop promotion.
 [Reported outcome and evidence gaps](experiments/records/E141-server-summary.json).
+Follow-up: imposed pulses can restore nearly exact pre-stop amplitude; gait failures
+need component review. A source-level52s/50s duration mismatch may truncate the
+level-1 scoring window; confirm saved task durations before another search. Top
+campaign rows preserve active gait but fail stopping by~177times the rest limit.
 
 **New here? Start with [TRAINING_HISTORY.md](TRAINING_HISTORY.md): what was trained, how, and what it produced.**
 

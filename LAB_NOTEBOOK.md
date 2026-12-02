@@ -15560,3 +15560,21 @@ numerics/controls and artifact hashes were not provided; full post-run audit is
 incomplete. Next: request small saved restart.json map/window readout, then design
 a targeted test; no new training or behavior promotion. Exact observed metrics
 and limitations: experiments/records/E141-server-summary.json.
+
+### E141 follow-up: amplitude recovery and possible truncated level-1 scoring window
+
+User-pasted restart.json component rows: level0 RIS/RIVR excitation and RMDR
+inhibition recover1.315-1.348times pre-range; level1 RMDL/RIS excitation and RMDR
+inhibition recover0.99949-1.00030times pre-range, all gait gates false. Thus the
+map failure is not simply too little amplitude. Top3 campaign rows pass every
+active window at1.83150Hz but off-range0.0176869rad (~177times criterion); they
+do not demonstrate a stop or restart. Do not conflate these two failure modes.
+
+Local source inspection at6b27387 finds level1 tasks declare52s/late42-52s,
+but shared gait_hops.run_task takes the fixed50s probe duration from make_world
+and overwrites row duration in its output. This would truncate the late window
+to8s and contaminate the two5s gait windows. Actual server source/result duration
+has not been checked; this is a source defect finding, not a retrospective
+qualification. Request saved task durations and gait_late fields for high-recovery
+rows before planning further training. Runtime source and existing artifacts remain
+unchanged. Detailed updated evidence in E141-server-summary.json.

@@ -8,6 +8,10 @@ are hypotheses, not verified controllers. Battery/ensemble stages3/4 did not run
 Inspect partial-map gait failures and campaign windows before another search.
 E134 remains the qualified autonomous-gait ensemble; no sensory start/stop promotion.
 [Reported outcome and evidence gaps](experiments/records/E141-server-summary.json).
+Follow-up: imposed pulses can restore nearly exact pre-stop amplitude; gait failures
+need component review. A source-level52s/50s duration mismatch may truncate the
+level-1 scoring window; confirm saved task durations before another search. Top
+campaign rows preserve active gait but fail stopping by~177times the rest limit.
 
 2026-11-30 E140 completed (user-reported): first latched NaCl stops with the baseline gait in band (14 configurations; hop-1 x256, later hops x5-6, gain 1000-3000, KCNL/NCA/SHK1 shifts of 2-4%; 1.90-1.98 Hz, amplitude 4.0-4.1e-2 rad);
 in the real H1.2 protocol the rest window held 3e-4 rad (criterion 1e-4) and no diacetyl route restarted the worm. [Summary](experiments/records/E140-server-summary.json).
