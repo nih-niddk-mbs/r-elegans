@@ -16114,3 +16114,44 @@ map which neurons carry the diacetyl signal into the relay nodes (all-neuron sav
 reductions for the diacetyl-only run) so that a specific edge, not the shared edges, can be
 weakened. Software: grid 'cliff' added to `scripts/stop_search.py`, launcher
 `scripts/launch_cliff_grid_mbslnx2.sh`, glue test parametrized over it; planned, not executed.
+
+## 2026-12-02 — E148 completed: no gait-bearing state settles faster than about 10.3 s
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded). Run
+`/home/carsonc/r-elegans-results/stop-cliff-grid-E148`, code `bb8ff92`, 13.6 min, 40 of 40 tasks,
+no abort, integrity true, no problems. Nothing trained. Grid: NCA +0.0105 to +0.014 at
+a1020, later-edge scales [3, 3.75], gain 320, SHK1 -0.04, and NCA +0.010 at gain 200 and 250.
+
+Result. NCA +0.0105 to +0.0125 keep the pre-cue gait in band (1.887 to 1.825 Hz, headroom
+0.09 to 0.155 Hz) with rest 2.54e-4 to 2.69e-4 rad and settling latency 10.32 to 10.47 s;
+every one of them loses the gait in the diacetyl-only run (stop-blocked 2.6e-4 to 6.1e-4
+rad, then silence), whereas NCA 0 (E147) does not; the no-cue run keeps the gait. Gain
+200 and 250 at NCA +0.010 change nothing (rest 2.71e-4 and 2.68e-4 rad, same
+collapse). At NCA +0.013 the pre-cue state jumps to a 3.94 Hz mode (out of band, rest
+2.2e-5 rad, latency 5.86 s); at +0.0135 and +0.014 there is no gait (rest 1.9e-5 rad,
+latency 5.77 s). No stop-specific configuration. The cliff is not a shrinking oscillation:
+the gait leaves its band by a discontinuous jump.
+
+Interpretation. Across the gait-bearing, stopping configurations measured in E145-E148
+whose latencies were reported (about 25: route scales, gain, NCA, SHK1 and KCNL moves) the
+settling latency is 10.3 to 12.4 s; the only values near the 8 s that the H1.2 rest window
+needs (5.8 to 8.0 s) occur in networks without a gait. Rest range moves only a few percent
+with stop strength (a1020 b[3,3.75]: 2.5e-4 to 2.8e-4; E145 a256 b3 to b6: 3.63e-4 to
+3.18e-4). So the residual in the 48-58 s window looks governed by the decay of the state
+after the cue rather than by the route parameters explored, and stronger or deeper
+stops either do not shorten it or cost the gait or the diacetyl control. Not shown: where
+the slow decay lives (neural state or body mechanics); the diacetyl collapse growing with
+NCA (it appears at +0.005) and with b >= 4 is consistent with the shared-relay coupling
+noted in E145 but not tested separately.
+
+The best candidates (E146/E147 best: rest 2.763e-4 rad, latency about 10.5 s) are at or
+below 1e-4 rad from about 50.5 s onward, i.e. 2.5 s after the 48 s start of the H1.2
+rest window; whether the window start or the criterion should change is a protocol decision
+that is not made here, and no gate was relaxed in any analysis above.
+
+Decision pending the user: (a) keep the 48-58 s window and the 1e-4 criterion and look for
+a different kind of lever, starting with a diagnostic of what decays slowly (all-neuron
+voltage and joint reductions of the E146 best through 40-60 s, neural versus mechanical
+settling time); or (b) revisit the rest-window definition. No further parameter grids on
+route scales, gain or NCA are planned. Not claimed: any restart, H1.2 or biological
+statement; probes, not parents.
