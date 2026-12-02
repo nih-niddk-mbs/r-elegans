@@ -15997,3 +15997,51 @@ glue with a fake executor); `scripts/evoked_drive.py` and `scripts/stop_diagnost
 extended (task kind, drive-probe pairing). Local: 55 focused tests passed on the Mac;
 no full-network or server run. Command:
 `sh scripts/launch_stop_search_mbslnx2.sh` after pulling. Planned, not executed.
+
+## 2026-12-02 — E146 completed: no stop-specific configuration; rest depth plateaus near 2.8e-4 rad
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded); summary
+`experiments/records/E146-server-summary.json`. Run
+`/home/carsonc/r-elegans-results/stop-search-E146`, code `41a4c94`. FINISHED, 184.6 min
+(admission allowance 180 min, stopped by allowance after round 5), 640 tasks (72 stage 0
+plus 568 in five rounds; no no-cue runs in the rounds because no configuration met the
+ready test), 302 configurations measured, no abort, integrity true, no problems. Nothing
+trained. No stop-specific configuration, so no noise ensemble was run.
+
+Result. Stage 0 reproduced E145 exactly (same ranges, hertz and collapse flags for the 15
+shared configurations) and added: b4 (rest 3.46e-4; stop-blocked gait present at a slow
+1.17 Hz mode, fails the gate), a1020 b3 (rest 3.52e-4; no-cue and stop-blocked keep the
+gait; pre 1.908 Hz) and b3 with SHK1 -0.06 (rest 3.42e-4; stop-blocked 3.9e-3 rad at
+3.97 Hz or no rhythm, collapses). Best loss 0.596: a1020, later-edge scales [3, 3.75],
+gain 320, SHK1 -0.04, rest 2.763e-4 rad (2.8x the 1e-4 criterion), pre-cue gait passes,
+stop-blocked keeps the gait; no-cue not measured. The twelve best configurations all
+have a = 816-1020, second later-edge scale 3.75, gain 320-640, SHK1 -0.04, rest
+2.76e-4 to 3.0e-4. Progress over five rounds: total loss 0.715 (E145 b3) to 0.596; rest
+3.63e-4 to 2.76e-4 (-24%).
+
+What the search shows. (1) The first later-edge scale does not matter: 1.5, 2.4, 3, 3.75
+and 6 give rest 2.94e-4 to 2.99e-4 at gain 640 (within 2%) and none collapse. (2) The
+second later-edge scale sets both depth and the collapse: [6, 3.75] and [3.75, 3.75] keep
+the gait but uniform b = 4 (E145 stage 0) loses it, so the collapse onset on the second
+edge lies between 3.75 and 4. (3) Lower gain deepens the stop slightly (rest 2.76e-4 at
+320, 2.79e-4 at 410, 2.85e-4 at 512, 2.96e-4 at 640); E145 gain 100 does not stop. (4)
+a from 256 to 1020 gains about 3% at b = 3. Within this space rest depth plateaus near
+2.8e-4 rad; the settling latency stays about 10.8 s against the 8 s the window needs.
+The only E145 configuration with a faster settling (7.97 s) was NCA +0.02 with SHK1
+-0.02, which has no gait; knob steps in this search were 0.02, 0.04 and 0.06, so NCA
+below 0.02 and other fine settings were never tried. One chain sat on the unmodified base
+(no stop) for three rounds before being replaced: a wasted third of the early budget.
+Hill-climbing from three chains over five rounds is not exhaustive and is slow; this
+does not show that the 1e-4 criterion is unreachable.
+
+Interpretation: with the E134 base, the E141 route and gain/knob moves up to 0.08, a
+stop that is specific (no diacetyl collapse, in-band frequency with 0.08 Hz headroom) is
+reachable, but the H1.2 rest window stays 2.8x too high. The limiting quantity is the
+settling time of the stop, which these parameters barely move. No restart, H1.2 or
+biological claim; probes are not parents.
+
+Decision: no further broad hill-climb. Candidate next step (not started): a small
+grid on the settling-speed lever, NCA +0.005 to +0.015 with SHK1 compensation, on
+a1020 [3, 3.75] gain 320, with all four protocols, and a check of what sets the settling
+time. The H1.2 rest window and the 1e-4 criterion are user-defined and are not changed
+here.
