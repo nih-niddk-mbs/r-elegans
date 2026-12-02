@@ -15908,3 +15908,52 @@ trained or qualified parent. Software: `scripts/stop_diagnostic.py`, launcher
 Local: 50 focused tests passed on the Mac (E144, E145, gait hops, restart);
 no full-network or server run. Command:
 `sh scripts/launch_stop_diagnostic_mbslnx2.sh` after pulling. Planned, not executed.
+
+## 2026-12-02 — E145 completed: the diacetyl collapse rides the amplified relay-to-RMDR edges; b=3 is stop-specific except depth
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded); summary
+`experiments/records/E145-server-summary.json`. Run
+`/home/carsonc/r-elegans-results/stop-diagnostic-E145`, code at launch `67171f1`,
+18.0 min, 60 of 60 tasks, no abort, integrity true, no problems (drive files
+hash-verified, identical pre-cue hashes). No parameters trained; configurations are probes
+on the E134 base.
+
+Diacetyl-only collapse (stop-blocked loses the gait after 58-60 s while no-cue keeps it)
+occurs in nine configurations: the recipe, a1, a16, a64, b5, gain 100/300/3000 and
+KCNL-.02+SHK1-.02. All have later-hop scale b = 5 or 6. It does not occur at b = 1 or
+b = 3 (base, b1, b3 keep the gait in every window). It is independent of a (a1 and a16 do
+not even stop on NaCl but still collapse) and of gain (gain 100 collapses although the NaCl
+stop fails). Three configurations fail the gait gate for other reasons (knobs[none]
+2.128 Hz, SHK1-.02 2.058 Hz with a 1.23 Hz mode after diacetyl, NCA+.02/SHK1-.02 no gait
+at all). Recipe route response (stop-blocked minus no-cue): level 0 (the single stop-route
+sensory node) +1.6 mV, release change 5.5e-4; level 1 (two relay nodes) 10.1 mV, release
+change 0.164; RMDR -33.1 mV, release change 0.669. The sensory node barely moves, so the
+relay nodes appear to receive diacetyl drive by another afferent path (not directly
+measured) and the x5-6 relay-to-RMDR edges then hyperpolarize RMDR, the same
+effector the NaCl stop uses. Inference, not a measured pathway.
+
+Rest depth. No configuration with a gait reaches 1e-4 rad in the 48-58 s window: recipe
+3.18e-4, gain 300 2.85e-4 (best), KCNL+SHK1 3.15e-4, b3 3.63e-4, a64 6.4e-4, gain 3000
+8.9e-4. NCA+.02/SHK1-.02 reaches 9.7e-5 but has no pre-cue gait (range 9.1e-4, no
+frequency), so it is not a stop of a gait. The stop settles (range <= 1e-4 from then on) at 10.6 s
+after 40 s for the recipe, i.e. about 50.6 s; the window starts at 48 s, so the residual is
+the tail of the settling, and the criterion needs a latency of 8 s or less (only the
+gait-less NCA configuration reaches 7.97 s). Depth rises weakly with a (a64 6.4e-4 to a256
+3.2e-4) and is non-monotone in gain.
+
+Frequency (pre-cue window): rises with b (b1 1.805, b3 1.901, b5 1.953, b6 1.976 Hz at
+a=256, SHK1 -0.04) and falls with more negative SHK1 (none 2.128, -.02 2.058, -.04 1.976
+at b=6). b3 has 0.079 Hz headroom to the 1.98 gate versus 0.004 Hz for the recipe.
+
+Closest to stop-specific: a256 b3 gain1000 SHK1-0.04: pre-cue gait in band, no-cue and
+stop-blocked keep the gait in every active window, the NaCl stop is present; its only failure
+is the rest window (3.63e-4 rad, 3.6x the criterion). No configuration is fully stop-specific.
+The stop and the collapse share the amplified later edges; a window b between 3 and 5
+untested (b4) separates them in this one-factor grid. Interactions untested; single
+seed, deterministic; probes, not parents. Not claimed: any restart, H1.2, mechanism of the
+relay response, biological fidelity.
+
+Decision: the next experiment is a stop-specificity search seeded from b3 (b4, per-edge b,
+a above 256, SHK1/KCNL/NCA steps) scored on settling latency and the three specificity
+criteria; the unfinished local E146 search code already seeds the best loss first (b3) but is
+not pushed (two of five tests still fail). Raw trajectories unavailable by design.

@@ -1,0 +1,18 @@
+{
+  "experiment": "E145",
+  "recorded_date": "2026-12-02",
+  "evidence": "user-pasted read-only report on mbslnx2; SHA of the paste not recorded",
+  "run": "/home/carsonc/r-elegans-results/stop-diagnostic-E145",
+  "code_at_launch": "67171f1",
+  "execution": {"tasks": 60, "elapsed_minutes": 17.96407998918245, "all_steps_finished": true, "problems": 0},
+  "diacetyl_only_collapse": {
+    "configurations": ["recipe", "a1", "a16", "a64", "b5", "gain100", "gain300", "gain3000", "knobs[KCNL-.02,SHK1-.02]"],
+    "common": "later-hop scale b = 5 or 6; absent at b = 1 and b = 3; independent of a and gain",
+    "recipe_route_response": {"level0_dV_mV": 1.639, "level0_dR": 5.48e-4, "level1_dV_mV": 10.116, "level1_dR": 0.164, "RMDR_dV_mV": -33.075, "RMDR_dR": 0.669}
+  },
+  "rest_range_rad": {"base": 4.09e-2, "recipe": 3.18e-4, "a64": 6.44e-4, "b3": 3.63e-4, "b5": 3.28e-4, "gain300": 2.85e-4, "gain3000": 8.94e-4, "KCNL-.02,SHK1-.02": 3.15e-4, "NCA+.02,SHK1-.02": 9.72e-5, "note": "NCA+.02/SHK1-.02 has no pre-cue gait"},
+  "settling_latency_s": {"recipe": 10.6, "needed_for_rest_window": 8.0, "NCA+.02,SHK1-.02 (no gait)": 7.97},
+  "pre_cue_hz": {"base": 1.9011, "b1": 1.805, "b3": 1.9011, "b5": 1.9531, "recipe": 1.9763, "knobs_none": 2.1277, "SHK1-.02": 2.0576},
+  "closest_stop_specific": {"config": "a256 b3 gain1000 SHK1-0.04", "pre_headroom_hz": 0.0789, "fails_only": "rest window 3.63e-4 rad (criterion 1e-4)"},
+  "limits": ["one-factor-at-a-time; interactions untested", "single seed, deterministic", "relay afferent path of the diacetyl response inferred, not measured", "probes, not trained or qualified parents"]
+}
