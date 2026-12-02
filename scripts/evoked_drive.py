@@ -55,6 +55,12 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
+def changed_fields(task, record):
+    """Task fields the saved record does not reproduce; H1.2 rows carry a duration placeholder that the worker replaces by the protocol length."""
+    skip = {'duration'} if task.get('kind') in ('drive', 'entangle') else set()
+    return sorted(k for k, v in task.items() if k not in skip and record.get(k) != v)
+
+
 # ---------------------------------------------------------------- pure numpy: drive reductions
 
 def release(voltage, threshold, slope):
@@ -354,10 +360,23 @@ def entanglement_report(records):
     return dict(reference_E134_base=E134_BASE, rows=out)
 
 
+def verify_for_reaudit(root, audit_files=('scripts/evoked_drive.py',)):
+    """Source/input hashes must match; code hashes must match except the audit module itself (workers ran the recorded code)."""
+    m = read(Path(root)/'manifest.json')
+    for group in ('source_hashes', 'input_hashes'):
+        for p, sha in m[group].items():
+            if sb.digest(Path(p)) != sha:
+                raise ValueError(f'{group} mismatch: {p}')
+    for p, sha in m['code_hashes'].items():
+        if sb.digest(Path(p)) != sha and not p.endswith(audit_files):
+            raise ValueError(f'code_hashes mismatch: {p}')
+    return sorted(p for p, sha in m['code_hashes'].items() if sb.digest(Path(p)) != sha)
+
+
 def audit(root, check=True):
     root = Path(root)
     if check:
-        rr.verify(root)
+        (check if callable(check) else rr.verify)(root)
     tasks = read(root/'tasks.json')
     records, problems, hashes = {}, [], {}
     for task in tasks:
@@ -367,8 +386,8 @@ def audit(root, check=True):
             continue
         hashes[str(p)] = sb.digest(p)
         r = read(p)
-        if r.get('status') != 'ok' or any(r.get(k) != v for k, v in task.items()):
-            problems.append('Task/result mismatch or worker error '+task['id'])
+        if r.get('status') != 'ok' or changed_fields(task, r):
+            problems.append(f"Task/result mismatch or worker error {task['id']}: status {r.get('status')}, error {r.get('error')}, changed fields {changed_fields(task, r)}")
             continue
         records[task['id']] = r
     dose = dose_report(records)
@@ -385,7 +404,7 @@ def audit(root, check=True):
 # ---------------------------------------------------------------- report
 
 def markdown(result):
-    lines = ['# E144 digest', '', f"tasks {result['tasks']}, execution complete {result['execution_complete']}, integrity {result['integrity_passed']}, problems {result['problems']}", '']
+    lines = ['# E144 digest', '', f"tasks {result['tasks']}, execution complete {result['execution_complete']}, integrity {result['integrity_passed']}, problems {len(result['problems'])}: {result['problems'][:3]}", '']
     lines += ['## Dose map (restart = pre/settled/late gait and late/pre >= 0.8; cells: strength nS x duration s -> ratio, R = restart)', '']
     lines.append(f"controls ok {result['dose']['controls_ok']} (no-stop gait {result['dose']['no_stop_gait_passed']}, stop-only holds {result['dose']['stop_only_holds']})")
     for name, info in result['dose']['sites'].items():
@@ -432,7 +451,7 @@ def run(args):
             path = root/'results'/(task['id']+'.json')
             if path.exists():
                 row = read(path)
-                if row.get('status') != 'ok' or any(row.get(k) != v for k, v in task.items()):
+                if row.get('status') != 'ok' or changed_fields(task, row):
                     raise ValueError('Existing failed/changed result; inspect without overwriting '+task['id'])
         sb.write_json(root/'receipt.json', dict(status='running', all_steps_finished=False, audit_complete=False, tasks_planned=len(tasks)))
         state = gs.execute(root, tasks, MODULE, sb.cpu_groups(args.workers), float('inf'), False, started)
@@ -446,9 +465,25 @@ def run(args):
         return 0 if receipt['all_steps_finished'] else 2
 
 
+def reaudit(root):
+    """Second audit of finished results with the corrected task comparison; the first audit.json/receipt.json are kept unchanged."""
+    root = Path(root)
+    changed = verify_for_reaudit(root)
+    result = audit(root, check=lambda r: None)
+    result['reaudit'] = dict(reason='first audit compared the worker-replaced duration placeholder of H1.2 tasks and rejected all 52 of them', code_files_changed_since_run=changed)
+    sb.write_json(root/'audit_v2.json', result)
+    (root/'digest_v2.md').write_text(markdown(result))
+    first = read(root/'receipt.json')
+    receipt = dict(status='finished', all_steps_finished=result['execution_complete'] and result['integrity_passed'], audit_complete=True, behavior_qualified=False,
+                   first_receipt_elapsed_minutes=first.get('elapsed_minutes'), audit_version=2)
+    sb.write_json(root/'receipt_v2.json', receipt)
+    print(json.dumps(receipt))
+    return 0 if receipt['all_steps_finished'] else 2
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('command', choices=['run', 'task', 'report'])
+    p.add_argument('command', choices=['run', 'task', 'report', 'reaudit'])
     p.add_argument('--output-dir', '--run-dir', dest='output_dir', type=Path, required=True)
     p.add_argument('--source', type=Path, default=SOURCE)
     p.add_argument('--workers', type=int, default=12)
@@ -458,14 +493,16 @@ def main():
         rr.verify(a.output_dir)
         a.run_dir = a.output_dir
         return gp.run_one(a)
+    if a.command == 'reaudit':
+        return reaudit(a.output_dir)
     if a.command == 'report':
-        for name in ('receipt.json', 'audit.json'):
-            if not (a.output_dir/name).exists():
-                print(name, 'not written yet')
-        if (a.output_dir/'audit.json').exists():
-            print(markdown(read(a.output_dir/'audit.json')))
-        if (a.output_dir/'receipt.json').exists():
-            print('receipt', json.dumps(read(a.output_dir/'receipt.json')))
+        name = 'audit_v2.json' if (a.output_dir/'audit_v2.json').exists() else 'audit.json'
+        print('audit file:', name)
+        if (a.output_dir/name).exists():
+            print(markdown(read(a.output_dir/name)))
+        for name in ('receipt.json', 'receipt_v2.json'):
+            if (a.output_dir/name).exists():
+                print(name, json.dumps(read(a.output_dir/name)))
         return 0
     return run(a)
 

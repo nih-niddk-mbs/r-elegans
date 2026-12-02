@@ -201,7 +201,7 @@ def test_audit_digest_on_synthetic_results(tmp_path, monkeypatch):
         extra = {}
         if task['kind'] == 'drive':
             extra['drive'] = drive_file(task, task['protocol'] == 'nominal' and task['route_target'] == 'RIVR')
-        ed.sb.write_json(root/'results'/(task['id']+'.json'), dict(task, status='ok', pre_cue_joints_sha256='a', pre_start_joints_sha256='b',
+        ed.sb.write_json(root/'results'/(task['id']+'.json'), dict(task, status='ok', duration=90., pre_cue_joints_sha256='a', pre_start_joints_sha256='b',
                          metrics=metrics(task['protocol'] == 'nominal' and task['route_target'] == 'RIVR'), **extra))
     monkeypatch.setattr(ed.rr, 'verify', lambda r: None)
     result = ed.audit(root)
@@ -220,3 +220,27 @@ def test_audit_digest_on_synthetic_results(tmp_path, monkeypatch):
     path.write_bytes(b'changed')
     changed = ed.audit(root)
     assert not changed['integrity_passed'] and any('Drive file missing or changed' in p for p in changed['problems'])
+    first = root/'results'/(only[0]['id']+'.json')
+    broken = ed.read(first)
+    broken.update(status='error', error='boom')
+    ed.sb.write_json(first, broken)
+    reported = ed.audit(root)
+    assert any('status error, error boom' in p for p in reported['problems'])
+    altered = ed.read(first)
+    altered.update(status='ok', gain_changed=True, cfg=dict(altered['cfg'], gain=1.))
+    ed.sb.write_json(first, altered)
+    assert 'cfg' in ed.changed_fields(only[0], altered)
+
+
+def test_reaudit_accepts_only_audit_module_code_change(tmp_path):
+    here = Path(ed.__file__)
+    other = tmp_path/'other.py'
+    other.write_text('x = 1\n')
+    root = tmp_path/'run'
+    root.mkdir()
+    manifest = dict(source_hashes={}, input_hashes={}, code_hashes={str(here): 'old-hash', str(other): ed.sb.digest(other)})
+    ed.sb.write_json(root/'manifest.json', manifest)
+    assert ed.verify_for_reaudit(root) == [str(here)]
+    other.write_text('x = 2\n')
+    with pytest.raises(ValueError, match='code_hashes mismatch'):
+        ed.verify_for_reaudit(root)
