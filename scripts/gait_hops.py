@@ -334,6 +334,11 @@ def run_task(run_dir, row):
     run_ctx, params, flip = ge.build_spec_context(ctx, dict(spec=spec), masks, sign, reversal, contra, jspec)
     parts = [gr.edge_offsets(masks, [tuple(e) for e in g['edges']], math.log(g['scale'])) for g in row['groups']]
     parts += [gs.group_offsets(masks, 'channel', name, delta) for name, delta in (cfg.get('knobs') or {}).items()]
+    if row.get('sparse_offsets'):
+        vector = np.zeros(jspec.size)
+        for index, value in row['sparse_offsets']:
+            vector[int(index)] = float(value)
+        parts.append(vector)
     if parts:
         params = apply_joint_offsets(params, np.sum(parts, axis=0), jspec)
     checkpoint = {}

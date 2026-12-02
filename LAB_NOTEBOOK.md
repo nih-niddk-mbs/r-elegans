@@ -16155,3 +16155,48 @@ voltage and joint reductions of the E146 best through 40-60 s, neural versus mec
 settling time); or (b) revisit the rest-window definition. No further parameter grids on
 route scales, gain or NCA are planned. Not claimed: any restart, H1.2 or biological
 statement; probes, not parents.
+
+## 2026-12-02 — E149 planned: trained (separable CMA-ES) stop fit, three hours (not executed)
+
+User instruction: "I want to just overfit and get a working worm." Context: E146-E148
+probed five global knobs around the E146 best configuration and plateaued (rest 2.5e-4
+to 2.8e-4 rad against 1e-4; every gait-bearing stop settles in 10.3-12.4 s; the
+diacetyl-only collapse tracks the shared relay-to-RMDR edges). Earlier trained attempts at
+controllability (Phase 5, E072-E099, accept/reject search then CMA-ES on cue-response
+objectives; see TRAINING_HISTORY.md) used bounds of about a factor of two around anchor
+values and reached about 1% suppression; the E137-E146 probes show that stops exist at
+route scales of 100x and more, outside those bounds. E149 trains inside much wider,
+declared bounds.
+
+Method. Parent: E146 best configuration (a=1020, later-edge scales [3, 3.75], gain 320,
+SHK1 -0.04) on the E134 base via the E141 source run. Trainable: sparse log-scale
+coordinates added to the joint-fit offset vector: the stop-route edges, every chemical
+edge into the stop-route relay neurons (first 50, deterministic order), and up to 12
+channel densities of each of the RMDR target and the relays; bounds edges x1/300 to x300,
+densities x1/3 to x3, so about 50 edge and about 36 density coordinates. Optimizer:
+separable CMA-ES (own implementation, diagonal covariance, population 16, initial step
+0.05 of the bounds, seed 1, unit-tested on a sphere). Loss: rest depth log10(range/0.7e-4)
++ per-window gait failure + frequency headroom (as E146) over the real H1.2 protocols
+nominal and stop-blocked (diacetyl only), plus no-cue for candidates that pass those; a
+small L2 penalty on the coordinates; stop-blocked is measured only for candidates whose
+nominal rest/pre loss is below 1.0 (others: nominal loss plus 10). Stop-specific:
+pre-cue window passes, rest <= 1e-4 rad, no-cue and stop-blocked keep the gait in every
+active window. Fixed: everything else. Budget: 180 minutes admission allowance from the
+first launch, checked per generation; the generation in flight, the noise ensemble (up to
+three stop-specific candidates, 8 seeds at the first E134 noise level, three protocols)
+and the audit are not time-limited. Continuation: seeded, deterministic replay of cached
+atomic results; relaunching continues. Trained vectors with coordinate labels are written
+to `candidates.json` (top ten); the full per-run records stay in the run folder.
+
+Expected scale: a generation is about 16-32 runs, so roughly 15-20 generations if 16
+workers are available: a small budget for about 86 dimensions; no convergence is promised.
+Risks recorded in advance: the worker hook for `sparse_offsets` (new, default off) has only
+been exercised with mocked solvers; a bad hook would make the first twelve tasks fail and
+stop admission within minutes. The coordinate choice (relay inputs first 50 in index order,
+no afferent map) is a guess. Local tests: 64 passed (coordinate table and joint-vector
+indexing on a toy graph, decode/ids, CMA on a sphere and seeded, fit loop on a synthetic
+landscape with replay determinism and expiry, run glue with a fake executor). No full-network
+or server run. Limits: probes of one seed, not a qualified parent; no restart, start route,
+H1.2 or biological claim; data-based polarity is not enforced during the fit (soft prior to be
+reported afterwards). Command: `sh scripts/launch_stop_fit_mbslnx2.sh` after pulling.
+Planned, not executed.
