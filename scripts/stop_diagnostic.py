@@ -91,7 +91,7 @@ def load_drive(rec, problems):
 
 def route_report(records, problems):
     """Cue-only (stop-blocked minus no-cue) response at the four sites and along the stop route for the recipe."""
-    pair = [r for r in records.values() if r.get('label') == 'recipe' and r['protocol'] in ('stop-blocked', 'no-cue')]
+    pair = [r for r in records.values() if 'drive_probe' in r and r['protocol'] in ('stop-blocked', 'no-cue')]
     if len(pair) != 2:
         return None
     blocked = next(r for r in pair if r['protocol'] == 'stop-blocked')

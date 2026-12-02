@@ -15957,3 +15957,43 @@ Decision: the next experiment is a stop-specificity search seeded from b3 (b4, p
 a above 256, SHK1/KCNL/NCA steps) scored on settling latency and the three specificity
 criteria; the unfinished local E146 search code already seeds the best loss first (b3) but is
 not pushed (two of five tests still fail). Raw trajectories unavailable by design.
+
+## 2026-12-02 — E146 planned: three-hour stop-specificity search (not executed)
+
+User instruction: "do a 3 hour run" (stop work), then "yes do that" after the E145
+result. Plan: `experiments/records/E146-plan.json`. Question: starting from E145's
+closest configuration (a256 b3 gain1000 SHK1 -0.04: stop-specific except rest depth
+3.63e-4 rad), can hill-climbing find configurations with the pre-cue gait in band with
+headroom, the H1.2 rest window <= 1e-4 rad (settling within 8 s of the cue) and the
+gait kept in every active window of both the no-cue and the stop-blocked (diacetyl
+only) runs? Parent: verified E134 base via the E141 source run; nothing trained;
+configurations are route-scale (a; b scalar or per later edge), gain and channel-knob
+(CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1) probes.
+
+Method: stage 0 reruns the E145 grid plus three seeds near b3 (b4, a1020 b3, b3 with
+SHK1 -0.06), 72 runs; three chains are seeded by lowest loss; each round measures
+nominal and stop-blocked runs for every one-step neighbour (a nominal-only ranking
+cannot see a knob that removes the diacetyl collapse; the first local synthetic
+search showed exactly that failure), then no-cue runs for those passing both; a move
+needs a loss improvement >= 0.02; step sizes grow and chains reseed when stale; round
+cap 40. Loss: rest depth log10(range/0.7e-4) + gait failure per active window
+(1 + amplitude shortfall + frequency error) + frequency headroom outside 1.68-1.94 Hz.
+Budget: admission allowance 180 minutes from the first launch, checked at round
+starts; the round in flight, the final noise ensemble (up to three stop-specific
+configurations, 8 seeds at the first E134 noise level, three protocols) and the audit
+are not limited. Continuation: deterministic replay of cached atomic results;
+relaunching continues, in-flight tasks restart. Expected scale: a round is roughly 130
+runs, so about 5-6 rounds if 16 workers are available; unknown until the server
+reports the worker count.
+
+Acceptance: no task errors, hashes and drive files verified; stop-specific =
+pre-cue window passes, rest <= 1e-4 rad, no-cue and stop-blocked keep the gait in
+every active window. Limits: hill-climbing from three chains is not exhaustive; a
+stop-specific probe is not a trained or qualified parent; no restart, start route,
+H1.2 or biological claim. Software: `scripts/stop_search.py`,
+`scripts/launch_stop_search_mbslnx2.sh`, `tests/test_stop_search.py` (moves, loss,
+synthetic-landscape search incl. replay determinism and expiry, stage 0, and the run
+glue with a fake executor); `scripts/evoked_drive.py` and `scripts/stop_diagnostic.py`
+extended (task kind, drive-probe pairing). Local: 55 focused tests passed on the Mac;
+no full-network or server run. Command:
+`sh scripts/launch_stop_search_mbslnx2.sh` after pulling. Planned, not executed.

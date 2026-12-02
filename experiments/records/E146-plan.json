@@ -1,0 +1,19 @@
+{
+  "experiment": "E146",
+  "recorded_date": "2026-12-02",
+  "status": "planned; not executed",
+  "user_instruction": "three-hour run on the stop",
+  "question": "Can hill-climbing from the E145 finding (a256 b3 gain1000 SHK1-0.04 is stop-specific except rest depth 3.63e-4 rad, criterion 1e-4) find configurations that are stop-specific: pre-cue gait in band with headroom, H1.2 rest window <= 1e-4 rad (settling within 8 s), and the gait kept in every active window of both the no-cue and the stop-blocked (diacetyl only) runs?",
+  "parent": {"source_run": "/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run", "model": "verified E071-derived E134 base, hash-checked copy"},
+  "fixed": "network parameters; configurations are route-scale, gain and channel-knob probes, nothing trained",
+  "search_space": {"a": "1-1024, steps x0.8/x1.25 then x0.5/x2, x0.25/x4 when stale", "b": "0.5-32, scalar or per later edge", "gain": "100-10000", "knobs": "CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1, steps 0.02/0.04/0.06, |value| <= 0.08"},
+  "stage_0": "E145 one-factor grid (15 configurations) plus b4, a1020 b3, b3 SHK1-0.06, each x nominal/start-blocked/stop-blocked/no-cue = 72 runs; the recipe stop-blocked and no-cue runs save stop-route reductions",
+  "search": "three chains seeded by the lowest loss (best overall, then two that already stop); each round measures nominal and stop-blocked for every one-step neighbour, then no-cue for configurations that pass both; moves when the loss improves by 0.02; chains reseed after three stale rounds; round cap 40",
+  "loss": "rest depth log10(range/0.7e-4) + per active window gait failure (amplitude, frequency, 1 + shortfalls) + frequency headroom outside 1.68-1.94 Hz, over nominal pre-cue, stop-blocked and no-cue windows",
+  "budget": "admission allowance 180 minutes from the first launch (allowance.json), checked at round starts; the round in flight, the noise ensemble (up to three stop-specific configurations x 8 seeds at the first E134 noise level x three protocols) and the audit are not time-limited",
+  "continuation": "the search is a deterministic replay of cached atomic results; relaunching the same command continues; in-flight tasks restart",
+  "command": "sh scripts/launch_stop_search_mbslnx2.sh",
+  "report_command": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.stop_search report --output-dir /home/carsonc/r-elegans-results/stop-search-E146",
+  "acceptance": {"execution": "no task errors, manifest/source/input hashes verified, drive files verified, no problems", "specific": "a configuration is stop-specific when the pre-cue window passes, rest range <= 1e-4 rad, no-cue and stop-blocked keep the gait in every active window"},
+  "limits": ["hill-climbing from three chains is not exhaustive", "stop-specific probes are not trained or qualified parents", "no restart, start route, H1.2 or biological claim", "single seed except the final noise ensemble", "server execution not yet evidenced; local tests use synthetic landscapes and a fake executor"]
+}
