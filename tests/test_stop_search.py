@@ -118,7 +118,7 @@ def test_stage0_matches_the_e145_grid_and_probes_only_the_recipe_cue_pair():
     assert ed.changed_fields(row, dict(row, duration=90.)) == []
 
 
-@pytest.mark.parametrize('grid', [None, 'settle'])
+@pytest.mark.parametrize('grid', [None, 'settle', 'cliff'])
 def test_run_glue_writes_receipt_audit_and_search_files(tmp_path, monkeypatch, grid):
     import argparse
     import numpy as np

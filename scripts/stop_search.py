@@ -168,7 +168,14 @@ def settle_grid():
             for shk in (-.04, -.02) for nca in (0., .005, .01, .015, .02)]
 
 
-GRIDS = {'settle': settle_grid}
+def cliff_grid():
+    """E147: the gait vanishes between NCA +0.010 and +0.015 (SHK1 -0.04); scan that interval, plus lower gain at NCA +0.010."""
+    base = dict(a=1020., b=[3., 3.75])
+    fine = [(f'NCA{nca:+.4f}_g320', dict(base, gain=320., knobs={'SHK1': -.04, 'NCA': nca})) for nca in (.0105, .011, .0115, .012, .0125, .013, .0135, .014)]
+    return fine + [(f'NCA+0.0100_g{g:g}', dict(base, gain=g, knobs={'SHK1': -.04, 'NCA': .01})) for g in (200., 250.)]
+
+
+GRIDS = {'settle': settle_grid, 'cliff': cliff_grid}
 
 
 def stage0_cfgs(grid=None):

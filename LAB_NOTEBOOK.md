@@ -16074,3 +16074,43 @@ Limits: ten configurations, one seed, interactions beyond this grid untested; pr
 parents; no restart, H1.2 or biological claim. Local: 21 focused tests passed (glue
 test now parametrized over the default stage 0 and the settle grid); no server run.
 Command: `sh scripts/launch_settle_grid_mbslnx2.sh` after pulling. Planned, not executed.
+
+## 2026-12-02 — E147 completed: the settling criterion is met only by silencing the gait
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded). Run
+`/home/carsonc/r-elegans-results/stop-settle-grid-E147`, code `3064d9c`, 13.3 min, 40 of 40
+tasks, no abort, integrity true, no problems. Nothing trained. Setup check passed: the
+first configuration (a1020, later-edge scales [3, 3.75], gain 320, SHK1 -0.04, NCA 0)
+reproduces the E146 best to all printed digits (rest 2.763398e-4 rad, no-cue and
+stop-blocked keep the gait, pre-cue 1.938 Hz with 0.042 Hz headroom); it passes every
+specificity criterion except the rest window (2.76x the 1e-4 criterion), now with the
+no-cue run measured (loss 0.60).
+
+Grid (NCA 0-0.020 at SHK1 -0.04 and -0.02): at SHK1 -0.04, NCA +0.005 and +0.010 keep the
+gait before the cue but the diacetyl-only run collapses (stop-blocked 1.6e-2 rad at 3.94
+Hz then silence; 5.2e-4 rad then silence); rest is 2.76e-4 and 2.68e-4 rad, pre-cue
+1.923 and 1.894 Hz. At NCA +0.015 and +0.020 the rest range is 1.93e-5 and 1.97e-5 rad,
+settling latency 5.77 and 5.78 s (both satisfy the criteria), but there is no gait at all
+(pre-cue range 1.9e-5 and 3.3e-6 rad, no frequency, no-cue also silent): the criterion
+is met by a silent network, not a stopped gait. SHK1 -0.02 puts the frequency out of
+band (2.008-2.016 Hz) at NCA 0-0.015 and rest stays 2.6e-4 to 3.05e-4 rad; at NCA +0.020
+the frequency is back at 1.976 Hz but the diacetyl-only run collapses.
+
+Interpretation: along this lever the gait disappears abruptly between NCA +0.010 and
++0.015 (rest 2.68e-4 to 1.9e-5 rad); gait-bearing configurations settle in about 10.5 s
+(rest 2.6-3.0e-4) and none moves toward the 8 s needed, so the lever gives a cliff, not a
+dial. The E146 and E147 data together indicate that making the stop stronger (second
+later edge, a, lower gain, NCA) either leaves the rest window about 2.7x too high or
+triggers the diacetyl collapse or abolishes the gait; the stop and the diacetyl response
+share the relay-to-RMDR edges. Not shown: that no gait-bearing configuration reaches
+1e-4 rad (ten configurations on one lever, one seed). Probes, not parents; no restart,
+H1.2 or biological claim.
+
+Decision: E148, a fine NCA scan across the cliff (+0.0105 to +0.014 at gain 320, and NCA
++0.010 at gain 200 and 250; 40 runs), to see whether a gait-bearing state with fast
+settling exists between the two regimes. If it does not, the coupling through the
+shared relays, not parameter depth, is the constraint, and the next experiment is to
+map which neurons carry the diacetyl signal into the relay nodes (all-neuron saved
+reductions for the diacetyl-only run) so that a specific edge, not the shared edges, can be
+weakened. Software: grid 'cliff' added to `scripts/stop_search.py`, launcher
+`scripts/launch_cliff_grid_mbslnx2.sh`, glue test parametrized over it; planned, not executed.
