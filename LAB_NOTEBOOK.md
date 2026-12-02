@@ -15659,3 +15659,57 @@ result hash lists/argv/environment remain external; local work parses reported
 JSON only, runtime source unchanged. Next: targeted sensory restart drive on this
 verified pair with measured temporal response and preserved baseline/stop; no
 new fit launched. Preserve independent qualified E134 gait and exact stop recipe.
+
+## 2026-12-01 — E143 planned: eight-hour paired-control sensory restart search
+
+User: "make an8hour run", following E142's four verified imposed restarts.
+Preregistered: `experiments/records/E143-plan.json`. Parent is the exact E142
+source model/state/inputs with E134 and the chosen E141 stop recipe; no broad
+atlas fit and no new topology. Question: can2s diacetyl cues, through signed
+existing AWA routes to RMDL/RIS/RIVR or inhibitory RMDR, produce restart while
+preserving gait and meeting the original stopping deadline?
+
+Each candidate is evaluated under the real90s nominal H1.2 protocol AND the same
+weights with the start cue blocked. Baseline/safety and exact pre-start trajectory
+identity are hard. A candidate whose start-blocked late windows keep moving is
+ineligible, preventing the continuous-motion shortcut seen in E141. Within valid
+pairs, gradual stopping-depth improvement and repeating regional cycle amplitude,
+frequency and interpeak-gap recovery guide a four-site-diverse beam. Final gates
+remain unchanged. Seed1430; bounded local moves plus coupled perturbations when
+local moves are exhausted. Explicit bounds and overlapping edge-factor semantics
+are in the plan. Imaging is not a fit target; E134 sign recipe fixed.
+
+Eight-hour optimization allowance, persisted deadline; admit batches only with
+estimated time remaining, let admitted pairs finish, fsync/readback optimizer/RNG,
+queues and task/model checkpoints before a planned stop. Completed results reused;
+in-flight kernel/JIT restarts, no reboot recovery claim.12workers x4physical CPU
+cores using the validated evaluator. Final cue/control/causal-group/half-step panel
+runs without timeout on frozen choices; if no winner, one admissible best pair
+gets diagnostic validation. Search may end early on strict nominal pass or an
+explicit failure/exhausted proposals. Same actual parameters are audited across
+all validation cases; controller masking is a diagnostic, not learned stopping.
+
+Retain every small tested NPZ parameter checkpoint, selected copies, base setup
+model/inputs and exact route/gain recipe (changed weights alone do not reproduce
+the E071-derived initial state), optimizer/RNG histories, logs and source snapshots.
+No large trajectories. Automatic audit checks code/input/assets/tasks/results/model
+hashes, completed-pair ledger, frozen selection, protocol-window completeness,
+independent NumPy channel/effective chemical arithmetic, fixed fields/bounds and
+all behavior/control/numerical outcomes. Raw neural/body/current replay remains
+unavailable. No300s/noise ensemble or automatic behavior/propulsion/biological
+promotion. Preserve independent E134/E142 recipes and existing source run.
+
+Local software verification:79focused tests passed in5.53s, including full synthetic
+final-panel audit and real asset checkpoint round trip (no forward simulation),
+plus existing E135-E142 related logic. A regression found the NumPy checker must
+promote source float32 chemical coordinates before softplus reconstruction to
+match the float64 worker; corrected before launch. Controller output masks are
+tested to leave exported candidate weights and unrelated edges unchanged. This
+is software evidence, not a server result. Shell syntax/diff/JSON checks accompany
+launch preparation. Command: `sh scripts/launch_sensory_restart_search_mbslnx2.sh`
+after pulling. Read-only `python -m scripts.sensory_restart_search report
+--output-dir /home/carsonc/r-elegans-results/sensory-restart-search-E143` starts nothing.
+
+E143 final pre-push verification after selected-copy audit additions:79focused
+tests pass in4.46s. Plan JSON, launcher shell syntax and git diff checks pass.
+No server job started locally; user receives the launch command after push.

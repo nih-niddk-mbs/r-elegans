@@ -336,6 +336,18 @@ def run_task(run_dir, row):
     parts += [gs.group_offsets(masks, 'channel', name, delta) for name, delta in (cfg.get('knobs') or {}).items()]
     if parts:
         params = apply_joint_offsets(params, np.sum(parts, axis=0), jspec)
+    checkpoint = {}
+    if row.get('export_parameters'):
+        from scripts.gait_parameter_checkpoint import export
+        checkpoint = export(Path(run_dir)/'checkpoints'/(row['id']+'.npz'), params, run_ctx['fixed'], run_ctx['config'], ctx['params'], ctx['fixed'])
+    if row.get('controller_group'):
+        import jax.numpy as jnp
+        group = bc.CONTROL_GROUPS[row['controller_group']]
+        selected = [masks['ids'].index(n) for n in group]
+        fixed = run_ctx['fixed']
+        chemical = np.asarray(fixed.chemical_mask).copy(); chemical[:,selected] = False
+        gap = np.asarray(fixed.gap_mask).copy(); gap[:,selected] = False; gap[selected,:] = False
+        run_ctx = dict(run_ctx, fixed=fixed._replace(chemical_mask=jnp.asarray(chemical),gap_mask=jnp.asarray(gap)))
     settings = gh.CASE_SETTINGS.get(row['protocol'], {})
     gains = np.array(ctx['gains'], dtype=float)
     gains[0] = cfg['gain'] * settings.get('gain_mult', 1.)
@@ -350,6 +362,7 @@ def run_task(run_dir, row):
     membrane = ga.make_probe(len(masks['ids']), pulses) if pulses else None
     trace = sb.make_run(run_ctx, settings.get('dt', .002), settings.get('brain', .1), 0., settings.get('held', False), diagnostic_membrane=membrane)(params, np.linspace(0, duration, 121), gains)
     record = dict(row, edges_flipped=int(flip.sum()), duration=duration)
+    record.update(checkpoint)
     if row.get('save'):
         (Path(run_dir)/'trajectories').mkdir(exist_ok=True)
         np.savez_compressed(Path(run_dir)/'trajectories'/f"{row['id']}.npz", dense_time_s=np.asarray(trace['dense_time_s']), dense_joints=np.asarray(trace['dense_joints']))

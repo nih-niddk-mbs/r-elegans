@@ -1,5 +1,13 @@
 # WormGym: training and validation protocols
 
+2026-12-01 E143 planned: up to8hours of sensory restart optimization on the E142
+stop network, targeting four verified restart sites. Every candidate has a paired
+start-blocked control; continuously moving shortcuts are ineligible. Preserve
+baseline gait, improve stopping depth and repeating gait recovery, then finish
+cue/control/causal-group/refinement validation and audit without a cutoff.
+Small parameter checkpoints/optimizer/logs retained; no full trajectories or new
+behavior promotion. [Plan and launch](experiments/records/E143-plan.json).
+
 2026-12-01 E142 completed (user-reported):9cases in7.66min; audit/integrity and
 baseline/stop-only/pre-cue hash controls pass. All four1nS4s restart pulses
 (RMDL/RIS/RIVR excitation or RMDR inhibition) return the chosen E141 stop network

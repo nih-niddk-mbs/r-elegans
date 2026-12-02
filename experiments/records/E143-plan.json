@@ -1,0 +1,42 @@
+{
+  "experiment": "E143",
+  "recorded_date": "2026-12-01",
+  "status": "Planned; implemented/software-tested locally, no server execution evidenced",
+  "authorization": "User: make an8hour run after E142 verified four imposed restarts on the route-modified network.",
+  "question": "Can a2s diacetyl cue restart an actually stopped worm through existing sign-consistent routes to E142-verified targets, while preserving baseline gait and meeting the original stopping deadline?",
+  "parent": {
+    "source": "/home/carsonc/r-elegans-results/restart-window-replay-E141-20261201T032738Z-2120892",
+    "required_evidence": "E142 completion, integrity, controls and all four imposed restart successes. Verify saved manifest, source/input/result hashes; historical code hashes are not compared to current corrected code.",
+    "recipe": "E134 on E071, stop a256b6g1000_SHK1-0.0400; E071 SHA8e26b5d0b776edd29c1ded289c1d3aedc2897e4cce1159b08d98e0b75cc0ce2a. Copy only the small source model and inputs; retain E134/E142 independent recipes and original results.",
+    "initialization": "Keep the same original E071 setup-state construction/promote-to64 path as E142, then apply E134 and declared candidate parameters before rollout. Saved changed network weights alone with freshly reconstructed initial state are not the full reproduction recipe; retain base model, inputs and cfg."
+  },
+  "search": {
+    "targets": "Sign-consistent shortest existing chemical paths from AWA to RMDL/RIS/RIVR excitation or RMDR inhibition, maximum4hops. No direct imposed drive during fitting. Effective reversal sign is only a routing heuristic, not proof of graded signaling sign.",
+    "initial_grid": "For each available target, start hop1 scales1/16/64/256/1024 and later scales0.5/1/4, same E142 stop configuration. At most60 configurations. Each is a nominal90s cue run paired with the same weights under start-blocked90s control.",
+    "hard_screen": "Both paired baseline gait windows and safety must pass; pre-cue and pre-start trajectory hashes must match. Start-blocked control must have <=1e-4rad maximum range in BOTH late active windows. Continuous-motion shortcuts are ineligible for beam/search acceptance even with good nominal active windows.",
+    "progress": "Within admissible pairs, minimize log10 stopping-depth deficit plus per-regional repeating-cycle amplitude deficits, frequency errors and maximum interpeak-gap penalties in both nominal restart windows. Raw joint excursion cannot substitute for repeating gait. Rest-depth improvements can be graded during search; final original1e-4rad rest threshold is hard.",
+    "optimizer": "Four-site-diverse beam; bounded measured local moves on route factors, sensory gain, stop later scale and seven channel balances. When one-step neighbours are exhausted, try seeded coupled route/channel perturbations around admissible leaders. Full-precision canonical configuration hash identifies tasks; no rounded-tag collisions. Seed1430; exact RNG, queue, pending pairs and visited configurations saved with fsync/readback and per-round history.",
+    "bounds": "Stop hop1 1..4096, stop later1..16, chemical gain1..4096; start hop1 0.125..4096, start later0.125..32; global CCA1/EGL36/IRK/KCNL/NCA/SHK1/SHL1 log offsets[-0.08,0.08] relative E134. Overlapping route groups multiply; audit reports cumulative edge factors. These are exploratory engineering bounds, not measured physiological ranges.",
+    "fixed": "Connectome topology, gap strengths, channel base profiles/kinetics/passives, release/indicator laws, injected bias, E134 reversal recipe, muscle/NMJ/water mechanics and original H1.2 bath/cue timings remain fixed. No new connections or imaging-fitting objective.",
+    "stop": "Eight-hour optimization allowance starts after input preparation, persisted across continuation. Admission uses measured high-percentile task time and batch size; already admitted pairs always finish and are committed durably. Stop early on strict nominal success, explicit execution failure, or exhausted bounded proposals; no guarantee all8hours will be consumed. No inherited final validation cutoff."
+  },
+  "final_validation": {
+    "choice": "Freeze up to3 strict nominal winners before final cases; if no winner, test one admissible best pair diagnostically, never promote it. Save full network parameters plus base-state/gain/input recipe separately.",
+    "cases": "Same checkpoint: repeat, long-rest, onset-shift, dose-low/high, redundant cues, neural-half/body-half, no-cue, chemical-blocked, stop-blocked, start-blocked, held-voltage, plus all four existing CONTROL_GROUPS output-disconnection interventions. Existing nominal/start-blocked results reused.",
+    "gates": "Original regional amplitude floors0.003rad, frequency1.62-1.98Hz, rest<=1e-4rad, gap<=1s. All positive control_passed; blocked/no-cue specificity; baseline active gait preserved in no-cue/chemical-blocked/stop-blocked; held-voltage cycle amplitudes<1e-6rad. At least one controller-group intervention must preserve initial movement but lose learned control; masks are diagnostic only and are not exported as trained weights.",
+    "numerical": "Both half-step controls must pass original control gates and agree with nominal: maximum regional cycle-amplitude difference<=0.0003rad, frequency difference<=0.03Hz, rest-range difference<=0.000025rad. Declared prospectively, no retrospective gate changes.",
+    "limits": "No300s/noise ensemble in this run; sensorimotor_panel_passed remains a component result, not automatic behavior promotion, propulsion or biological qualification."
+  },
+  "audit_retention": {
+    "after_every_run": "Automatic complete saved-record audit: source/code/assets/input/task/result/checkpoint hashes, optimizer completed-pair ledger, exact frozen final choices, complete protocol windows, parameter identities across every clock/control, independent NumPy effective chemical/channel reconstruction, bounds/frozen fields, all positive/negative/causal/numerical gates. Exceptions write failure and partial audit; incomplete execution cannot qualify.",
+    "parameters": "Retain actual tested network NPZ checkpoints for all cases, canonical parameter-array digest, selected model copies, exact gain/route/state recipes, source base model, optimizer/RNG histories and detailed logs. Positive route scales preserve declared E134 polarity.",
+    "arrays": "No full simulation trajectories saved. Recorded body-window metrics and pre-cue/pre-start hashes provide propagation/control evidence; full neural/current attribution and independent raw metric replay remain explicitly unavailable.",
+    "continuation": "Separate deterministic E143 output, never source overwrite. Reuse completed paired task records/checkpoints; interrupted kernel/JIT restarts. Code/input mismatch refuses continuation. Finished launcher invocation starts no work. No optimizer/reboot recovery drill is claimed."
+  },
+  "resources": "Up to12 CPU workers x4physical cores using the validated closed-loop float64 evaluator; no new GPU backend introduced. Final validation/audit add time beyond8hours. No wallclock kill or forced end during validation.",
+  "commands": {
+    "launch": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_sensory_restart_search_mbslnx2.sh",
+    "read_only_report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.sensory_restart_search report --output-dir /home/carsonc/r-elegans-results/sensory-restart-search-E143"
+  },
+  "local_verification": "Final79focused tests passed in4.46s. Coverage: continuous-motion shortcut rejection, graded rest versus hard gates, cycle-based loss, pre-start identity, full-precision task IDs, bounded coupled proposals, durable task-pair continuation, independent parameter reconstruction, real asset serialization round trip without forward dynamics, full synthetic final control/audit pipeline, selected copy identities and controller-mask/export ordering. Shell syntax/JSON/diff checks pass. No local full-network or server simulation."
+}
