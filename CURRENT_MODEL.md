@@ -1,9 +1,13 @@
 # Current model: exact scope and computation path
 
-2026-12-01 E142 planned: nine fixed-model80s restart diagnostic runs, with exact
-E141 pulses, stop-only and no-stop controls. Corrected complete early and later
-settling windows; no fitting or changed gait thresholds. Full H1.2 remains unqualified.
-[Plan and commands](experiments/records/E142-plan.json). Server execution not evidenced.
+2026-12-01 E142 completed (user-reported):9cases in7.66min; audit/integrity and
+baseline/stop-only/pre-cue hash controls pass. All four1nS4s restart pulses
+(RMDL/RIS/RIVR excitation or RMDR inhibition) return the chosen E141 stop network
+to a gait passing60-70s and70-80s windows at1.97628Hz. Early42-52s windows overshoot
+the band; all three0.3nS2s pulses eventually decay to rest. This establishes
+imposed-neuron restart on the route-modified network, not sensory start/stop.
+E141's early rest-depth failure remains; full H1.2 and robustness are unqualified.
+[Outcome and exact reported component metrics](experiments/records/E142-server-summary.json).
 
 2026-12-01 E141 completed (user-reported): 18h31m, zero task errors, 32 campaign
 rounds and2383 candidate records; no strict nominal H1.2 or functional candidate.

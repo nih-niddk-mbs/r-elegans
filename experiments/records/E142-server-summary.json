@@ -1,0 +1,356 @@
+{
+  "experiment": "E142",
+  "recorded_date": "2026-12-01",
+  "run": "/home/carsonc/r-elegans-results/restart-window-replay-E141-20261201T032738Z-2120892",
+  "evidence": {
+    "kind": "User-pasted read-only replay_gait_restart report in attachment; no independent server retrieval or local full-network simulation.",
+    "attachment_sha256": "6bb34d32654386a63f8d0a4298db40c220782cb90a8930f7d146c411f45138f5"
+  },
+  "receipt": {
+    "abort_reason": null,
+    "all_steps_finished": true,
+    "audit_complete": true,
+    "behavior_qualified": false,
+    "elapsed_minutes": 7.6622795998351645,
+    "imposed_restart_passes": 4,
+    "status": "finished"
+  },
+  "audit": {
+    "audit_complete": true,
+    "behavior_qualified": false,
+    "continuation": "Completed task results reused; interrupted task/JIT restarts. No in-kernel resume.",
+    "diagnostic_controls_passed": true,
+    "execution_complete": true,
+    "experiment": "E142",
+    "imposed_restart_passes": 4,
+    "integrity_passed": true,
+    "no_stop_gait_passed": true,
+    "parameter_changes": 0,
+    "pre_cue_range_match": true,
+    "pre_cue_trajectory_hash_match": true,
+    "problems": [],
+    "sensory_start_stop_qualified": false,
+    "source_manifest_sha256": "7f9e8f85e17968a31a92df56cabd35cfbcd1fe9135dfd86d1c0eed4b40b67fc2",
+    "stop_only_holds": true,
+    "unavailable": [
+      "No full neural/current propagation or raw trajectory replay; only recorded range/gait reductions",
+      "No sensory restart, nominal H1.2 rest-window qualification, new fitting or biological qualification"
+    ]
+  },
+  "cases": {
+    "L0-RIS-excite": {
+      "late_pre_ratio": 4.337497876042075e-06,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 3.960411569107257,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "late": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "settled": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "imposed_restart_passed": false
+    },
+    "L0-RIVR-excite": {
+      "late_pre_ratio": 3.111967117112387e-05,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 2.539979460093897,
+          "cycles": [
+            1.288046046650504e-05,
+            0.0002738991540002754,
+            9.968316773863173e-05
+          ]
+        },
+        "late": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "settled": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "imposed_restart_passed": false
+    },
+    "L0-RMDR-inhibit": {
+      "late_pre_ratio": 3.799900307147287e-05,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 2.354775702501081,
+          "cycles": [
+            1.4133385909970153e-05,
+            0.0003019369371194021,
+            0.00010107278390608654
+          ]
+        },
+        "late": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "settled": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "imposed_restart_passed": false
+    },
+    "L1-RMDL-excite": {
+      "late_pre_ratio": 0.999874546958715,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 1.9881422924901182,
+          "cycles": [
+            0.0034387569269854618,
+            0.03997223609852612,
+            0.012847524707638364
+          ]
+        },
+        "late": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716828327410743,
+            0.04017637047644038,
+            0.012915535594253097
+          ]
+        },
+        "settled": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716913958887374,
+            0.040176281112980106,
+            0.012915483777174747
+          ]
+        }
+      },
+      "imposed_restart_passed": true
+    },
+    "L1-RIS-excite": {
+      "late_pre_ratio": 0.9998745470442799,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 1.9881422924901182,
+          "cycles": [
+            0.0034406189912315893,
+            0.03993445433959761,
+            0.012844779362415376
+          ]
+        },
+        "late": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.003471681894667275,
+            0.040176388653183695,
+            0.01291551726078402
+          ]
+        },
+        "settled": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716784367434805,
+            0.04017635322754254,
+            0.012915501250238243
+          ]
+        }
+      },
+      "imposed_restart_passed": true
+    },
+    "L1-RMDR-inhibit": {
+      "late_pre_ratio": 0.9998745289815738,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 2.008323654665114,
+          "cycles": [
+            0.003400532993034215,
+            0.03968662638677495,
+            0.01275237190258069
+          ]
+        },
+        "late": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716876325664725,
+            0.040176382611712885,
+            0.012915567141404238
+          ]
+        },
+        "settled": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.003471677810038931,
+            0.040176336111321334,
+            0.012915498129061787
+          ]
+        }
+      },
+      "imposed_restart_passed": true
+    },
+    "L1-RIVR-excite": {
+      "late_pre_ratio": 0.9998745180748029,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": 2.0166536559979096,
+          "cycles": [
+            0.0033805016325933607,
+            0.03949794978771275,
+            0.012689989357706502
+          ]
+        },
+        "late": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716817215888346,
+            0.04017633516281278,
+            0.012915527630630225
+          ]
+        },
+        "settled": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716643968863287,
+            0.04017629570281776,
+            0.012915505536270827
+          ]
+        }
+      },
+      "imposed_restart_passed": true
+    },
+    "stop-only": {
+      "late_pre_ratio": 8.805295110848844e-10,
+      "windows": {
+        "early": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "late": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "settled": {
+          "passed": false,
+          "hz": null,
+          "cycles": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "imposed_restart_passed": false
+    },
+    "no-stop": {
+      "late_pre_ratio": 0.999874554072217,
+      "windows": {
+        "early": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.003471694733721234,
+            0.04017634691022304,
+            0.012915555889625521
+          ]
+        },
+        "late": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.0034716819223965245,
+            0.040176340443507,
+            0.012915563915979464
+          ]
+        },
+        "settled": {
+          "passed": true,
+          "hz": 1.9762845849802362,
+          "cycles": [
+            0.003471685026833482,
+            0.04017637082772516,
+            0.012915535114859406
+          ]
+        }
+      },
+      "imposed_restart_passed": false
+    }
+  },
+  "interpretation": [
+    "All9cases completed and integrity audit passed; no parameter changes. Four successful imposed-conductance restarts, all level1: RMDL/RIS/RIVR excitation and RMDR inhibition at1nS for4s.",
+    "All four early42-52s windows fail at1.988-2.017Hz, but60-70s and70-80s windows pass unchanged gait criteria at1.9762845849802362Hz. Late/pre raw joint range~0.9998745, same as no-stop baseline.",
+    "All three0.3nS2s pulses tested at level0 show transient excursions then return to rest; strength and duration both changed between levels, so their individual contributions are not isolated.",
+    "No-stop gait passes, stop-only holds, pre-cue range and exact trajectory hashes match. Restart evidence therefore differs from continuous-motion campaign failures.",
+    "Duration correction and extended settling expose valid late restart; no claim to distinguish all numerical/window effects from true transient dynamics across old/new horizons.",
+    "E141 chosen stop still has failed early H1.2 rest depth; E142 does not qualify that deadline or sensory-controlled start/repeated/varied timing."
+  ],
+  "decision": "Preserve E134 and this exact E141 stop+imposed-restart recipe. Next missing mechanism: a sensory route supplying effective restart drive; design around measured temporal response, preserve stop depth/baseline, audit actual changed weights. Do not launch another broad blind campaign or relax gait/rest gates.",
+  "unavailable": [
+    "Full raw neural/body trajectories and independent raw metric replay intentionally not retained",
+    "Current attribution and neural/sensory propagation measurements",
+    "Independent strength-versus-duration threshold scan",
+    "Sensory restart and strict nominal/repeated/varied-cue H1.2 battery",
+    "Long-duration/noise/third-clock qualification of this restart pair",
+    "Server exact source/environment snapshot not provided in pasted report; authoritative server run_records remain external"
+  ]
+}

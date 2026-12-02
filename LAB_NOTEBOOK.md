@@ -15629,3 +15629,33 @@ and diff checks passed. No Mac full-network validation or server execution. Comm
 `sh scripts/launch_restart_window_replay_mbslnx2.sh` after pulling. Post-run audit
 is automatic; its integrity/execution flags are separate from imposed restart
 and full H1.2 qualification. Pending until server results are supplied.
+
+## 2026-12-01 — E142 completed: four verified late imposed restarts
+
+Evidence: user attachment with read-only replay report, SHA recorded in
+`experiments/records/E142-server-summary.json`. Run:
+`/home/carsonc/r-elegans-results/restart-window-replay-E141-20261201T032738Z-2120892`. Nine cases completed in7.6622795998351645min,
+no abort, audit/integrity complete with no problems. Source manifestSHA
+`7f9e8f85e17968a31a92df56cabd35cfbcd1fe9135dfd86d1c0eed4b40b67fc2`.
+No parameter changes. No-stop baseline gait passes, stop-only stays at rest,
+pre-cue ranges and exact trajectory hashes agree.
+
+All four level1(1nS4s) pulses pass settled60-70s and late70-80s gait:
+RMDL/RIS/RIVR excitation and RMDR inhibition. Each returns1.9762845849802362Hz,
+regional cycle excursions~.00347168/.0401764/.0129155rad, late/pre range
+~.9998745 (baseline ratio.999874554072217). Early42-52s medians1.98814/1.98814/
+2.00832/2.01665Hz exceed1.98; later windows resolve the transient overshoot.
+All three level0(.3nS2s) pulses fail: early small cycles then zero sustained cycles
+in both later windows; late/pre~4.3e-6 to3.8e-5. Strength and duration are confounded
+between levels; no independent threshold claim. Stop-only late/pre8.8e-10.
+
+Interpretation: verified imposed restart on this specific route/channel-modified
+network; actual restart distinguished from continuous gait by the stop-only control.
+The earlier truncated-window gates stay historical failures, and changing the
+observation horizon does not isolate every source of early measurement differences.
+No sensory restart, no E141 early rest-depth fix, no full H1.2, propulsion or
+biological claim. Raw neural/body/current trajectories not retained; source and
+result hash lists/argv/environment remain external; local work parses reported
+JSON only, runtime source unchanged. Next: targeted sensory restart drive on this
+verified pair with measured temporal response and preserved baseline/stop; no
+new fit launched. Preserve independent qualified E134 gait and exact stop recipe.

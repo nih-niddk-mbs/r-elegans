@@ -1,7 +1,7 @@
 {
   "experiment": "E142",
   "recorded_date": "2026-12-01",
-  "status": "Planned; software verified locally, no server execution evidenced",
+  "status": "Completed per user-reported server results2026-12-01: four imposed restarts pass late-window diagnostic, controls/integrity pass; no sensory/H1.2 qualification",
   "authorization": "User said ok after recommendation for a small corrected-duration restart replay before another long optimization.",
   "question": "Do strong E141 imposed restarts recover a gate-valid gait on complete windows, and does the near-2Hz rhythm settle into band with more time?",
   "source": "/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run",
@@ -45,5 +45,6 @@
     "launch": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_restart_window_replay_mbslnx2.sh",
     "read_only_report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.replay_gait_restart report --output-dir /home/carsonc/r-elegans-results/restart-window-replay-E141-20261201T032738Z-2120892"
   },
-  "local_verification": "66focused tests passed in3.52s. Includes mocked-solver full-duration worker, source pulse identity, task planning, control-dependent diagnostic gates, mismatched pre-cue trajectory rejection, missing/truncated-result rejection and read-only report. Shell syntax/diff checks pass. No local full-network or server simulation."
+  "local_verification": "66focused tests passed in3.52s. Includes mocked-solver full-duration worker, source pulse identity, task planning, control-dependent diagnostic gates, mismatched pre-cue trajectory rejection, missing/truncated-result rejection and read-only report. Shell syntax/diff checks pass. No local full-network or server simulation.",
+  "outcome_record": "experiments/records/E142-server-summary.json"
 }
