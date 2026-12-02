@@ -15798,3 +15798,58 @@ envelope, evoked/threshold arithmetic, synthetic audit with tamper detection, mo
 worker hook). Local focused suites (evoked drive, gait hops, gait restart, E142
 replay) passed on the Mac; no Mac full-network run and no server execution. Command
 after pulling: `sh scripts/launch_evoked_drive_mbslnx2.sh`.
+
+## 2026-12-02 — E144 completed: evoked drive is two to four orders below the restart dose
+
+Evidence: user-pasted read-only output (SHA of the paste not recorded), summary
+`experiments/records/E144-server-summary.json`. Run
+`/home/carsonc/r-elegans-results/evoked-drive-E144`, code at launch `2655eec`,
+37.1 min, 102 tasks, no abort. Correction: the first automatic audit rejected all 52
+H1.2 tasks (`all_steps_finished=false`) because it compared the task placeholder
+`duration=0.` with the worker-recorded 90 s; that was an audit bug, not shown to be
+an execution failure. Fixed in `c4fe3d3`; read-only `reaudit` (no relaunch, no code or
+source hash change outside the audit module) wrote `audit_v2.json`/`receipt_v2.json`:
+102 results, no problems, drive files hash-verified, cue/blocked pre-start
+trajectory hashes identical, original `audit.json`/`receipt.json` kept. The server run
+used the pre-fix audit code, so v2 is the authoritative audit.
+
+Dose map (controls valid, restart ratios 0.00 or 1.00). Minimum restarting dose:
+RIS 0.3 nS x 4 s, RIVR 0.1 nS x 4 s, RMDL 0.3 nS x 4 s (all excitatory), RMDR
+inhibitory 0.1 nS x 2 s. Duration, not strength, limits restart: 1 s and 2 s pulses
+fail at every strength (1 nS x 2 s fails) except RMDR 0.1 nS x 2 s, whose 0.3 and 1 nS
+x 2 s neighbours fail (non-monotone, so the RMDR 2 s threshold is not trusted); every
+pulse of 4 s or longer restarts except RIS/RMDL at 0.1 nS. Onset was fixed at 36 s,
+so duration and pulse end time (40 s at 4 s) are confounded; 0.1 nS was the lowest
+strength tested, so thresholds are upper bounds.
+
+Evoked drive (cue minus start-blocked, 12 s window, 25 route settings x 4 sites): best
+evoked dose divided by the minimum restarting dose is RMDL 1.8e-2 (RMDL route a256 b8,
+0.0218 nS s), RMDR 9.2e-3, RIS 2.1e-3, RIVR 1.6e-3 (unamplified). Linear
+extrapolation says 55x (RMDL) to ~640x (RIVR) more drive would be needed; saturation
+and unequal scaling make that a rough guide only. The sensory neuron and
+intermediate hops respond strongly (AWA-level release change 0.93, level 1 up to
+0.94, intermediate hops up to 0.96) but the target level receives at most 4.7 mV and
+a release change of 0.058: the last hop is the bottleneck, not the cue. Several
+amplified routes (a >= 64) give net negative evoked dose at RIVR/RMDL (and negative
+inhibitory dose at RMDR for a64 b8), i.e. the wrong sign for restart. Unamplified
+a1/b1 settings give identical values across routes, as expected for identical
+configurations. The nominal control fails everywhere; per-window late/rest ranges
+were not in the pasted digest. The 2 s start cue is also shorter than the ~4 s of
+sustained input the dose map needs, so even adequate drive must be sustained by the
+network.
+
+Entanglement: the stop recipe's active window 30-40 s (before the 40 s stop cue, so no-cue and
+stop-blocked coincide) runs at 1.9763 Hz, +3.95% versus the E134 base (1.9011 Hz) and
+only 0.0037 Hz under the 1.98 Hz gate edge; regional cycle ratios 1.003/1.000/1.001,
+gate passes. Little frequency headroom remains for any added drive. The post-cue windows of
+the stop-blocked control (E143's failure) were not in the pasted digest; the digest was
+extended (all windows, rest ranges, late-versus-blocked ranges, best-margin summary)
+and needs one more read-only `reaudit`.
+
+Decision: do not continue the broad a/b sensory restart search; E143's b<=16 range
+is far below the roughly 50-600x estimate. Candidate next steps (not started): refine
+the dose map at 2.5/3/3.5 s and shifted onsets to separate duration from end time;
+final-hop-only edge scaling or alternative input routes; measure persistence of the
+evoked drive; strict-stop and baseline-gait decoupling. Not claimed: sensory restart,
+H1.2, biological fidelity. Raw trajectories unavailable by design. All results
+single-seed and deterministic.

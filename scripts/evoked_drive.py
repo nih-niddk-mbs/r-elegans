@@ -47,6 +47,7 @@ EVOKED_WINDOWS = (2., 4., 8., 12.)
 STEP_S = .05
 EXC_MV, INH_MV = -40., -60.         # reversal classes as in the data-adherence audit
 RESTART_FRACTION = .8
+GATE_HZ = (1.62, 1.98)
 E134_BASE = dict(hz=1.90114068441066, cycles=(0.003460094060906166, 0.040163488270761535, 0.012907699978786227))
 DOSE_GATED = ['pre', 'settled', 'late']
 
@@ -180,13 +181,29 @@ def dose_threshold(cells):
                 min_strength_nS=min(c['strength_nS'] for c in passing), min_duration_s=min(c['duration_s'] for c in passing))
 
 
-def gait_row(metrics):
+def gait_row(metrics, index=0):
     """Active-window frequency and regional cycle amplitudes of an H1.2 protocol result, relative to the E134 base."""
-    first = metrics['on'][0]
+    first = metrics['on'][index]
     f = [x for x in first['frequency_hz'] if x is not None]
     hz = float(np.median(f)) if f else None
-    return dict(hz=hz, hz_ratio=None if hz is None else hz / E134_BASE['hz'], cycles=first['amplitudes'],
-                cycle_ratio=[a / b for a, b in zip(first['amplitudes'], E134_BASE['cycles'])], passed=bool(first['passed']))
+    return dict(window=first.get('window'), hz=hz, hz_ratio=None if hz is None else hz / E134_BASE['hz'], hz_headroom_to_gate=None if hz is None else GATE_HZ[1] - hz,
+                cycles=first['amplitudes'], cycle_ratio=[a / b for a, b in zip(first['amplitudes'], E134_BASE['cycles'])], passed=bool(first['passed']),
+                max_range_rad=first.get('maximum_raw_joint_range_rad'))
+
+
+def evoked_summary(pairs):
+    """Best 12 s evoked/threshold margin per target over all routes, and the largest responses at the target level and at intermediate hops."""
+    best = {}
+    for p in pairs:
+        for name, windows in p['evoked'].items():
+            w = windows['12s']
+            if w['dose_margin'] is not None and (name not in best or w['dose_margin'] > best[name]['margin']):
+                best[name] = dict(margin=w['dose_margin'], cfg_tag=p['cfg_tag'], dose_nS_s=w['effective_dose_nS_s'], threshold_nS_s=w['threshold_dose_nS_s'],
+                                  scale_up_to_threshold=None if w['dose_margin'] <= 0 else 1. / w['dose_margin'])
+    last = [p['attenuation'][-1] for p in pairs if p['attenuation']]
+    return dict(best_margin_by_target=best, target_level_peak_dv_mV=max((x['peak_abs_dv_mV'] for x in last), default=None),
+                target_level_peak_drelease=max((x['peak_abs_drelease'] for x in last), default=None),
+                intermediate_peak_drelease=max((x['peak_abs_drelease'] for p in pairs for x in p['attenuation'][1:-1]), default=None))
 
 
 # ---------------------------------------------------------------- tasks
@@ -356,8 +373,10 @@ def entanglement_report(records):
     for protocol in ('no-cue', 'stop-blocked'):
         for task_id, r in records.items():
             if r.get('kind') == 'entangle' and r['protocol'] == protocol:
-                out[protocol] = gait_row(r['metrics'])
-    return dict(reference_E134_base=E134_BASE, rows=out)
+                m = r['metrics']
+                out[protocol] = dict(gait_row(m), windows=[gait_row(m, i) for i in range(len(m['on']))], control_passed=bool(m['control_passed']),
+                                     rest_ranges_rad=[w['maximum_raw_joint_range_rad'] for w in m['off']])
+    return dict(reference_E134_base=E134_BASE, gate_hz=list(GATE_HZ), rows=out)
 
 
 def verify_for_reaudit(root, audit_files=('scripts/evoked_drive.py',)):
@@ -394,7 +413,7 @@ def audit(root, check=True):
     pairs, drive_problems = drive_report(root, records, dose)
     problems += drive_problems
     return dict(experiment='E144', audit_complete=True, execution_complete=len(records) == len(tasks), integrity_passed=not problems, problems=problems,
-                tasks=len(tasks), dose=dose, drive=pairs, entanglement=entanglement_report(records), result_sha256=hashes,
+                tasks=len(tasks), dose=dose, drive=pairs, evoked_summary=evoked_summary(pairs), entanglement=entanglement_report(records), result_sha256=hashes,
                 parameter_changes=0, sensory_start_stop_qualified=False, behavior_qualified=False,
                 unavailable=['Raw neural/body/current trajectories (only 0.05 s per-target and per-node reductions are saved)',
                              'Dose map covers one stop recipe; evoked/threshold margins are first-order (square imposed pulses versus spread evoked drive)',
@@ -411,6 +430,10 @@ def markdown(result):
         lines.append(f"- {name} ({info['polarity']}): threshold {info['threshold']}")
         lines.append('  ' + '; '.join(f"{c['strength_nS']:g}x{c['duration_s']:g}: {c['late_pre_ratio']:.2f}{' R' if c['restart_ok'] else ''}" for c in info['cells']))
     lines += ['', '## Evoked drive per start route (12 s window after the 58 s start cue; margin = evoked dose / smallest restarting imposed dose)', '']
+    summary = result.get('evoked_summary') or {}
+    for name, b in (summary.get('best_margin_by_target') or {}).items():
+        lines.append(f"best {name}: margin {b['margin']:.2e} ({b['cfg_tag']}), dose {b['dose_nS_s']:.2e} vs {b['threshold_nS_s']} nS s, linear scale-up to threshold {b['scale_up_to_threshold']}")
+    lines.append(f"peak response: target level dV {summary.get('target_level_peak_dv_mV')} mV, dR {summary.get('target_level_peak_drelease')}; intermediate-level dR {summary.get('intermediate_peak_drelease')}")
     for p in result['drive']:
         if not p['evoked']:
             continue
@@ -418,12 +441,14 @@ def markdown(result):
         for name, windows in p['evoked'].items():
             w = windows['12s']
             parts.append(f"{name}: dV {w['peak_dv_mV']:+.3f} mV, dose {w['effective_dose_nS_s']:.2e} nS s, margin {'n/a' if w['dose_margin'] is None else format(w['dose_margin'], '.2e')}")
-        lines.append(f"- {p['cfg_tag']} (route {p['route_target']}, a {p['a']}, b {p['b']}): control {p['nominal_control_passed']}; " + '; '.join(parts))
+        lines.append(f"- {p['cfg_tag']} (route {p['route_target']}, a {p['a']}, b {p['b']}): control {p['nominal_control_passed']}, late ranges {['%.1e' % x for x in p['late_ranges_rad']]} vs blocked {['%.1e' % x for x in p['blocked_late_ranges_rad']]}, rest {['%.1e' % x for x in p['rest_ranges_rad']]}; " + '; '.join(parts))
         if p['attenuation']:
             lines.append('  hop levels: ' + ', '.join(f"L{x['level']} dV {x['peak_abs_dv_mV']:.3f} mV dR {x['peak_abs_drelease']:.2e}" for x in p['attenuation']))
-    lines += ['', '## Baseline entanglement (active window 30-40 s against the E134 base 1.901 Hz)', '']
+    lines += ['', f"## Baseline entanglement (every active window against the E134 base {E134_BASE['hz']:.3f} Hz; gate {GATE_HZ[0]}-{GATE_HZ[1]} Hz)", '']
     for protocol, row in result['entanglement']['rows'].items():
-        lines.append(f"- {protocol}: {row['hz']} Hz (x{row['hz_ratio']}), cycle ratios {[round(x, 3) for x in row['cycle_ratio']]}, gate {row['passed']}")
+        lines.append(f"- {protocol}: control {row.get('control_passed')}, rest ranges {['%.1e' % x for x in row.get('rest_ranges_rad', [])]}")
+        for w in row.get('windows', [row]):
+            lines.append(f"  window {w.get('window')}: {w['hz']} Hz (x{w['hz_ratio']}, headroom {w.get('hz_headroom_to_gate')}), cycle ratios {[round(x, 3) for x in w['cycle_ratio']]}, range {w.get('max_range_rad')}, gate {w['passed']}")
     return '\n'.join(lines) + '\n'
 
 
@@ -465,18 +490,24 @@ def run(args):
         return 0 if receipt['all_steps_finished'] else 2
 
 
+def audit_versions(root):
+    return sorted(int(p.stem.split('_v')[1]) for p in Path(root).glob('audit_v*.json'))
+
+
 def reaudit(root):
-    """Second audit of finished results with the corrected task comparison; the first audit.json/receipt.json are kept unchanged."""
+    """Further audit of finished results; earlier audit/receipt files are kept and a new numbered version is written."""
     root = Path(root)
+    version = (audit_versions(root) or [1])[-1] + 1
     changed = verify_for_reaudit(root)
     result = audit(root, check=lambda r: None)
-    result['reaudit'] = dict(reason='first audit compared the worker-replaced duration placeholder of H1.2 tasks and rejected all 52 of them', code_files_changed_since_run=changed)
-    sb.write_json(root/'audit_v2.json', result)
-    (root/'digest_v2.md').write_text(markdown(result))
+    result['reaudit'] = dict(version=version, code_files_changed_since_run=changed,
+                             reason='v2: first audit rejected the worker-replaced duration placeholder of all H1.2 tasks; later versions add digest fields only')
+    sb.write_json(root/f'audit_v{version}.json', result)
+    (root/f'digest_v{version}.md').write_text(markdown(result))
     first = read(root/'receipt.json')
     receipt = dict(status='finished', all_steps_finished=result['execution_complete'] and result['integrity_passed'], audit_complete=True, behavior_qualified=False,
-                   first_receipt_elapsed_minutes=first.get('elapsed_minutes'), audit_version=2)
-    sb.write_json(root/'receipt_v2.json', receipt)
+                   first_receipt_elapsed_minutes=first.get('elapsed_minutes'), audit_version=version)
+    sb.write_json(root/f'receipt_v{version}.json', receipt)
     print(json.dumps(receipt))
     return 0 if receipt['all_steps_finished'] else 2
 
@@ -496,11 +527,12 @@ def main():
     if a.command == 'reaudit':
         return reaudit(a.output_dir)
     if a.command == 'report':
-        name = 'audit_v2.json' if (a.output_dir/'audit_v2.json').exists() else 'audit.json'
+        versions = audit_versions(a.output_dir)
+        name = f'audit_v{versions[-1]}.json' if versions else 'audit.json'
         print('audit file:', name)
         if (a.output_dir/name).exists():
             print(markdown(read(a.output_dir/name)))
-        for name in ('receipt.json', 'receipt_v2.json'):
+        for name in ['receipt.json'] + [f'receipt_v{v}.json' for v in versions]:
             if (a.output_dir/name).exists():
                 print(name, json.dumps(read(a.output_dir/name)))
         return 0

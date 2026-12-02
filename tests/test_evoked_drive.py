@@ -214,6 +214,9 @@ def test_audit_digest_on_synthetic_results(tmp_path, monkeypatch):
     assert best['evoked']['RIVR']['4s']['dose_margin'] is None
     assert best['attenuation'][0]['peak_abs_dv_mV'] == pytest.approx(3.) and best['late_windows_passed'] == [True, True]
     assert set(result['entanglement']['rows']) == {'no-cue', 'stop-blocked'}
+    blocked_row = result['entanglement']['rows']['stop-blocked']
+    assert len(blocked_row['windows']) == 3 and blocked_row['rest_ranges_rad'] == [1e-6] and blocked_row['hz_headroom_to_gate'] == pytest.approx(1.98-1.95)
+    assert result['evoked_summary']['best_margin_by_target'] == {} and result['evoked_summary']['target_level_peak_dv_mV'] == 0.
     text = ed.markdown(json.loads(json.dumps(result)))
     assert 'Dose map' in text and 'Evoked drive' in text and 'entanglement' in text
     path = root/'drive'/(best['id']+'.npz')

@@ -1,0 +1,44 @@
+{
+  "experiment": "E144",
+  "recorded_date": "2026-12-02",
+  "evidence": "user-pasted output of `scripts.evoked_drive reaudit` followed by `report` on mbslnx2 (audit_v2); SHA of the pasted attachment not recorded; per-result hashes are in audit_v2.json on the server",
+  "run": "/home/carsonc/r-elegans-results/evoked-drive-E144",
+  "code_at_launch": "2655eec",
+  "audit_code": "c4fe3d3 (audit comparison fix and reaudit command)",
+  "execution": {
+    "tasks": 102,
+    "first_receipt": {"elapsed_minutes": 37.136127238185146, "all_steps_finished": false, "cause": "audit compared the H1.2 duration placeholder (0.0) against the worker-recorded protocol length and rejected all 52 H1.2 tasks; execution itself was not shown to have failed"},
+    "receipt_v2": {"all_steps_finished": true, "audit_complete": true, "problems": 0, "behavior_qualified": false}
+  },
+  "dose_map": {
+    "controls_ok": true,
+    "minimum_restarting_dose": {
+      "RIS_excite": {"strength_nS": 0.3, "duration_s": 4, "dose_nS_s": 1.2},
+      "RIVR_excite": {"strength_nS": 0.1, "duration_s": 4, "dose_nS_s": 0.4},
+      "RMDL_excite": {"strength_nS": 0.3, "duration_s": 4, "dose_nS_s": 1.2},
+      "RMDR_inhibit": {"strength_nS": 0.1, "duration_s": 2, "dose_nS_s": 0.2}
+    },
+    "pattern": "every pulse of 1 s or 2 s fails at every strength except RMDR 0.1 nS x 2 s (0.3 and 1 nS x 2 s fail); every pulse of 4 s or longer restarts at every strength tested except RIS/RMDL at 0.1 nS; restart ratios are 0.00 or 1.00"
+  },
+  "evoked_drive": {
+    "best_12s_margin_by_target": {
+      "RIS": {"margin": 0.00206, "config": "RIS route a256 b8"},
+      "RIVR": {"margin": 0.00157, "config": "unamplified (a1 b1)"},
+      "RMDL": {"margin": 0.0182, "config": "RMDL route a256 b8", "dose_nS_s": 0.0218},
+      "RMDR": {"margin": 0.00922, "config": "RMDR route a256 b8", "dose_nS_s": 0.00184}
+    },
+    "hop_levels": "AWA-level release change 0.93 and level-1 up to 0.94; intermediate-level release change up to 0.96; target-level voltage change at most 4.68 mV and release change at most 0.0575",
+    "sign": "several amplified routes (a >= 64) give net negative evoked dose at RIVR/RMDL, and negative inhibitory dose at RMDR for a64 b8",
+    "nominal_control_passed": "false for every route and for the stop recipe alone"
+  },
+  "entanglement": {
+    "no_cue_and_stop_blocked_window_30_40s": {"hz": 1.9762845849802362, "hz_ratio_to_E134": 1.0395, "cycle_ratios": [1.003, 1.0, 1.001], "gate_passed": true, "headroom_to_1.98_Hz": 0.0037},
+    "note": "window precedes the 40 s stop cue, so the two runs coincide by construction; post-cue windows of the stop-blocked control were not in the pasted digest"
+  },
+  "limits": [
+    "Evoked/threshold margins are first-order (square imposed pulses, one onset 36 s; evoked drive spread over 12 s)",
+    "Pulse duration and pulse end time are confounded because onset was fixed",
+    "One stop recipe; raw trajectories not retained",
+    "No sensory restart, H1.2 or biological claim"
+  ]
+}
