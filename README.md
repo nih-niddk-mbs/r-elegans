@@ -1,5 +1,14 @@
 # r-elegans
 
+2026-12-01 E141 completed (user-reported): 18h31m, zero task errors, 32 campaign
+rounds and2383 candidate records; no strict nominal H1.2 or functional candidate.
+The chosen stop has3.016e-4rad rest motion (limit1e-4). Restart maps have0 qualified
+restarts in400/552 site-polarity rows, with5/16 partial responses; selected sites
+are hypotheses, not verified controllers. Battery/ensemble stages3/4 did not run.
+Inspect partial-map gait failures and campaign windows before another search.
+E134 remains the qualified autonomous-gait ensemble; no sensory start/stop promotion.
+[Reported outcome and evidence gaps](experiments/records/E141-server-summary.json).
+
 **New here? Start with [TRAINING_HISTORY.md](TRAINING_HISTORY.md): what was trained, how, and what it produced.**
 
 2026-11-30 E140 completed (user-reported): first latched NaCl stops with the baseline gait in band (14 configurations; hop-1 x256, later hops x5-6, gain 1000-3000, KCNL/NCA/SHK1 shifts of 2-4%; 1.90-1.98 Hz, amplitude 4.0-4.1e-2 rad);

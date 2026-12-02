@@ -15536,3 +15536,27 @@ goal instead of ending early: while no strict H1.2 winner exists, greedy hill-cl
 later scale, channel balances, extra sign-consistent start routes); chains end after three stale rounds and are reseeded from the next best unused configurations; if no neuron restarts the stop in the level-0 map (0.3 nS, 2 s) a level-1 map (1 nS, 4 s, up to 400 neurons) is run. A snapshot report (`restart.md`) is written after every round so the run can be inspected at any time.
 Hill-climbing can end in local optima and the score is a heuristic, not a gate: acceptance remains the strict H1.2 protocol and battery. Local verification: 14 unit tests for E141 including campaign tests with a fake evaluator (hill-climb to a strict pass then battery and ensemble; no campaign without time); E135-E141 tests pass in a scratch environment. The simulation path is untested until the server preflight. Command unchanged:
 `sh scripts/launch_gait_restart_unattended_mbslnx2.sh`. Planned, not executed.
+
+## 2026-12-01 — E141 completed: no H1.2 pass; component audit pending
+
+Run: `/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run`. Evidence is user-pasted receipt and compact saved decisions,
+not direct server access. FINISHED,1111.2557324238355minutes against1170admission
+minutes; zero task errors. StageS22rows,11in-band, chosen
+`a256b6g1000_SHK1-0.0400`, H1.2-timed depth0.0003016417963830967rad, deep=false.
+StageM400/552site-polarity rows at levels0/1, late stop-only controls hold,
+zero qualified restarts and5/16partial responses. Selected partial excitatory sites
+RMFL/RMDL/RIS; inhibitory RMDR/AVAR/AVER. Campaign32rounds, stageT2383candidate
+records, no control_passed or functional candidate. Battery/ensemble3/4 not run.
+
+Interpretation: stop residual still3.016times criterion; map partials need gait
+component inspection. Prior E137 restart evidence does not qualify the changed
+network. Best reported progress=-2.247651429820414 is a heuristic, not a gate.
+Local source inspection at e8eb2a7: score rewards raw late range and rest depth,
+not graded restart gait quality. Saved decisions lacks the final no-winner error
+that appears in receipt because run_stages appends it after its last finish()
+write; preserve both observations, do not classify as success. No source changed
+in this record update. Parameter bounds/frozen fields, signal propagation, detailed
+numerics/controls and artifact hashes were not provided; full post-run audit is
+incomplete. Next: request small saved restart.json map/window readout, then design
+a targeted test; no new training or behavior promotion. Exact observed metrics
+and limitations: experiments/records/E141-server-summary.json.

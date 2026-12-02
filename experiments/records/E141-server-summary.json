@@ -1,0 +1,96 @@
+{
+  "experiment": "E141",
+  "recorded_date": "2026-12-01",
+  "run": "/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run",
+  "evidence": "User-pasted saved budget_receipt.json and selected decisions.json fields. No independent server retrieval, forward simulation or full artifact audit.",
+  "execution": {
+    "allowance_minutes": 1170.0,
+    "elapsed_minutes": 1111.2557324238355,
+    "status": "finished",
+    "task_errors": 0,
+    "stage_errors": [
+      "stop depth above 1e-4 rad in the H1.2-timed window: a strict H1.2 pass is not possible until the campaign deepens it; the restart search continues",
+      "no start/stop candidate passed the strict nominal H1.2 protocol; stages 3-4 not run"
+    ]
+  },
+  "saved_decisions_errors": [
+    "stop depth above 1e-4 rad in the H1.2-timed window: a strict H1.2 pass is not possible until the campaign deepens it; the restart search continues"
+  ],
+  "stage_S": {
+    "chosen": "a256b6g1000_SHK1-0.0400",
+    "deep": false,
+    "depth_rad": 0.0003016417963830967,
+    "in_band": 11,
+    "runs": 22
+  },
+  "stage_M": {
+    "excite": [
+      "RMFL",
+      "RMDL",
+      "RIS"
+    ],
+    "inhibit": [
+      "RMDR",
+      "AVAR",
+      "AVER"
+    ],
+    "levels": [
+      {
+        "level": 0,
+        "partial": 5,
+        "restart_ok": 0,
+        "runs": 400,
+        "stop_holds": true
+      },
+      {
+        "level": 1,
+        "partial": 16,
+        "restart_ok": 0,
+        "runs": 552,
+        "stop_holds": true
+      }
+    ],
+    "reachable": 276
+  },
+  "stage_C": {
+    "rounds": 32
+  },
+  "stage_T": {
+    "candidates": 2383,
+    "campaign_rounds": 32,
+    "control_passed": [],
+    "functional": [],
+    "best_reported_tag": "a1024b8g0.122_SHK1+0.0400_SHL1+0.0600__AVAR-a256b32+RMDL+a256b1",
+    "best_reported_h12_key": [
+      false,
+      false,
+      3,
+      -5.198396297375008
+    ],
+    "best_reported_progress_score": -2.247651429820414
+  },
+  "interpretation": [
+    "No strict nominal H1.2 pass; battery and ensemble stages3/4 were not run.",
+    "Stop depth in stageS is3.0164times the1e-4rad threshold. Late stop-only controls hold in the restart map; this does not show the earlier H1.2 rest window passed.",
+    "Restart maps tested400+552site/polarity rows; no qualified restart, but5/16partial rows. Listed sites are selected partial responses, not validated controllers.",
+    "StageT reports2383candidate records, not2383independent trained models or guaranteed unique configurations.",
+    "No inference that E137 imposed-restart success transfers to these route/channel-modified weights."
+  ],
+  "source_inspection": {
+    "revision": "e8eb2a7",
+    "scope": "Local source inspection only",
+    "notes": [
+      "progress_of rewards raw restart/rest ranges and first-window gate, not graded frequency/phase recovery; true H1.2 remains a separate gate.",
+      "At no-winner return, final error is appended after the last finish() saves decisions.json; receipt uses the returned dict. This explains the missing final error in saved decisions; do not misread it as success.",
+      "Restart map qualification needs late gait gate plus late/pre range>=0.8, finite metrics and holding stop-only control; partial means range ratio>=0.1, not a valid gait."
+    ]
+  },
+  "unavailable": [
+    "Per-task parameter/bound/polarity and artifact hash checks",
+    "Restart map per-site ratios, failed gait components, raw traces and channel-current attribution",
+    "Campaign chain histories and candidate full window metrics",
+    "Actual server source revision/dirty snapshot and environment",
+    "Full validation battery/ensemble (not run)"
+  ],
+  "decision": "Inspect saved restart-map partials and best campaign window metrics before designing another run; preserve E134 validated independent gait. No H1.2, propulsion, imaging-selection or biological qualification."
+}

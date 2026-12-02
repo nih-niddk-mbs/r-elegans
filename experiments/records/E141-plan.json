@@ -1,6 +1,6 @@
 {
   "experiment": "E141",
-  "status": "planned 2026-11-30; launcher built, not yet executed",
+  "status": "Executed per user report on2026-12-01; failed nominal H1.2, stages3/4 not run; detailed component audit incomplete",
   "recorded_date": "2026-11-30",
   "user_direction": "'You can do a 20 hour run' (2026-11-30), after the E141 build.",
   "parents": "E140 (14 in-band latched NaCl stops; real H1.2 rest window 3e-4 rad; no diacetyl route restarted), E137 (RIS/RIVR excitation and RMDR inhibition restart the latched rest under imposed conductance), E134 base",
@@ -36,5 +36,6 @@
     "propulsion not required"
   ],
   "claims_not_made": "No H1.2 qualification, propulsion, imaging or biological claim.",
-  "stage_order": "S, M (levels), T (+T2), C, 3, 4"
+  "stage_order": "S, M (levels), T (+T2), C, 3, 4",
+  "outcome_record": "experiments/records/E141-server-summary.json"
 }
