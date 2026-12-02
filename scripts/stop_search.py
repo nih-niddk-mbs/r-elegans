@@ -161,14 +161,26 @@ def search_row(cfg, protocol, routes):
     return row
 
 
-def stage0_cfgs():
-    """The E145 one-factor grid plus three seeds near its closest stop-specific configuration (b=3)."""
+def settle_grid():
+    """Settling-speed lever on the E146 best configuration: NCA 0-0.02 at SHK1 -0.04 and -0.02 (E145: NCA +0.02 with SHK1 -0.02 settled in 7.97 s but had no gait)."""
+    base = dict(a=1020., b=[3., 3.75], gain=320.)
+    return [(f'NCA{nca:+.3f}_SHK1{shk:+.2f}', dict(base, knobs=dict({'SHK1': shk}, **({'NCA': nca} if nca else {}))))
+            for shk in (-.04, -.02) for nca in (0., .005, .01, .015, .02)]
+
+
+GRIDS = {'settle': settle_grid}
+
+
+def stage0_cfgs(grid=None):
+    """The E145 one-factor grid plus three seeds near its closest stop-specific configuration (b=3), or a named grid."""
+    if grid:
+        return [(label, gp.mk_cfg(spec['a'], spec['b'], spec['gain'], spec['knobs'])) for label, spec in GRIDS[grid]()]
     extra = [('b4', dict(sd.RECIPE, b=4.)), ('a1020b3', dict(sd.RECIPE, a=1020., b=3.)), ('b3-SHK1-.06', dict(sd.RECIPE, b=3., knobs={'SHK1': -.06}))]
     return [(label, gp.mk_cfg(spec['a'], spec['b'], spec['gain'], spec['knobs'])) for label, spec in sd.variants() + extra]
 
 
-def stage0_rows(routes):
-    return [search_row(cfg, protocol, routes) for _, cfg in stage0_cfgs() for protocol in sd.PROTOCOLS]
+def stage0_rows(routes, grid=None):
+    return [search_row(cfg, protocol, routes) for _, cfg in stage0_cfgs(grid) for protocol in sd.PROTOCOLS]
 
 
 def noise_cfg(cfg, seed):
@@ -323,7 +335,7 @@ def audit(root, check=True):
     scored.sort(key=lambda x: (x['total'] if x['blocked'] is not None else 1e9, x['tag']))
     specific = [x for x in scored if x['specific']]
     stage0 = []
-    for label, cfg in stage0_cfgs():
+    for label, cfg in stage0_cfgs(ed.read(root/'grid.json')['grid'] if (root/'grid.json').exists() else None):
         recs = {p: records.get(row_id(cfg, p)) for p in sd.PROTOCOLS}
         if all(recs.values()):
             stage0.append(sd.config_row(label, recs))
@@ -382,7 +394,8 @@ def run(args):
             return 0
         started = time.monotonic()
         if not (root/'manifest.json').exists():
-            ed.prepare(root, source, lambda template, routes, ids: stage0_rows(routes))
+            ed.prepare(root, source, lambda template, routes, ids: stage0_rows(routes, getattr(args, 'grid', None)))
+            sb.write_json(root/'grid.json', dict(grid=getattr(args, 'grid', None)))
         if ed.read(root/'manifest.json')['source'] != str(source):
             raise ValueError('Continuation source mismatch')
         rr.verify(root)
@@ -409,7 +422,7 @@ def run(args):
         search = Search(routes, evaluate, lambda: time.time() >= end)
         error = None
         try:
-            search.run(stage0_cfgs())
+            search.run(stage0_cfgs(ed.read(root/'grid.json')['grid']))
             stopped = 'allowance' if search.expired() else 'chains finished'
             search.finalize()
         except Exception as exc:
@@ -433,6 +446,7 @@ def main():
     p.add_argument('--source', type=Path, default=ed.SOURCE)
     p.add_argument('--workers', type=int, default=32)
     p.add_argument('--allowance-minutes', type=float, default=ALLOWANCE_MIN)
+    p.add_argument('--grid', choices=sorted(GRIDS), default=None, help='replace stage 0 by a named grid; use --allowance-minutes 0 for a grid-only run')
     p.add_argument('--task-id')
     a = p.parse_args()
     if a.command == 'task':

@@ -16056,3 +16056,21 @@ there, but the claim about local coverage was wrong at the time. The glue test
 (`test_run_glue_writes_receipt_audit_and_search_files`: fake executor, receipt, audit,
 digest, search and allowance files, idempotent relaunch) is now added and passes (6 tests in
 `tests/test_stop_search.py`).
+
+## 2026-12-02 — E147 planned: short settling-speed grid (not executed)
+
+User instruction: "do a short run to make sure it works" after the E146 result. Question:
+does a small NCA step with SHK1 compensation speed the settling of the stop (needs <= 8 s;
+E146 best 10.8 s, rest 2.763e-4 rad) while keeping the gait and the diacetyl-only
+control? Parent: the E146 best configuration a1020, later-edge scales [3, 3.75],
+gain 320 (E134 base via the E141 source run), nothing trained. Grid: NCA 0, +0.005,
++0.010, +0.015, +0.020 at SHK1 -0.04 and -0.02, each x nominal/start-blocked/stop-blocked/
+no-cue = 40 runs; the first configuration (NCA 0, SHK1 -0.04) reproduces the E146 best
+and so checks the setup (expected rest 2.763e-4 rad, stop-blocked keeps the gait). It
+uses the E146 machinery in grid-only mode (`--grid settle --allowance-minutes 0`): no
+search rounds; if any configuration is stop-specific the noise ensemble and audit still
+run. Acceptance: no task errors, hashes verified, no problems; stop-specific as in E146.
+Limits: ten configurations, one seed, interactions beyond this grid untested; probes, not
+parents; no restart, H1.2 or biological claim. Local: 21 focused tests passed (glue
+test now parametrized over the default stage 0 and the settle grid); no server run.
+Command: `sh scripts/launch_settle_grid_mbslnx2.sh` after pulling. Planned, not executed.

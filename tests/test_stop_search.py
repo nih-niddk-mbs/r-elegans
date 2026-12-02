@@ -118,7 +118,8 @@ def test_stage0_matches_the_e145_grid_and_probes_only_the_recipe_cue_pair():
     assert ed.changed_fields(row, dict(row, duration=90.)) == []
 
 
-def test_run_glue_writes_receipt_audit_and_search_files(tmp_path, monkeypatch):
+@pytest.mark.parametrize('grid', [None, 'settle'])
+def test_run_glue_writes_receipt_audit_and_search_files(tmp_path, monkeypatch, grid):
     import argparse
     import numpy as np
     root = tmp_path/'run'
@@ -150,11 +151,11 @@ def test_run_glue_writes_receipt_audit_and_search_files(tmp_path, monkeypatch):
             ss.ed.sb.write_json(run_dir/'results'/(row['id']+'.json'), record)
         return dict(abort_reason=None)
     monkeypatch.setattr(ss.gs, 'execute', fake_execute)
-    args = argparse.Namespace(output_dir=root, source=source, workers=1, allowance_minutes=0., task_id=None)
+    args = argparse.Namespace(output_dir=root, source=source, workers=1, allowance_minutes=0., task_id=None, grid=grid)
     assert ss.run(args) == 0
     receipt = ss.ed.read(root/'receipt.json')
     assert receipt['all_steps_finished'] and receipt['stopped'] == 'allowance' and receipt['error'] is None
     audit = ss.ed.read(root/'audit.json')
-    assert audit['integrity_passed'] and audit['tasks'] == 4*len(ss.stage0_cfgs()) and len(audit['stage0']) == len(ss.stage0_cfgs())
+    assert audit['integrity_passed'] and audit['tasks'] == 4*len(ss.stage0_cfgs(grid)) and len(audit['stage0']) == len(ss.stage0_cfgs(grid))
     assert (root/'digest.md').exists() and (root/'search.json').exists() and (root/'allowance.json').exists()
     assert ss.run(args) == 0
