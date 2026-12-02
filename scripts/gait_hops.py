@@ -340,7 +340,7 @@ def run_task(run_dir, row):
     gains = np.array(ctx['gains'], dtype=float)
     gains[0] = cfg['gain'] * settings.get('gain_mult', 1.)
     if row['protocol'] in ('probe', 'pulse'):
-        world, duration, protocol = gc.make_world(dict(protocol='probe', channel='NaCl'))
+        world, duration, protocol = gc.make_world(dict(protocol='probe', channel=row.get('diagnostic_cue', 'NaCl')))
         duration = diagnostic_duration(row, duration)
     else:
         protocol = bc.case_protocol(row['protocol'])
@@ -359,7 +359,10 @@ def run_task(run_dir, row):
         metrics['rest_h12_range_rad'] = gc.max_range(gc.window_trace(trace, REST_H12_WINDOW[0], REST_H12_WINDOW[1])['dense_joints'])
         record['metrics'] = metrics
     elif row['protocol'] == 'pulse':
-        record['metrics'] = ga.trace_metrics(trace, {k: tuple(v) for k, v in row['windows'].items()}, duration, ga.make_gait_fn(run_ctx), ('late',))
+        record['metrics'] = ga.trace_metrics(trace, {k: tuple(v) for k, v in row['windows'].items()}, duration, ga.make_gait_fn(run_ctx), tuple(row.get('gated', ('late',))))
+        if row.get('record_pre_cue_hash'):
+            t, q = np.asarray(trace['dense_time_s']), np.asarray(trace['dense_joints'])
+            record['diagnostic_pre_cue_sha256'] = hashlib.sha256(np.ascontiguousarray(q[t < 20.]).tobytes()).hexdigest()
     else:
         record['metrics'] = bc.metrics(trace, protocol)
         q, t = np.asarray(trace['dense_joints']), np.asarray(trace['dense_time_s'])

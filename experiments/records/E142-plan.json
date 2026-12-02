@@ -1,0 +1,49 @@
+{
+  "experiment": "E142",
+  "recorded_date": "2026-12-01",
+  "status": "Planned; software verified locally, no server execution evidenced",
+  "authorization": "User said ok after recommendation for a small corrected-duration restart replay before another long optimization.",
+  "question": "Do strong E141 imposed restarts recover a gate-valid gait on complete windows, and does the near-2Hz rhythm settle into band with more time?",
+  "source": "/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run",
+  "parent": "Exact E141 chosen stop a256b6g1000_SHK1-0.0400 applied to the E134 recipe on E071; copy and verify source E071 parameter file by recorded network_sha256. No new parameter search.",
+  "method": {
+    "tasks": "Nine deterministic80s runs: source level0 RIS/RIVR excitation and RMDR inhibition; source level1 RMDL/RIS excitation and RMDR inhibition and RIVR excitation; one stop-only control with no imposed pulse; one same-network no-stop baseline with constant background bath.",
+    "pulse_timing": "Exact source pulse records: level0 at36-38s, level1 at36-40s. Stop cue NaCl20-22s. Source groups, channel knobs and gains remain exact. No random seeds or stochastic perturbations introduced.",
+    "windows": {
+      "pre": [
+        10,
+        20
+      ],
+      "rest": [
+        28,
+        36
+      ],
+      "early": [
+        42,
+        52
+      ],
+      "settled": [
+        60,
+        70
+      ],
+      "late": [
+        70,
+        80
+      ]
+    },
+    "clock": "Same E141 evaluator, body0.002s/neural0.1ms. Preserve original evaluator precision/cast path; no solver or tolerance change. Correct explicit task duration, permit declared diagnostic windows and no-cue control; score all complete windows with the unchanged gait evaluator.",
+    "controls": "No-stop baseline passes every gait window; stop-only holds <=1e-4rad in early/settled/late. All pre-cue raw joint trajectory hashes must match exactly; report rest28-36s separately, do not claim full H1.2 rest-window coverage.",
+    "imposed_restart_gate": "Pre, settled and late gait gates pass, late/pre range >=0.8 and baseline/stop-only/pre-cue controls pass. Original gait band1.62-1.98Hz and regional cycle floors0.003rad unchanged. Early gate is descriptive to measure settling.",
+    "outcome_scope": "Imposed-conductance restart diagnostic only. No sensory start/stop, full H1.2, propulsion or biological qualification even on pass. MedianHz alone does not qualify all region/window frequencies."
+  },
+  "fixed_trainable": "All model/route/channel and physical parameters fixed to source records. No trainable coordinates or bounds changes. Test duration, observation windows and no-stop control condition are the declared changes.",
+  "resources": "Six workers, four physical CPU cores each. Rough10-20min expectation using historical2.5wallsec/simsec rate plus compilation; not a measured guarantee or hard total ceiling. All admitted runs and final audit allowed to finish.",
+  "continuation": "Separate deterministic output folder; source files never overwritten. Exact task/model/input/source hashes retained; completed task results reused. Mid-task computation/JIT would restart; no in-kernel or optimizer resume claim. Source/code mismatch or failed existing result refuses continuation.",
+  "retention": "One small copied E071 model, exact tasks, source hashes, source/environment/argv snapshots, logs and reduced per-window metrics; no full simulation trajectories saved. Raw replay, full neural/current propagation and independent raw gate recomputation unavailable explicitly.",
+  "audit": "After all tasks, verify source/code/assets/input/result hashes, exact task/result identity including duration, fixed route/cfg/pulses, finite reduced metrics, window completeness by declared duration plus worker trace end check, pre-cue trajectory identity, baseline and stop-only controls, late restart gates. Distinguish execution/integrity success from diagnostic behavior success. Capture original E141 failures unchanged.",
+  "commands": {
+    "launch": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_restart_window_replay_mbslnx2.sh",
+    "read_only_report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.replay_gait_restart report --output-dir /home/carsonc/r-elegans-results/restart-window-replay-E141-20261201T032738Z-2120892"
+  },
+  "local_verification": "66focused tests passed in3.52s. Includes mocked-solver full-duration worker, source pulse identity, task planning, control-dependent diagnostic gates, mismatched pre-cue trajectory rejection, missing/truncated-result rejection and read-only report. Shell syntax/diff checks pass. No local full-network or server simulation."
+}

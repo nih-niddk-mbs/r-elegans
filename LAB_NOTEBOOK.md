@@ -15598,3 +15598,34 @@ to both simulator and scorer; invalid/short duration rejected. Local CPU tests:
 Solver mocked in worker regression; no full-network/server simulation performed.
 Original source run and all saved gates remain unchanged. Next experiment should
 be a small fresh complete-window restart check, not another long optimization.
+
+## 2026-12-01 — E142 planned: corrected complete-window restart replay
+
+User authorized the proposed small replay with "ok". Plan:
+`experiments/records/E142-plan.json`. Nine80s deterministic diagnostic runs:
+seven selected E141 imposed pulses, exact same route/channel stop configuration,
+plus a stop-only control and a no-stop same-network baseline. Score pre10-20s,
+early42-52s, settled60-70s, late70-80s; log rest28-36s separately. All parameters
+fixed; no optimization, seeds or gain search. Unchanged gait band/floors; imposed
+restart requires passing pre/settled/late gait, late/pre range>=0.8 and valid
+controls. No sensory start/restart or H1.2 claim. Full late trace needed; fixed
+52s/50s bug is not assumed to be the sole cause of failed E141 gates.
+
+Reuse the original saved source pulse records and verified model, not a reconstructed
+new optimum. New deterministic external folder; source untouched. Atomic task results
+are reused on continuation; changed source/code or existing failed result refuses
+continuation, in-flight task/JIT would restart. Launcher is detached, refuses active
+gait jobs, reports completed existing run without starting it. Six4-core workers,
+rough10-20min expectation, no hard validation cutoff. Parameter/model, inputs,
+code/assets, original source hashes and exact invocation/environment are retained.
+No large trajectory arrays. Per-window reductions and pre-cue trajectory hashes
+are audited; full neural/current propagation and raw replay evidence unavailable.
+
+Worker supports explicit diagnostic cue=None for the no-stop background and
+explicit gated windows; existing rows retain NaCl and late-only defaults. Local
+focused suite66passed in3.52s, including mocked-solver full-duration worker,
+source-preserving task planning and control-dependent audit tests. Shell syntax
+and diff checks passed. No Mac full-network validation or server execution. Command:
+`sh scripts/launch_restart_window_replay_mbslnx2.sh` after pulling. Post-run audit
+is automatic; its integrity/execution flags are separate from imposed restart
+and full H1.2 qualification. Pending until server results are supplied.

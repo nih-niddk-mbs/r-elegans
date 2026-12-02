@@ -1,5 +1,10 @@
 # r-elegans skill repertoire and action-space plan
 
+2026-12-01 E142 planned: nine fixed-model80s restart diagnostic runs, with exact
+E141 pulses, stop-only and no-stop controls. Corrected complete early and later
+settling windows; no fitting or changed gait thresholds. Full H1.2 remains unqualified.
+[Plan and commands](experiments/records/E142-plan.json). Server execution not evidenced.
+
 2026-12-01 E141 completed (user-reported): 18h31m, zero task errors, 32 campaign
 rounds and2383 candidate records; no strict nominal H1.2 or functional candidate.
 The chosen stop has3.016e-4rad rest motion (limit1e-4). Restart maps have0 qualified
