@@ -1,0 +1,20 @@
+{
+  "experiment": "E145",
+  "recorded_date": "2026-12-02",
+  "status": "planned; not executed",
+  "question": "Why is the E141 stop neither deep nor specific: which route scale, gain or channel knob causes (a) the 3e-4 rad rest residual in the H1.2 48-58 s window (criterion 1e-4), (b) the +4% baseline frequency shift to 1.976 Hz (gate 1.62-1.98), and (c) the loss of gait after the 58-60 s diacetyl cue when the stop cue is blocked (E144 audit v3: no-cue keeps the gait, stop-blocked does not)?",
+  "parent": {"source_run": "/home/carsonc/r-elegans-results/gait-restart-20261201T032738Z-2120892/run", "stop_recipe": {"a": 256, "b": 6, "gain": 1000, "knobs": {"SHK1": -0.04}}},
+  "fixed": "all network parameters; configurations are probes on the verified E134 base, nothing trained, no seeds",
+  "trainable_parameters": [],
+  "design": {
+    "protocols_per_configuration": ["nominal", "start-blocked", "stop-blocked", "no-cue"],
+    "configurations": "15 one-factor-at-a-time: unmodified base (a=1, b=1, no knobs); the recipe; a in 1/16/64; b in 1/3/5; gain in 100/300/3000; knobs none, SHK1-0.02, KCNL-0.02+SHK1-0.02, NCA+0.02+SHK1-0.02",
+    "tasks": 60,
+    "saved_reductions": "recipe stop-blocked and no-cue only: 0.05 s voltage/release at every stop-route node and chemical conductance/current at RIS, RIVR, RMDL, RMDR; their difference isolates the diacetyl-only response by hop level"
+  },
+  "stop_specific_definition": "pre-cue active window passes the gait gate, H1.2 rest window range <= 1e-4 rad, no-cue and stop-blocked keep the gait in every active window, identical pre-cue trajectory hashes",
+  "command": "sh scripts/launch_stop_diagnostic_mbslnx2.sh",
+  "report_command": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.stop_diagnostic report --output-dir /home/carsonc/r-elegans-results/stop-diagnostic-E145",
+  "acceptance": {"execution": "all 60 results ok, manifest/source/input hashes verified, drive files hash-verified, no problems", "interpretation": "diagnostic only; no behavior promotion, no fitting, no restart or H1.2 claim"},
+  "limits": ["One-factor-at-a-time variants; interactions untested", "A stop-specific configuration found here is a probe, not a trained or qualified parent", "Raw trajectories not retained", "Server execution not yet evidenced"]
+}

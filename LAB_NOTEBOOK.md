@@ -15853,3 +15853,58 @@ final-hop-only edge scaling or alternative input routes; measure persistence of 
 evoked drive; strict-stop and baseline-gait decoupling. Not claimed: sensory restart,
 H1.2, biological fidelity. Raw trajectories unavailable by design. All results
 single-seed and deterministic.
+
+### E144 audit v3 addendum (user-pasted `reaudit` + `report`, same run, no new simulation)
+
+Audit v3 (`audit_v3.json`, `receipt_v3.json`): 102 results, integrity true, no
+problems. The added fields show two facts that E144's first summary could not.
+(1) Baseline entanglement: no-cue keeps the gait in all three active windows
+(30-40, 68-78, 78-88 s: 1.9763 Hz, cycle ratios 1.003/1.000/1.001, gate passes).
+The stop-blocked run keeps it before the cues (30-40 s) and loses it after the
+58-60 s diacetyl cue: ranges 1.85e-4 rad (68-78 s) and 4.5e-6 rad (78-88 s), no
+measurable frequency, gate fails. The stop cue is absent in that run, so the diacetyl
+start cue alone silences the gait of the E141 recipe network; the "start" cue
+acts as a stop when the worm is moving. That is the same control-specificity
+failure E143 reported, reproduced on the E141 recipe in a deterministic
+single-configuration run. Mechanism not yet identified (candidates: the
+strengthened ASE stop route or the SHK1 shift also respond to the diacetyl-driven
+network state; a bistable gait collapsing on any 2 s perturbation; the base network
+itself).
+(2) Rest depth: the stop-only H1.2 rest window (48-58 s) holds 3.2e-4 rad for the
+recipe, 3.2x the 1e-4 criterion, matching E140/E141 (2.8-3.1e-4). Start-route
+scaling on the RIS/RMDL/RMDR routes changes it before the start cue, from 1.4e-5 to
+3.7e-4 rad; seven settings are below 1e-4 (RMDL/RMDR a64 b8 and a1 b8, 1.4e-5..3.4e-5;
+RIS/RMDL/RMDR a256 b1, 7.8e-5..8.7e-5), so those routes alter the stopped state
+itself (RIVR routes stay near 3.2e-4). Whether their first active window stays in
+band was not in the digest. With the start cue the late windows move 5-1000x
+more than the blocked run (1e-6..4e-6 rad against 1e-9..1e-7) but stay four
+orders below the 0.04 rad gait amplitude and below the 1e-4 movement criterion:
+no restart in any configuration. Best-margin summary, as E144 above: RMDL 1.8e-2
+(2.18e-2 nS s), RMDR 9.2e-3, RIS 2.1e-3, RIVR 1.6e-3.
+Not claimed: the cause of the collapse; any restart; H1.2.
+Decision (user: "work on stop"): E145 diagnostic below, then a targeted stop search
+only if it identifies a controllable cause.
+
+## 2026-12-02 — E145 planned: stop depth and specificity diagnostic (not executed)
+
+User instruction: "work on stop". Plan: `experiments/records/E145-plan.json`.
+Question: which route scale, gain or channel knob causes the 3e-4 rad rest residual,
+the +4% frequency shift (1.976 Hz, 0.004 Hz under the gate) and the diacetyl-only
+collapse of the gait? Parent: E141 recipe (a=256, b=6, gain=1000, SHK1 -0.04) on the
+E134 base; nothing trained, no seeds. Sixty 90 s H1.2 runs: 15 one-factor-at-a-time
+configurations (unmodified base, the recipe, a 1/16/64, b 1/3/5, gain 100/300/3000,
+four knob sets) x nominal, start-blocked, stop-blocked, no-cue. For the recipe the
+stop-blocked and no-cue runs also save 0.05 s voltage/release at every stop-route node
+and drive at RIS/RIVR/RMDL/RMDR, so the diacetyl-only response is differenced by hop
+level. Stop-specific means: pre-cue gait in band, rest <= 1e-4 rad, no-cue and
+stop-blocked keep the gait in every active window, identical pre-cue hashes.
+Acceptance: all 60 results ok, hashes and drive files verified, no problems; the
+digest reports rest depth, latency, headroom, diacetyl silencing and the hop profile
+per configuration. Diagnostic only: no fitting, restart, H1.2 or biological claim;
+one-factor variants leave interactions untested; a stop-specific probe would not be a
+trained or qualified parent. Software: `scripts/stop_diagnostic.py`, launcher
+`scripts/launch_stop_diagnostic_mbslnx2.sh`, `tests/test_stop_diagnostic.py`;
+`scripts/evoked_drive.py` generalized (reusable prepare/run/reaudit, `make_probe`).
+Local: 50 focused tests passed on the Mac (E144, E145, gait hops, restart);
+no full-network or server run. Command:
+`sh scripts/launch_stop_diagnostic_mbslnx2.sh` after pulling. Planned, not executed.

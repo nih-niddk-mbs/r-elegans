@@ -58,7 +58,7 @@ def read(path):
 
 def changed_fields(task, record):
     """Task fields the saved record does not reproduce; H1.2 rows carry a duration placeholder that the worker replaces by the protocol length."""
-    skip = {'duration'} if task.get('kind') in ('drive', 'entangle') else set()
+    skip = {'duration'} if task.get('kind') in ('drive', 'entangle', 'stop-diag') else set()
     return sorted(k for k, v in task.items() if k not in skip and record.get(k) != v)
 
 
@@ -225,17 +225,19 @@ def dose_tasks(template, ids):
     return tasks + [stop_only, no_stop]
 
 
+def make_probe(route, route_target):
+    levels = levels_of(route) if route else []
+    return dict(targets=[n for n, _ in SITES], polarity=dict(SITES), nodes=sorted({n for level in levels for n in level}), step_s=STEP_S,
+                route_target=route_target, levels=levels)
+
+
 def drive_tasks(stop_cfg, routes, ids):
     """Stop recipe alone, plus every start route (target x a x b), each as nominal and start-blocked; and the two entanglement controls."""
     targets = [n for n, _ in SITES]
-    polarity = dict(SITES)
     rows = []
 
     def add(cfg, route_target):
-        route = routes.get(route_target) if route_target else None
-        nodes = sorted({n for level in levels_of(route) for n in level}) if route else []
-        probe = dict(targets=targets, polarity=polarity, nodes=nodes, step_s=STEP_S, route_target=route_target,
-                     levels=levels_of(route) if route else [])
+        probe = make_probe(routes.get(route_target) if route_target else None, route_target)
         for protocol in ('nominal', 'start-blocked'):
             row = gp.make_row('E144', protocol, cfg, routes)
             row.update(kind='drive', drive_probe=probe, route_target=route_target)
@@ -274,7 +276,7 @@ def save_reduction(run_dir, row, trace, run_ctx, params, masks):
 
 # ---------------------------------------------------------------- preparation and audit
 
-def prepare(root, source):
+def prepare(root, source, build=None):
     base_tasks, hashes = rr.tasks_from_source(source)
     for name in ('restart.json', 'inputs.json', 'models.json', 'budget_receipt.json'):
         hashes[str(source/name)] = sb.digest(source/name)
@@ -294,7 +296,7 @@ def prepare(root, source):
     template = next(t for t in base_tasks if t['id'] == 'stop-only')
     routes = gp.build_routes(masks)
     routes['RMDL'] = gp.path_by_hop(masks, 'AWA', 'RMDL')
-    tasks = dose_tasks(template, masks['ids']) + drive_tasks(template['cfg'], routes, masks['ids'])
+    tasks = build(template, routes, masks['ids']) if build else dose_tasks(template, masks['ids']) + drive_tasks(template['cfg'], routes, masks['ids'])
     ge.write_tasks(root, tasks)
     sb.write_json(root/'tasks.json', tasks)
     code = {str(p): sb.digest(p) for parent in ('scripts', 'r_elegans') for p in (REPO/parent).rglob('*.py')}
@@ -454,7 +456,8 @@ def markdown(result):
 
 # ---------------------------------------------------------------- run
 
-def run(args):
+def run(args, module=MODULE, build=None, audit_fn=None, markdown_fn=None, phase='E144-evoked-drive'):
+    audit_fn, markdown_fn = audit_fn or audit, markdown_fn or markdown
     root, source = args.output_dir.resolve(), args.source.resolve()
     if root == source or source in root.parents or root in source.parents:
         raise ValueError('A separate output directory is required')
@@ -466,11 +469,11 @@ def run(args):
             return 0
         started = time.monotonic()
         if not (root/'manifest.json').exists():
-            prepare(root, source)
+            prepare(root, source, build)
         if read(root/'manifest.json')['source'] != str(source):
             raise ValueError('Continuation source mismatch')
         rr.verify(root)
-        capture_run_record(root, REPO, vars(args), phase='E144-evoked-drive')
+        capture_run_record(root, REPO, vars(args), phase=phase)
         tasks = read(root/'tasks.json')
         for task in tasks:
             path = root/'results'/(task['id']+'.json')
@@ -479,10 +482,10 @@ def run(args):
                 if row.get('status') != 'ok' or changed_fields(task, row):
                     raise ValueError('Existing failed/changed result; inspect without overwriting '+task['id'])
         sb.write_json(root/'receipt.json', dict(status='running', all_steps_finished=False, audit_complete=False, tasks_planned=len(tasks)))
-        state = gs.execute(root, tasks, MODULE, sb.cpu_groups(args.workers), float('inf'), False, started)
-        result = audit(root)
+        state = gs.execute(root, tasks, module, sb.cpu_groups(args.workers), float('inf'), False, started)
+        result = audit_fn(root)
         sb.write_json(root/'audit.json', result)
-        (root/'digest.md').write_text(markdown(result))
+        (root/'digest.md').write_text(markdown_fn(result))
         receipt = dict(status='finished', elapsed_minutes=(time.monotonic()-started)/60, all_steps_finished=result['execution_complete'] and result['integrity_passed'],
                        audit_complete=True, abort_reason=state['abort_reason'], behavior_qualified=False)
         sb.write_json(root/'receipt.json', receipt)
@@ -494,16 +497,16 @@ def audit_versions(root):
     return sorted(int(p.stem.split('_v')[1]) for p in Path(root).glob('audit_v*.json'))
 
 
-def reaudit(root):
+def reaudit(root, audit_fn=None, markdown_fn=None, audit_files=('scripts/evoked_drive.py',)):
     """Further audit of finished results; earlier audit/receipt files are kept and a new numbered version is written."""
     root = Path(root)
     version = (audit_versions(root) or [1])[-1] + 1
-    changed = verify_for_reaudit(root)
-    result = audit(root, check=lambda r: None)
+    changed = verify_for_reaudit(root, audit_files)
+    result = (audit_fn or audit)(root, check=lambda r: None)
     result['reaudit'] = dict(version=version, code_files_changed_since_run=changed,
-                             reason='v2: first audit rejected the worker-replaced duration placeholder of all H1.2 tasks; later versions add digest fields only')
+                             reason='audit logic changed after the run; results, inputs and worker code unchanged (v2 of E144: first audit rejected the worker-replaced duration placeholder)')
     sb.write_json(root/f'audit_v{version}.json', result)
-    (root/f'digest_v{version}.md').write_text(markdown(result))
+    (root/f'digest_v{version}.md').write_text((markdown_fn or markdown)(result))
     first = read(root/'receipt.json')
     receipt = dict(status='finished', all_steps_finished=result['execution_complete'] and result['integrity_passed'], audit_complete=True, behavior_qualified=False,
                    first_receipt_elapsed_minutes=first.get('elapsed_minutes'), audit_version=version)
