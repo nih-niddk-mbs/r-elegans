@@ -363,6 +363,9 @@ def run_task(run_dir, row):
     trace = sb.make_run(run_ctx, settings.get('dt', .002), settings.get('brain', .1), 0., settings.get('held', False), diagnostic_membrane=membrane)(params, np.linspace(0, duration, 121), gains)
     record = dict(row, edges_flipped=int(flip.sum()), duration=duration)
     record.update(checkpoint)
+    if row.get('drive_probe'):
+        from scripts import evoked_drive as ed
+        record['drive'] = ed.save_reduction(run_dir, row, trace, run_ctx, params, masks)
     if row.get('save'):
         (Path(run_dir)/'trajectories').mkdir(exist_ok=True)
         np.savez_compressed(Path(run_dir)/'trajectories'/f"{row['id']}.npz", dense_time_s=np.asarray(trace['dense_time_s']), dense_joints=np.asarray(trace['dense_joints']))

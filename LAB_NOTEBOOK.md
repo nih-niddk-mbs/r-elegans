@@ -15755,3 +15755,46 @@ current attribution unavailable by declared retention;300s/noise/propulsion and
 biological qualification not performed. Complete saved audit remains authoritative
 external evidence; reported aggregate integrity is distinguished from successful
 behavior and independent local raw-data verification.
+
+## 2026-12-02 — E144 planned: imposed-dose map, evoked sensory drive and baseline entanglement
+
+User asked to implement the post-E143 suggestions. Plan:
+`experiments/records/E144-plan.json`. Question: how large is the drive a diacetyl
+start cue actually delivers to RIS, RIVR, RMDL and RMDR on the verified E141/E142
+stopped network, relative to the smallest imposed conductance dose that restarts
+the gait (E142: 1 nS x 4 s), and does the stop recipe by itself change the baseline
+gait (E143's stop-blocked baseline control failed)?
+
+Parent: E141 source run and its verified E071-derived model (hash-checked copy);
+stop recipe a=256, b=6, gain=1000, SHK1=-0.04. Fixed: all parameters; trainable: none;
+no seeds or search. Planned 102 deterministic runs, twelve 4-core workers:
+(D) 50 imposed-dose runs, 80 s, onset 36 s, RIS/RIVR/RMDL excite and RMDR inhibit x
+0.1/0.3/1 nS x 1/2/4/8 s, plus stop-only and no-stop controls; restart = pre,
+settled and late gait gates pass, late/pre range >= 0.8, controls and pre-cue hash
+valid; output = smallest restarting strength x duration per site. (V) 50 runs of the
+H1.2 nominal protocol on the stop recipe alone and with a diacetyl start route (target
+RIS/RIVR/RMDL/RMDR, hop-1 scale 1/64/256, later-hop scale 1/8), each with and without
+the start cue; the worker saves 0.05 s reductions of target voltage, excitatory and
+inhibitory chemical conductance, chemical/gap current and route-node voltage/release;
+the audit differences cue minus blocked (identical pre-start trajectory hashes
+required) and reports evoked dose (nS s) over 2/4/8/12 s, peak voltage change,
+charge, evoked/threshold margin and response by hop level. (E) two runs (no cue,
+stop cue blocked) compared with the E134 base (1.9011 Hz, cycles
+0.003460/0.040163/0.012908 rad). The audit writes `audit.json` and a compact
+`digest.md` (dose map per site, evoked-drive table per route, hop attenuation,
+entanglement) so follow-ups need no extra requests. The route set depends on whether
+a chemical path AWA->RMDL exists within the hop limit; fewer tasks are planned
+then, recorded in `tasks.json`.
+
+Acceptance: execution and integrity complete (hashes, drive files, pre-start identity);
+interpretation is diagnostic only: no behavior promotion, no fitting, no sensory
+start/stop or H1.2 claim. Limits: first-order margin (square imposed pulses versus
+spread evoked drive); one stop recipe and onset; raw trajectories not retained;
+server execution not evidenced; this entry is planned. Software: new
+`scripts/evoked_drive.py`, a default-off hook in `scripts/gait_hops.py::run_task`
+(only rows with `drive_probe`), launcher `scripts/launch_evoked_drive_mbslnx2.sh`,
+tests `tests/test_evoked_drive.py` (hand-computed drive on a toy network, task
+envelope, evoked/threshold arithmetic, synthetic audit with tamper detection, mocked
+worker hook). Local focused suites (evoked drive, gait hops, gait restart, E142
+replay) passed on the Mac; no Mac full-network run and no server execution. Command
+after pulling: `sh scripts/launch_evoked_drive_mbslnx2.sh`.
