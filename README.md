@@ -1,12 +1,14 @@
 # r-elegans
 
-2026-12-01 E143 planned: up to8hours of sensory restart optimization on the E142
-stop network, targeting four verified restart sites. Every candidate has a paired
-start-blocked control; continuously moving shortcuts are ineligible. Preserve
-baseline gait, improve stopping depth and repeating gait recovery, then finish
-cue/control/causal-group/refinement validation and audit without a cutoff.
-Small parameter checkpoints/optimizer/logs retained; no full trajectories or new
-behavior promotion. [Plan and launch](experiments/records/E143-plan.json).
+2026-12-02 E143 completed (user-reported):484.54min,635paired cue/control
+candidates over55rounds;247eligible, no strict nominal start/stop pass. Execution,
+integrity and final audit complete with no reported problems. Best candidate
+preserves initial gait and late stop-only rest, but has0passing restart windows;
+early rest2.352e-4rad exceeds1e-4limit. Top start-route scales are1/1, not a learned
+restart pathway. The fallback validation panel fails all positive cases. Half-step
+differences are within declared tolerances but behavior fails at both resolutions.
+No promotion; inspect delivered sensory drive and paired-window failures before
+another long fit. [Outcome](experiments/records/E143-server-summary.json).
 
 2026-12-01 E142 completed (user-reported):9cases in7.66min; audit/integrity and
 baseline/stop-only/pre-cue hash controls pass. All four1nS4s restart pulses

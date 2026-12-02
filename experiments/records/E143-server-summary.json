@@ -1,0 +1,433 @@
+{
+  "experiment": "E143",
+  "recorded_date": "2026-12-02",
+  "run": "/home/carsonc/r-elegans-results/sensory-restart-search-E143",
+  "evidence": {
+    "kind": "User attachment containing read-only sensory_restart_search report; no direct server artifact retrieval or forward recheck.",
+    "attachment_sha256": "f0bb07b63d9c41e17be332652a7f637ff2a2fb95ae9ea6a9e06f5d195ec32ce0"
+  },
+  "receipt": {
+    "all_steps_finished": true,
+    "audit_complete": true,
+    "behavior_promoted": false,
+    "elapsed_minutes": 484.5360121801185,
+    "integrity_passed": true,
+    "optimization_minutes": 480.0,
+    "pairs_completed": 635,
+    "sensorimotor_panel_passed": false,
+    "status": "finished",
+    "strict_nominal_passes": 0
+  },
+  "progress": {
+    "best": [
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__4eba477b904bea931938bd49__start-blocked",
+        "cfg": {
+          "a": 2048.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RIVR+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325685819171767,
+        "nominal_id": "E143__4eba477b904bea931938bd49__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023520324527574743,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__a56732f9a780773d6a824764__start-blocked",
+        "cfg": {
+          "a": 2048.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RMDR-"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325685819171767,
+        "nominal_id": "E143__a56732f9a780773d6a824764__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023520324527574743,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__91ed7b760e601bc7f035dc99__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "CCA1": -0.01,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 0.5,
+            "target": "RIS+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325985955364203,
+        "nominal_id": "E143__91ed7b760e601bc7f035dc99__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023536584786011672,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__9410cdbb6952f8d19894a12b__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "CCA1": -0.01,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RIVR+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.327482503938853,
+        "nominal_id": "E143__9410cdbb6952f8d19894a12b__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023617830122447947,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      }
+    ],
+    "completed_pairs": 635,
+    "eligible_pairs": 247,
+    "phase": "audit",
+    "remaining_optimization_minutes": 0.0,
+    "rounds": 55,
+    "strict_nominal": 0
+  },
+  "reported_audit": {
+    "audit_complete": true,
+    "behavior_promoted": false,
+    "best_pairs": [
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__4eba477b904bea931938bd49__start-blocked",
+        "cfg": {
+          "a": 2048.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RIVR+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325685819171767,
+        "nominal_id": "E143__4eba477b904bea931938bd49__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023520324527574743,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__a56732f9a780773d6a824764__start-blocked",
+        "cfg": {
+          "a": 2048.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RMDR-"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325685819171767,
+        "nominal_id": "E143__a56732f9a780773d6a824764__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023520324527574743,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__91ed7b760e601bc7f035dc99__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "CCA1": -0.01,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 0.5,
+            "target": "RIS+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.325985955364203,
+        "nominal_id": "E143__91ed7b760e601bc7f035dc99__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023536584786011672,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__9410cdbb6952f8d19894a12b__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "CCA1": -0.01,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RIVR+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.327482503938853,
+        "nominal_id": "E143__9410cdbb6952f8d19894a12b__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023617830122447947,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__3838826205bc724b053c4467__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "CCA1": -0.01,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RMDR-"
+          }
+        },
+        "eligible": true,
+        "loss": 19.327482503938853,
+        "nominal_id": "E143__3838826205bc724b053c4467__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023617830122447947,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      },
+      {
+        "baseline_passed": true,
+        "blocked_id": "E143__5bf55e71918b6a3cf029d3b7__start-blocked",
+        "cfg": {
+          "a": 1024.0,
+          "b": 6.0,
+          "gain": 500.0,
+          "knobs": {
+            "CCA1": -0.02,
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 0.5,
+            "target": "RIS+"
+          }
+        },
+        "eligible": true,
+        "loss": 19.327483300597606,
+        "nominal_id": "E143__5bf55e71918b6a3cf029d3b7__nominal",
+        "pre_start_identity_passed": true,
+        "rest_range_rad": 0.00023617873446434706,
+        "restart_windows_passed": 0,
+        "stop_only_holds": true,
+        "strict_nominal_passed": false
+      }
+    ],
+    "eligible_pairs": 247,
+    "execution_complete": true,
+    "experiment": "E143",
+    "integrity_passed": true,
+    "manifest_sha256": "5dd0d06418a550e61aca0600be189492b7625641d6bc0d126e0876e249a71026",
+    "optimizer_sha256": "0c906437b88397140762b29cb59ff7de1748b935601e0037c295b56c4a9688e0",
+    "pairs_completed": 635,
+    "problems": [],
+    "selection": [
+      {
+        "battery": {
+          "all_negative": true,
+          "all_positive": false,
+          "all_specific": false,
+          "battery_passed": false,
+          "complete": true,
+          "negatives": {
+            "chemical-blocked": true,
+            "held-voltage": true,
+            "no-cue": true,
+            "start-blocked": true,
+            "stop-blocked": true
+          },
+          "positives": {
+            "body-half": false,
+            "dose-high": false,
+            "dose-low": false,
+            "long-rest": false,
+            "neural-half": false,
+            "nominal": false,
+            "onset-shift": false,
+            "redundant": false,
+            "repeat": false
+          },
+          "scope": "Cue panel; causal groups and numerical refinements reported separately",
+          "specificity": {
+            "chemical-blocked": true,
+            "no-cue": true,
+            "start-blocked": false,
+            "stop-blocked": true
+          }
+        },
+        "causal_groups": [],
+        "cfg": {
+          "a": 2048.0,
+          "b": 6.0,
+          "gain": 250.0,
+          "knobs": {
+            "IRK": -0.01,
+            "SHK1": -0.04
+          },
+          "noise": null,
+          "start": {
+            "a": 1.0,
+            "b": 1.0,
+            "target": "RIVR+"
+          }
+        },
+        "checkpoint": "/home/carsonc/r-elegans-results/sensory-restart-search-E143/checkpoints/E143__4eba477b904bea931938bd49__nominal.npz",
+        "checkpoint_sha256": "8e670438308606b4525bbe79853295dac902d0f1a9fc4e5b2eca5a246bda483e",
+        "held_voltage_no_cycles": true,
+        "negative_baseline_preserved": {
+          "chemical-blocked": true,
+          "no-cue": true,
+          "stop-blocked": false
+        },
+        "refinement": [
+          {
+            "amplitude_max_difference_rad": 6.265224254844298e-05,
+            "case": "neural-half",
+            "frequency_max_difference_hz": 0.022623069498070247,
+            "passed": false,
+            "rest_max_difference_rad": 2.0708317264514498e-06
+          },
+          {
+            "amplitude_max_difference_rad": 2.895004841213522e-06,
+            "case": "body-half",
+            "frequency_max_difference_hz": 0.0,
+            "passed": false,
+            "rest_max_difference_rad": 2.204282373019506e-07
+          }
+        ],
+        "sensorimotor_panel_passed": false
+      }
+    ],
+    "sensorimotor_panel_passed": false,
+    "stop_reason": "Optimization allowance ended admission",
+    "strict_nominal_passes": 0,
+    "unavailable": [
+      "No raw trajectories or full channel-current attribution; per-window reductions retained",
+      "No300s/noise ensemble; no propulsion, imaging or biological qualification",
+      "No in-kernel restart or optimizer/reboot recovery drill; completed paired tasks/checkpoints reused"
+    ]
+  },
+  "component_interpretation": {
+    "completed_pairs": 635,
+    "eligible_pairs": 247,
+    "search_rounds": 55,
+    "strict_nominal_passes": 0,
+    "best_early_rest_rad": 0.00023520324527574743,
+    "rest_limit_rad": 0.0001,
+    "rest_limit_factor": 2.352032452757474,
+    "best_restart_windows_passed": 0,
+    "best_start_route_scales": {
+      "a": 1.0,
+      "b": 1.0,
+      "target": "RIVR+"
+    },
+    "declared_refinement_differences_within_tolerance": true,
+    "refinement_verdict_explanation": "The software requires each refined behavior to control_pass as well as agree numerically. Small discrepancies do not establish controllability; False here does not alone indicate timestep instability.",
+    "target_label_caution": "Top RIVR+/RMDR- candidates have start scales1/1; no start-path strengthening is applied. Equal scores do not show learned distinct restart controllers."
+  },
+  "decision": "Record failure; preserve E134/E142 independent gait/imposed-restart evidence and E143 parameter/checkpoint/log artifacts. Before another long optimization, inspect paired-window failures and quantify sensory-evoked voltage/conductance at verified restart cells against effective imposed pulses. No behavior promotion or new run.",
+  "unavailable_in_pasted_report": [
+    "Detailed parameter_checks and complete result/model hash maps (omitted by compact report; automatic audit reports integrity passed)",
+    "Full search distribution of restart versus baseline/stop-control failures; only leading pairs shown",
+    "Actual per-window measurements for selected nominal/start-blocked/stop-blocked cases",
+    "Full raw trajectories/current attribution intentionally not retained",
+    "No300s/noise ensemble or biological/propulsion qualification",
+    "Exact server source/environment snapshots remain external"
+  ]
+}

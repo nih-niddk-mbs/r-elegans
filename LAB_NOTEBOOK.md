@@ -15713,3 +15713,45 @@ after pulling. Read-only `python -m scripts.sensory_restart_search report
 E143 final pre-push verification after selected-copy audit additions:79focused
 tests pass in4.46s. Plan JSON, launcher shell syntax and git diff checks pass.
 No server job started locally; user receives the launch command after push.
+
+## 2026-12-02 — E143 completed: paired search fails sensory restart
+
+Evidence: user-pasted read-only report attachment; SHA and exact reported receipt,
+progress and compact audit recorded in experiments/records/E143-server-summary.json.
+Run: /home/carsonc/r-elegans-results/sensory-restart-search-E143. No direct server
+artifact retrieval or local forward simulation. Finished484.5360121801185min with
+480min optimization allowance; complete execution/integrity/audit, no problems.
+635pairs,55rounds,247eligible,0strict nominal passes; behavior_promoted=false.
+Search ended admission on time; final validation/audit completed without a kill.
+
+Best eligible pair: stop a2048b6g250, IRK-0.01 SHK1-0.04, start RIVR+ at1/1
+(identical top RMDR- at1/1); baseline and pre-start identity pass, late start-blocked
+control holds, early rest0.00023520324527574743rad (2.352times1e-4limit), zero passing
+restart windows. Start factors1/1 apply no strengthening; labels are not learned
+control pathways. Top6pairs all have0restart windows. This does not establish
+that no other tested, ineligible pair showed partial motion; distribution unseen.
+No percent improvement versus E142 is claimed across differing protocol windows.
+
+Fallback final panel: complete, every positive fails; negative control_passed
+flags fail as intended, but start-blocked specificity and stop-blocked baseline
+preservation fail, so no control claim. Held-voltage cycles absent. No causal group
+credited because nominal control fails. Neural-half amplitude/frequency/rest
+max differences6.2652e-5rad/0.022623Hz/2.0708e-6rad; body-half2.8950e-6rad/0Hz/
+2.2043e-7rad. All within prospective0.0003rad/0.03Hz/0.000025rad tolerances, but
+refinement passed=false requires control_passed too: these flags alone do not
+show numerical instability. Parameter reconstruction/hash audit reported passed;
+individual parameter_checks and hash maps omitted by compact report, not directly
+reviewed here. Selected diagnostic checkpointSHA
+8e670438308606b4525bbe79853295dac902d0f1a9fc4e5b2eca5a246bda483e;
+manifest5dd0d06418a550e61aca0600be189492b7625641d6bc0d126e0876e249a71026;
+optimizer0c906437b88397140762b29cb59ff7de1748b935601e0037c295b56c4a9688e0.
+
+Decision: do not repeat the same broad optimization. Obtain compact saved-window
+and failure-distribution data; next prospective diagnostic should compare actual
+sensory-evoked target drive with the effective1nS4s imposed restart input on the
+verified E142 network. Preserve E134/E142 independent milestones and E143 weights,
+optimizer/RNG and logs. No new training launched. Raw neural/body trajectories and
+current attribution unavailable by declared retention;300s/noise/propulsion and
+biological qualification not performed. Complete saved audit remains authoritative
+external evidence; reported aggregate integrity is distinguished from successful
+behavior and independent local raw-data verification.

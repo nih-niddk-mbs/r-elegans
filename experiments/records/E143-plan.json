@@ -1,7 +1,7 @@
 {
   "experiment": "E143",
   "recorded_date": "2026-12-01",
-  "status": "Planned; implemented/software-tested locally, no server execution evidenced",
+  "status": "Completed per user-reported server output2026-12-02;635pairs, clean execution/integrity audit, no strict nominal or sensorimotor-panel pass",
   "authorization": "User: make an8hour run after E142 verified four imposed restarts on the route-modified network.",
   "question": "Can a2s diacetyl cue restart an actually stopped worm through existing sign-consistent routes to E142-verified targets, while preserving baseline gait and meeting the original stopping deadline?",
   "parent": {
@@ -38,5 +38,6 @@
     "launch": "cd /home/carsonc/github/r-elegans && git pull --ff-only && sh scripts/launch_sensory_restart_search_mbslnx2.sh",
     "read_only_report": "/home/carsonc/miniconda3/envs/r-elegans/bin/python -m scripts.sensory_restart_search report --output-dir /home/carsonc/r-elegans-results/sensory-restart-search-E143"
   },
-  "local_verification": "Final79focused tests passed in4.46s. Coverage: continuous-motion shortcut rejection, graded rest versus hard gates, cycle-based loss, pre-start identity, full-precision task IDs, bounded coupled proposals, durable task-pair continuation, independent parameter reconstruction, real asset serialization round trip without forward dynamics, full synthetic final control/audit pipeline, selected copy identities and controller-mask/export ordering. Shell syntax/JSON/diff checks pass. No local full-network or server simulation."
+  "local_verification": "Final79focused tests passed in4.46s. Coverage: continuous-motion shortcut rejection, graded rest versus hard gates, cycle-based loss, pre-start identity, full-precision task IDs, bounded coupled proposals, durable task-pair continuation, independent parameter reconstruction, real asset serialization round trip without forward dynamics, full synthetic final control/audit pipeline, selected copy identities and controller-mask/export ordering. Shell syntax/JSON/diff checks pass. No local full-network or server simulation.",
+  "outcome_record": "experiments/records/E143-server-summary.json"
 }
