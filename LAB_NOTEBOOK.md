@@ -16045,3 +16045,14 @@ grid on the settling-speed lever, NCA +0.005 to +0.015 with SHK1 compensation, o
 a1020 [3, 3.75] gain 320, with all four protocols, and a check of what sets the settling
 time. The H1.2 rest window and the 1e-4 criterion are user-defined and are not changed
 here.
+
+### 2026-12-02 correction to the E146 planned entry
+
+The E146 plan above said the local tests covered "the run glue with a fake executor". That
+test was not in the repository when the plan was pushed: an earlier terminal append of it was
+garbled and I did not re-check the test count (5 tests, not 6). The search itself was
+verified by the E146 server run (640 tasks, no problems), so the production path was exercised
+there, but the claim about local coverage was wrong at the time. The glue test
+(`test_run_glue_writes_receipt_audit_and_search_files`: fake executor, receipt, audit,
+digest, search and allowance files, idempotent relaunch) is now added and passes (6 tests in
+`tests/test_stop_search.py`).

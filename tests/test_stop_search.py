@@ -116,3 +116,45 @@ def test_stage0_matches_the_e145_grid_and_probes_only_the_recipe_cue_pair():
     row = ss.search_row(gp.mk_cfg(**sd.RECIPE), 'stop-blocked', routes())
     assert row['id'] == ss.row_id(gp.mk_cfg(**sd.RECIPE), 'stop-blocked') and 'drive_probe' in row
     assert ed.changed_fields(row, dict(row, duration=90.)) == []
+
+
+def test_run_glue_writes_receipt_audit_and_search_files(tmp_path, monkeypatch):
+    import argparse
+    import numpy as np
+    root = tmp_path/'run'
+    source = tmp_path/'source'
+    source.mkdir()
+    (root/'results').mkdir(parents=True)
+
+    def fake_prepare(r, src, build):
+        ss.ed.sb.write_json(r/'manifest.json', dict(source=str(src), source_hashes={}, code_hashes={}, input_hashes={}))
+        ss.ed.sb.write_json(r/'tasks.json', build(None, routes(), None))
+    monkeypatch.setattr(ss.ed, 'prepare', fake_prepare)
+    monkeypatch.setattr(ss.rr, 'verify', lambda r: None)
+    monkeypatch.setattr(ss.ed.ga, 'prepare', lambda r, v: {'ids': []})
+    monkeypatch.setattr(ss.gp, 'build_routes', lambda masks: routes())
+    monkeypatch.setattr(ss.sb, 'cpu_groups', lambda n: [[0]])
+    monkeypatch.setattr('scripts.experiment_records.capture_run_record', lambda *a, **k: None)
+    t = np.arange(0., 90., .05)
+
+    def fake_execute(run_dir, rows, module, cpu, end, retry, started):
+        for row in rows:
+            record = dict(row, status='ok', duration=90., pre_cue_joints_sha256='h', metrics=dict(landscape(row['cfg'], row['protocol']), transition_latencies=[dict(settled_stop_latency_s=5.)]))
+            if 'drive_probe' in row:
+                n = len(row['drive_probe']['nodes'])
+                path = run_dir/'drive'/(row['id']+'.npz')
+                path.parent.mkdir(exist_ok=True)
+                np.savez_compressed(path, t=t, v=np.zeros((len(t), 4)), g_exc=np.zeros((len(t), 4)), g_inh=np.zeros((len(t), 4)), i_chem=np.zeros((len(t), 4)),
+                                    i_gap=np.zeros((len(t), 4)), v_nodes=np.zeros((len(t), n)), r_nodes=np.zeros((len(t), n)))
+                record['drive'] = dict(path=str(path), sha256=ss.ed.sb.digest(path))
+            ss.ed.sb.write_json(run_dir/'results'/(row['id']+'.json'), record)
+        return dict(abort_reason=None)
+    monkeypatch.setattr(ss.gs, 'execute', fake_execute)
+    args = argparse.Namespace(output_dir=root, source=source, workers=1, allowance_minutes=0., task_id=None)
+    assert ss.run(args) == 0
+    receipt = ss.ed.read(root/'receipt.json')
+    assert receipt['all_steps_finished'] and receipt['stopped'] == 'allowance' and receipt['error'] is None
+    audit = ss.ed.read(root/'audit.json')
+    assert audit['integrity_passed'] and audit['tasks'] == 4*len(ss.stage0_cfgs()) and len(audit['stage0']) == len(ss.stage0_cfgs())
+    assert (root/'digest.md').exists() and (root/'search.json').exists() and (root/'allowance.json').exists()
+    assert ss.run(args) == 0
