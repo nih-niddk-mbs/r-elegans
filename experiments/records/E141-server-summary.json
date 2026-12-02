@@ -152,5 +152,94 @@
     "interpretation": "Amplitude restoration exists under imposed pulses, including almost exactly1.0late/pre at level1; no evidence yet whether frequency/amplitude-neural gate or truncated-window evaluation causes failure. Best campaign rows keep an in-band rhythm in all active windows but rest motion is176.87times the criterion, so no restart-from-rest demonstrated.",
     "source_inspection_issue": "At6b27387, gait_restart.PULSE_LEVELS[1] declares52s and late42-52s, but gait_hops.run_task sets pulse duration from gait_control.make_world(probe), fixed50s, overwriting record duration. Thus nominal late10s window is truncated to8s in this source. Requires actual server result duration/source confirmation; no historical gate reclassification or simulation performed.",
     "decision": "Inspect saved per-task durations and gait_late fields for selected high-recovery rows. Do not spend another long fit before resolving evaluation issue; do not modify/recompute existing run artifacts."
+  },
+  "duration_defect_confirmation": {
+    "evidence": "User-pasted saved per-task duration/windows/gait_late fields on2026-12-01",
+    "level0": [
+      {
+        "site": "RIS",
+        "polarity": "excite",
+        "duration": 50.0,
+        "median_hz": 3.8077864164820934,
+        "min_cycles_rad": [
+          6.9332631823584845e-06,
+          9.456387290492085e-05,
+          2.8792298588597998e-05
+        ]
+      },
+      {
+        "site": "RIVR",
+        "polarity": "excite",
+        "duration": 50.0,
+        "median_hz": 1.6373974265628926,
+        "min_cycles_rad": [
+          0.0010159693244412293,
+          0.0010948827935892136,
+          0.0002595222183849333
+        ]
+      },
+      {
+        "site": "RMDR",
+        "polarity": "inhibit",
+        "duration": 50.0,
+        "median_hz": 1.6070026968163305,
+        "min_cycles_rad": [
+          0.0016468108760418695,
+          0.0012844051516773813,
+          0.0003723128343036397
+        ]
+      }
+    ],
+    "level1": [
+      {
+        "site": "RMFL",
+        "polarity": "excite",
+        "duration": 50.0,
+        "late_window": [
+          42.0,
+          52.0
+        ],
+        "median_hz": 1.6485198343253036,
+        "min_cycles_rad": [
+          0.0001440879633579223,
+          0.0017214984227402058,
+          0.0005312126484187107
+        ]
+      },
+      {
+        "site": "RMDL",
+        "polarity": "excite",
+        "duration": 50.0,
+        "late_window": [
+          42.0,
+          52.0
+        ],
+        "median_hz": 2.0001280081925104,
+        "min_cycles_rad": [
+          0.0034146346914557396,
+          0.03984717555185101,
+          0.012805629509570982
+        ]
+      },
+      {
+        "site": "RIS",
+        "polarity": "excite",
+        "duration": 50.0,
+        "late_window": [
+          42.0,
+          52.0
+        ],
+        "median_hz": 2.002168624621931,
+        "min_cycles_rad": [
+          0.0034123120187252998,
+          0.039785464155890723,
+          0.012801285621743375
+        ]
+      }
+    ],
+    "all_reported_gait_gates": false,
+    "interpretation": "Duration truncation confirmed in saved level1 records. RMDL/RIS cycle amplitudes clear regional0.003floors but median frequency~2.00Hz exceeds1.98limit in the truncated window. Level0 large raw range does not imply repeating cycles: all three reported cycle amplitudes fail. No retrospective pass or assumption corrected52s test will pass.",
+    "repair": "gait_hops.run_task now honors explicit diagnostic duration and rejects scoring windows outside that duration. Existing run results not edited. Targeted new complete-window replay required before further fitting.",
+    "local_verification": "60tests passed in4.46s: E141 duration worker regression (solver mocked), restart/hops/h12/access/route logic. No local full-network simulation or server replay."
   }
 }

@@ -15578,3 +15578,23 @@ has not been checked; this is a source defect finding, not a retrospective
 qualification. Request saved task durations and gait_late fields for high-recovery
 rows before planning further training. Runtime source and existing artifacts remain
 unchanged. Detailed updated evidence in E141-server-summary.json.
+
+### E141 duration defect confirmed; diagnostic worker corrected
+
+User-pasted per-task output confirms level1 duration50s with late window42-52s.
+RMDL/RIS excitation produce regional cycles~.00341/.0398/.0128rad but median
+frequency2.000128/2.002169Hz, above1.98limit in the incomplete window. RMFL cycles
+are too small. Level0 RIS raw excursion is large but repeated cycles~7e-6/9e-5/3e-5
+rad and3.8078Hz; RIVR/RMDR also fail cycle amplitudes (RMDR also belowband).
+Thus raw-range recovery is not a gait, and duration correction alone cannot be
+assumed to solve it. Full component values in E141-server-summary.json.
+
+Repair (after completed-run evidence; no active runner knowingly changed):
+gait_hops diagnostic worker honors task duration instead of fixed50s probe
+default; finite positive duration and each scoring window within it are required.
+52s integration/regression test verifies the worker passes the correct endpoint
+to both simulator and scorer; invalid/short duration rejected. Local CPU tests:
+60passed in4.46s across duration, restart, hops, h12, access and route suites.
+Solver mocked in worker regression; no full-network/server simulation performed.
+Original source run and all saved gates remain unchanged. Next experiment should
+be a small fresh complete-window restart check, not another long optimization.

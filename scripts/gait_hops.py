@@ -310,6 +310,17 @@ def ensemble_rows(candidates, routes):
 
 # ---------------------------------------------------------------- worker (JAX)
 
+def diagnostic_duration(row, default):
+    """Honor declared diagnostic time and reject scoring beyond the run."""
+    duration = float(row.get('duration', default))
+    if not np.isfinite(duration) or duration <= 0:
+        raise ValueError('Diagnostic duration must be finite and positive')
+    for name, bounds in row.get('windows', {}).items():
+        a, b = map(float, bounds)
+        if not (np.isfinite(a) and np.isfinite(b) and 0 <= a < b <= duration):
+            raise ValueError(f'Scoring window {name} is outside diagnostic duration {duration}')
+    return duration
+
 def run_task(run_dir, row):
     started = time.monotonic()
     from r_elegans import behavior_control as bc
@@ -330,6 +341,7 @@ def run_task(run_dir, row):
     gains[0] = cfg['gain'] * settings.get('gain_mult', 1.)
     if row['protocol'] in ('probe', 'pulse'):
         world, duration, protocol = gc.make_world(dict(protocol='probe', channel='NaCl'))
+        duration = diagnostic_duration(row, duration)
     else:
         protocol = bc.case_protocol(row['protocol'])
         world, duration = bc.bath_schedule(protocol), protocol.duration
