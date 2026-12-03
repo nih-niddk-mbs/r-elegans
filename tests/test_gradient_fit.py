@@ -35,6 +35,20 @@ def test_adam_minimizes_a_quadratic():
     assert np.allclose(z, [.5, 1.], atol=.05)
 
 
+def quad_eval(Z):
+    losses = np.sum((Z - np.array([.5, 1.]))**2, axis=1)
+    return losses, {'a': losses, 'b': 2*losses}
+
+
+def test_line_search_accepts_only_improvements_and_shrinks_when_the_step_is_too_big():
+    z = np.array([0., 0.])
+    g = 2*(z - np.array([.5, 1.]))
+    z2, loss, parts, scale, tried = gf.line_search(quad_eval, z, g, quad_eval(z[None])[0][0], scale=500.)
+    assert loss < 1.25 and parts['b'] == pytest.approx(2*loss) and len(tried) > 1 and scale < 500.
+    z3, loss3, parts3, _, _ = gf.line_search(quad_eval, np.array([.5, 1.]), np.zeros(2) + 1e-3, 0., scale=1.)
+    assert parts3 is None and np.allclose(z3, [.5, 1.]) and loss3 == 0.
+
+
 def test_state_roundtrip_and_reference(tmp_path):
     import jax.numpy as jnp
     template = State(jnp.zeros(3), jnp.zeros((2, 2)))

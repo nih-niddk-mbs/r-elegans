@@ -10,7 +10,9 @@ amplitude losses through the closed-loop rollout, each on a segment started from
 Amplitude losses are mean over joints of relu(log(target / peak-to-peak)). The saved states come from the unperturbed E146 best, so a segment started from a changed network is an approximation
 (shooting); every candidate is validated on the real 90 s protocols (nominal, stop-blocked, no-cue; `validate`) with the existing H1.2 metrics. The gait band 1.62-1.98 Hz is not in the loss
 (only amplitudes are differentiable) and is checked in validation. Nothing here claims restart, H1.2 or biological fidelity until validation says so.
-Sub-commands: snapshot (saves the three states and the reference amplitudes), fit (Adam, resumable, allowance in minutes), validate (full-protocol batched forward and H1.2 metrics).
+Sub-commands: snapshot (saves the three states and the reference amplitudes), fit (gradient descent with a batched line search, resumable, allowance in minutes), validate (full-protocol batched forward and H1.2 metrics).
+fit: each step takes the exact gradient, then evaluates 8 step sizes (a geometric ladder, --lr is the first centre, in z-norm) along the normalised gradient in one batched forward and accepts the best only if it lowers the total loss.
+The first Adam run (lr 0.05) moved every coordinate by the same amount and silenced the network (control losses 0.25 -> 10), which is why this step is checked rather than trusted.
 """
 import argparse
 import json
@@ -72,6 +74,29 @@ def adam_step(z, g, state, lr=.02, b1=.9, b2=.999, eps=1e-8):
     t = state['t'] + 1
     z = z - lr*(m/(1 - b1**t))/(np.sqrt(v/(1 - b2**t)) + eps)
     return z, dict(m=m, v=v, t=t)
+
+
+def ladder(scale, k_low=-5, k_high=2):
+    return scale*2.**np.arange(k_low, k_high + 1)
+
+
+def line_search(evaluate, z, grad, loss0, scale, max_shrinks=3):
+    """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, row) for the best, or the unchanged z if none beats loss0.
+
+    evaluate(Z) -> (losses, parts) for a batch of z. The next ladder is centred on the chosen step; with no improvement the ladder shrinks 32-fold and is evaluated again."""
+    direction = -grad/(np.linalg.norm(grad) + 1e-30)
+    tried = []
+    for _ in range(max_shrinks + 1):
+        sizes = ladder(scale)
+        Z = z[None, :] + sizes[:, None]*direction[None, :]
+        losses, parts = evaluate(Z)
+        losses = np.asarray(losses)
+        tried.append(dict(sizes=sizes.tolist(), losses=losses.tolist()))
+        i = int(np.nanargmin(np.where(np.isfinite(losses), losses, np.inf)))
+        if losses[i] < loss0:
+            return Z[i], float(losses[i]), {k: float(np.asarray(v)[i]) for k, v in parts.items()}, float(sizes[i]), tried
+        scale = float(sizes[0])
+    return z, loss0, None, scale, tried
 
 
 def start_coordinates(masks, routes, existing, bound=START_BOUND):
@@ -205,37 +230,41 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
     steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue')}
     total = make_total_loss(steps, states, gains, targets, to_params)
     vg = jax.jit(jax.value_and_grad(total, has_aux=True))
+    batched = jax.jit(jax.vmap(total))
+
+    def evaluate(Z):
+        losses, parts = batched(jnp.asarray(Z))
+        return np.asarray(losses), {k: np.asarray(v) for k, v in parts.items()}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir/'coordinates.json').write_text(json.dumps(table))
     state_path = out_dir/'fit_state.npz'
     if state_path.exists():
         with np.load(state_path) as f:
-            z, adam, best = f['z'], dict(m=f['m'], v=f['v'], t=int(f['t'])), (float(f['best_loss']), f['best_z'])
+            z, t, scale = f['z'], int(f['t']), float(f['scale'])
     else:
-        z = 1e-6*np.ones(len(table))
-        adam, best = adam_init(len(table)), (float('inf'), z.copy())
+        z, t, scale = 1e-6*np.ones(len(table)), 0, lr
     started = time.monotonic()
     history = out_dir/'history.jsonl'
-    while adam['t'] < max_steps and (time.monotonic() - started)/60. < minutes:
+    loss_new = None
+    while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
         (loss, parts), grad = vg(jnp.asarray(z))
         grad = np.asarray(grad)
-        row = dict(step=adam['t'], loss=float(loss), parts={k: float(v) for k, v in parts.items()}, grad_norm=float(np.linalg.norm(grad)), z_norm=float(np.linalg.norm(z)),
-                   wall_s=round(time.perf_counter() - t0, 2), finite=bool(np.isfinite(grad).all()))
+        if not np.isfinite(grad).all():
+            raise RuntimeError('Nonfinite gradient')
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, grad, float(loss), scale)
+        row = dict(step=t, loss=float(loss), parts={k: float(v) for k, v in parts.items()}, grad_norm=float(np.linalg.norm(grad)), z_norm=float(np.linalg.norm(z)),
+                   accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
         with history.open('a') as h:
             h.write(json.dumps(row) + '\n')
         print(json.dumps(row), flush=True)
-        if not row['finite']:
-            raise RuntimeError('Nonfinite gradient')
-        if row['loss'] < best[0]:
-            best = (row['loss'], z.copy())
-        z, adam = adam_step(z, grad, adam, lr=lr)
-        if adam['t'] % 1 == 0:
-            np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
-    np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
-    np.savez(out_dir/'best.npz', z=best[1], loss=best[0])
-    return dict(steps=adam['t'], best_loss=best[0])
+        z, scale, t = z_new, scale_new, t + 1
+        np.savez(state_path, z=z, t=t, scale=scale, loss=loss_new)
+        np.savez(out_dir/'best.npz', z=z, loss=loss_new)
+        if parts_new is None and scale < 1e-6:
+            break
+    return dict(steps=t, loss=loss_new)
 
 
 def validate(env, z_list, out_path=None):
