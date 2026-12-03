@@ -193,4 +193,7 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
             result['dense_command']=result['dense_muscles'].astype(float)@signed.astype(float).T
             if any(not np.isfinite(v).all() for v in result.values()):raise ValueError('Nonfinite diagnostic trace')
         return result
+    # Pure per-step function and start state for batched (vmap) rollouts; liquid medium only. Existing callers are unaffected.
+    run.liquid_step=liquid_step
+    run.start_state=lambda:initial_state if initial_state is not None else initial_embodied_state(fixed,config,body,world,sc)
     return run

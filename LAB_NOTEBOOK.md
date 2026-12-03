@@ -16409,3 +16409,33 @@ been changed in any analysis above.
 Open: restart. E144 showed that the diacetyl start cue delivers 0.2% to 2% of the drive that restarts the
 gait (imposed restarts of 4 s or longer at 0.1-0.3 nS work); stop quality does not change that, so a
 working worm needs a trained start route as well. Not claimed: restart, H1.2, biological fidelity.
+
+## 2026-12-03 — Strategy change: GPU batch throughput of the behaviour rollout (measurement planned; not executed)
+
+User decision after E146-E153: "We need a new strategy", then "we need to optimize compute". Findings behind
+it: every search since E134 ran on CPU workers at about 3.5 protocol evaluations a minute (one 90 s run is
+about 4.5 minutes on four cores), about 600 evaluations in a three-hour fit; the two A100s have not been used for behaviour
+since the calcium fits (E101-E130; measured there: gradients of 10.4k-step windows in 3-9 s, batch 256 in
+8.9 s); the search spaces (route scales, relay coordinates, class channel shifts) all plateaued locally
+(E146-E153); and restart (the open blocker, E144) has never had a trainable signal.
+
+Plan (steps, in order): (1) measure how many candidate parameter sets one A100 simulates at once in the existing closed-loop
+liquid-medium rollout (this entry); (2) if the gain is about 10x or more, train on short segments started from saved gait and
+stopped states (stop, restart and diacetyl-only control as separate tasks) with batched population search or gradients and wide
+bounds, validating winners on the real 90 s protocol; (3) restart is the training target, the rest-window criterion
+stays a separate decision for the user (E153).
+
+Step 1 method. `scripts/benchmark_gpu_rollout.py` vmaps the per-step function of the existing rollout
+(`make_rollout(...).liquid_step`, exposed by a two-line attribute hook in `r_elegans/brain/paired_fitting.py`; behaviour of the
+existing rollout unchanged) over candidate parameters and sensory gains, scans 100 body steps per jitted chunk, and keeps
+only the joint angles on the device. Candidate 0 is the E146 best configuration (a1020, later-edge scales [3, 3.75],
+gain 320, SHK1 -0.04) on the E134 base; the others add small random sparse offsets on the E151 coordinates
+(sigma 0.005 of the bounds). Batches 1, 8, 32, 128 (more if memory allows), 10 simulated seconds each after a compile
+chunk; reported per batch: wall time, candidate-simulated-seconds per wall-second, candidates per hour at 90 s, speedup against
+the CPU server rate. With `--check`, candidate 0 of the batch is compared with the existing single-candidate rollout over 5 s
+(joint-angle difference; float64 expected to agree to numerical noise) and across batch sizes. Measurement only: nothing
+trained, no restart, H1.2 or biological claim; one GPU, one protocol (nominal), the dense per-neuron recording of the CPU
+path is not reproduced (joint angles only). Local: 3 helper tests (batched scan equals per-candidate sequential scan, tree
+stacking, throughput arithmetic) and the existing rollout tests pass on the Mac; the real-network batched path has not been run
+anywhere (vmap compatibility of the neural step is untested until the server run). Run: see the command in the session;
+results will be recorded when reported.
