@@ -86,6 +86,22 @@ def ladder(scale, k_low=-5, k_high=2):
     return scale*2.**np.arange(k_low, k_high + 1)
 
 
+def constrained_direction(d, guard_grads, rounds=200):
+    """Adjust the descent direction d by successive projections so that no guard gradient has a positive inner product with it (first-order: no guard part rises)."""
+    d = np.array(d, float)
+    for _ in range(rounds):
+        moved = False
+        for g in guard_grads:
+            s = float(g@d)
+            n2 = float(g@g)
+            if s > 1e-12*np.sqrt(n2*float(d@d) + 1e-300) and n2 > 0.:
+                d = d - s/n2*g
+                moved = True
+        if not moved:
+            break
+    return d
+
+
 def line_search(evaluate, z, grad, loss0, scale, ceilings=None, max_shrinks=3):
     """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, tried) for the best admissible one, or the unchanged z.
 
@@ -162,7 +178,7 @@ def rollout_angles(step, state0, params, gains, n_chunks, chunk_length=CHUNK):
     return angles.reshape(-1, angles.shape[-1])
 
 
-def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK):
+def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK, l2=L2):
     """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state."""
     import jax.numpy as jnp
 
@@ -174,7 +190,7 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
             angles = rollout_angles(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length)
             sl = window_slice(sp['t0'], *sp['window'], n_chunks*chunk_length)
             parts[key] = stop_loss(angles, sl) if key in ('stop', 'startblocked') else amplitude_loss(angles, sl, targets)
-        loss = sum(weights[k]*parts[k] for k in parts) + L2*jnp.mean(z**2)
+        loss = sum(weights[k]*parts[k] for k in parts) + l2*jnp.mean(z**2)
         return loss, parts
     return total
 
@@ -239,7 +255,8 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
     targets = jnp.asarray(targets_from_reference(reference))
     steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked')}
     total = make_total_loss(steps, states, gains, targets, to_params)
-    vg = jax.jit(jax.value_and_grad(total, has_aux=True))
+    part_vg = {k: jax.jit(jax.value_and_grad(lambda z, f=make_total_loss(steps, states, gains, targets, to_params, segments={k: SEGMENTS[k]}, weights={k: 1.}, l2=0.): f(z)[0]))
+               for k in SEGMENTS}
     batched = jax.jit(jax.vmap(total))
 
     def evaluate(Z):
@@ -263,15 +280,25 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
         ceilings = json.loads(ceiling_path.read_text())
     while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
-        (loss, parts), grad = vg(jnp.asarray(z))
-        grad = np.asarray(grad)
+        parts, grads = {}, {}
+        for k, f in part_vg.items():
+            v, g_k = f(jnp.asarray(z))
+            parts[k], grads[k] = float(v), np.asarray(g_k)
+        loss = sum(WEIGHTS[k]*parts[k] for k in parts) + L2*float(np.mean(z**2))
+        grad = sum(WEIGHTS[k]*grads[k] for k in parts) + 2*L2*z/len(z)
         if not np.isfinite(grad).all():
             raise RuntimeError('Nonfinite gradient')
         if ceilings is None:
-            ceilings = {k: GUARD_SLACK[0]*float(parts[k]) + GUARD_SLACK[1] for k in GUARDS}
+            ceilings = {k: GUARD_SLACK[0]*parts[k] + GUARD_SLACK[1] for k in GUARDS}
             ceiling_path.write_text(json.dumps(ceilings))
-        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, grad, float(loss), scale, ceilings)
-        row = dict(step=t, loss=float(loss), parts={k: float(v) for k, v in parts.items()}, grad_norm=float(np.linalg.norm(grad)), z_norm=float(np.linalg.norm(z)),
+        d = constrained_direction(-grad, [grads[k] for k in GUARDS])
+        slopes = {k: float(grads[k]@d/(np.linalg.norm(grads[k])*np.linalg.norm(d) + 1e-30)) for k in GUARDS}
+        if np.linalg.norm(d) < 1e-30:
+            print('constrained direction is zero', flush=True)
+            break
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings)
+        row = dict(step=t, loss=float(loss), parts=parts, grad_norm=float(np.linalg.norm(grad)), direction_cos_with_gradient=float(-grad@d/(np.linalg.norm(grad)*np.linalg.norm(d))), guard_slopes=slopes,
+                   z_norm=float(np.linalg.norm(z)),
                    accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
         with history.open('a') as h:
             h.write(json.dumps(row) + '\n')
