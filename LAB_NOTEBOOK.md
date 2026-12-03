@@ -16374,3 +16374,38 @@ A lever that lowers the rest range by clearly more than about 5% (the E151 noise
 relay coordinates) would justify a trained fit on those coordinates; if none does, the
 neuron-density levers are exhausted. Local: 8 focused tests (groups, rows, audit) pass; no server
 run. Command: `sh scripts/launch_settle_scan_mbslnx2.sh` after the pull. Planned, not executed.
+
+## 2026-12-03 — E153 completed: no channel-density lever in the settle-limiting classes moves the rest window
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded). Run
+`/home/carsonc/r-elegans-results/settle-scan-E153`, code `acebd7a`, 61.4 min, 219 tasks (the base and 218
+class-by-channel shifts), no abort, integrity true, no problems. Nothing trained. Base: rest
+2.763e-4 rad, latency 10.558 s, pre-cue 1.938 Hz.
+
+Result. 199 of 218 shifts keep the gait and a stop; 19 lose the gait or the stop (not listed in the
+digest; they are in `audit.json`). Across the 199 the rest range lies between x0.984 and x1.028 of the
+base and the settle latency between 10.52 and 10.62 s. Largest reductions: DD:NCA +0.15 (x0.984),
+RMD:UNC2 +0.15 (x0.986), SMD:EGL19 -0.15 (x0.993), VB:IRK +0.15 (x0.995); largest increases:
+RMD:SLO1_EGL19 -0.15 (x1.028, pre-cue 1.873 Hz), RMD:UNC2 -0.15 (x1.013). Best per class: ASE x0.997, DB
+x0.999, DD x0.984, RMD x0.986, SMD x0.993, VB x0.995, VD x0.999.
+
+Interpretation. The pre-registered criterion (a lever clearly beyond about 5%) is not met: shifting
+every density of a channel by +-16% across ASE, VB, DB, DD, VD, RMD or SMD changes the rest residual by at
+most 3%. With E151 (86 coordinates, at most 4%) and E146-E148 (route scales, gain, NCA, SHK1: a
+plateau at 2.5-2.8e-4 rad), the neuron-level channel and relay-edge levers on this configuration are
+exhausted. The settling (about 10.5 s after 40 s) is a robust property of this stopped network:
+a slowly decaying mode set by something not varied here (candidates not tested: electrical
+couplings among the motor neurons and premotor cells, premotor-to-motor chemical edges, neuromuscular
+junction strengths, and muscle and body parameters, which the joint-fit vector excludes by
+design). Not shown: that any parameter can bring the rest window to 1e-4 rad.
+
+Facts for the rest-window decision (made by the user, not by this analysis). The E146 best
+configuration is at or below 1e-4 rad from about 50.5 s onward (latency 10.56 s after 40 s, i.e. 8.6 s
+after the 42 s end of the stop cue), against a gait amplitude of about 0.04 rad: the residual at 48 s is
+2.8e-4 rad, 0.7% of the gait amplitude, and decays to the criterion within 2.6 s. The 1e-4 rad
+threshold and the 48-58 s window are engineering criteria (TRAINING_HISTORY.md); they have not
+been changed in any analysis above.
+
+Open: restart. E144 showed that the diacetyl start cue delivers 0.2% to 2% of the drive that restarts the
+gait (imposed restarts of 4 s or longer at 0.1-0.3 nS work); stop quality does not change that, so a
+working worm needs a trained start route as well. Not claimed: restart, H1.2, biological fidelity.
