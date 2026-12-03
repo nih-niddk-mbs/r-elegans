@@ -4,8 +4,8 @@ Why: after E146-E153, black-box searches over route scales, relay coordinates an
 parameters (the E151 coordinate table plus the diacetyl start-route edges, each inside declared bounds: offset = bound * tanh(z)) are trained by Adam on the gradient of four
 amplitude losses through the closed-loop rollout, each on a segment started from a saved state of the E146 best configuration:
   stop     from the state at 40 s with the nominal world (stop cue 40-42 s): rest window 48-58 s, loss relu(log(max joint peak-to-peak / 7e-5)), zero below 0.7e-4 rad
-  restart  from the stopped state at 55 s, nominal world (start cue 58-60 s): peak-to-peak of every joint in 68-73 s against half its pre-cue 30-40 s value (floor 0.003 rad)
-  blocked  from the running no-cue state at 55 s, world stop-blocked (diacetyl only): the same amplitude loss (the gait must survive)
+  restart  from the stopped state at 57.4 s, nominal world (start cue 58-60 s): peak-to-peak of every joint in 68-73 s against half its pre-cue 30-40 s value (floor 0.003 rad)
+  blocked  from the running no-cue state at 57.4 s, world stop-blocked (diacetyl only): the same amplitude loss (the gait must survive)
   nocue    from the same state, no-cue world: the same amplitude loss
 Amplitude losses are mean over joints of relu(log(target / peak-to-peak)). The saved states come from the unperturbed E146 best, so a segment started from a changed network is an approximation
 (shooting); every candidate is validated on the real 90 s protocols (nominal, stop-blocked, no-cue; `validate`) with the existing H1.2 metrics. The gait band 1.62-1.98 Hz is not in the loss
@@ -29,9 +29,9 @@ JOINT_FLOOR = .003
 START_BOUND = math.log(1000.)
 SEGMENTS = dict(
     stop=dict(world='nominal', start='n40', t0=40., t1=58., window=(48., 58.)),
-    restart=dict(world='nominal', start='n55', t0=55., t1=73., window=(68., 73.)),
-    blocked=dict(world='stop-blocked', start='c55', t0=55., t1=73., window=(68., 73.)),
-    nocue=dict(world='no-cue', start='c55', t0=55., t1=73., window=(68., 73.)))
+    restart=dict(world='nominal', start='n57', t0=57.4, t1=73., window=(68., 73.)),
+    blocked=dict(world='stop-blocked', start='c57', t0=57.4, t1=73., window=(68., 73.)),
+    nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.)))
 WEIGHTS = dict(stop=1., restart=1., blocked=1., nocue=1.)
 L2 = .01
 
@@ -104,7 +104,7 @@ def save_states(path, states, reference):
     np.savez_compressed(path, **arrays)
 
 
-def load_states(path, template, names=('n40', 'n55', 'c55')):
+def load_states(path, template, names=('n40', 'n57', 'c57')):
     import jax
     import jax.numpy as jnp
     leaves, treedef = jax.tree_util.tree_flatten(template)
@@ -168,7 +168,7 @@ def snapshot(env, out):
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
     states, nocue_angles = {}, []
-    for world, marks in (('nominal', {200: 'n40', 275: 'n55'}), ('no-cue', {275: 'c55'})):
+    for world, marks in (('nominal', {200: 'n40', 287: 'n57'}), ('no-cue', {287: 'c57'})):
         run = env['make_run'](world)
         step = run.liquid_step
 
@@ -231,7 +231,7 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
         if row['loss'] < best[0]:
             best = (row['loss'], z.copy())
         z, adam = adam_step(z, grad, adam, lr=lr)
-        if adam['t'] % 5 == 0:
+        if adam['t'] % 1 == 0:
             np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
     np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
     np.savez(out_dir/'best.npz', z=best[1], loss=best[0])

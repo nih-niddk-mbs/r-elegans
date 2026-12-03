@@ -38,7 +38,7 @@ def test_adam_minimizes_a_quadratic():
 def test_state_roundtrip_and_reference(tmp_path):
     import jax.numpy as jnp
     template = State(jnp.zeros(3), jnp.zeros((2, 2)))
-    states = {k: State(jnp.arange(3.) + i, jnp.ones((2, 2))*i) for i, k in enumerate(('n40', 'n55', 'c55'))}
+    states = {k: State(jnp.arange(3.) + i, jnp.ones((2, 2))*i) for i, k in enumerate(('n40', 'n57', 'c57'))}
     path = tmp_path/'s.npz'
     gf.save_states(path, states, np.arange(11.))
     loaded, ref = gf.load_states(path, template)

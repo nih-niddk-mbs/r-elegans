@@ -16505,3 +16505,25 @@ data-determined edges is not enforced (soft prior, to be reported afterwards); t
 differentiated step is the gradient benchmark, so this entire path is untested beyond toy models (6 local tests: window
 indexing, losses, Adam, state roundtrip, gradient through the segment losses against finite differences, start-route
 coordinates). Not claimed: restart, H1.2 or biological fidelity.
+
+### Result of the GPU gradient benchmark (user-reported server output; `--out` JSON written by the script)
+
+Run on mbslnx2, one A100, code `33c1303`, `scripts.benchmark_gpu_gradient`, 4 s segment, 1 s peak-to-peak window, 86
+coordinates started at 1e-6, float64. Batch 1: compile plus first gradient 31.1 s, gradient 14.05 s (3.5 s per
+simulated second); finite; directional derivative along a random unit direction: analytic -0.0064926, central finite
+difference -0.0064674 (relative difference 0.39%); loss 0.01915, gradient norm 0.124. Batch 8: 15.58 s (2.05
+candidate-simulated seconds per wall second); batch 32: 28.70 s (4.46); both finite, loss range 0.0189-0.0195.
+
+Interpretation. Gradients through the batched real network with per-chunk rematerialisation are finite and agree with
+finite differences to 0.4%, so the acceptance criteria set in the plan (finite; within about 5%) are met. A gradient with
+respect to all 86 coordinates costs about 3.5 s per simulated second (about 4x the forward latency of 0.88 s per simulated second), the
+same as roughly five forward evaluations, against 87 forward evaluations for a finite-difference gradient. Batching is almost free
+up to batch 8 (11% more time), which would allow noise ensembles per step (untested in training). Not shown: that a gradient step
+improves the stop or restart losses (the benchmark loss is a generic amplitude, one window, one parameter point), memory at longer
+segments, compile time with four segments. Planned cost of E154: stop (18 s), restart, diacetyl-only and no-cue
+segments (15.6 s each) are about 65 s of simulation per step, about 3.8 minutes per step at batch 1: roughly 45 steps in 3 hours on one
+GPU.
+
+E154 amendment before running: the restart and control segments start from the 57.4 s states (chunk 287) instead of 55 s,
+to shorten them by 2.6 s; the snapshot, segment table, loader and the test were changed accordingly, and the fit state is
+now saved every step (a step takes minutes). No other change to the plan above.
