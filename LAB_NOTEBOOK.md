@@ -16439,3 +16439,39 @@ path is not reproduced (joint angles only). Local: 3 helper tests (batched scan 
 stacking, throughput arithmetic) and the existing rollout tests pass on the Mac; the real-network batched path has not been run
 anywhere (vmap compatibility of the neural step is untested until the server run). Run: see the command in the session;
 results will be recorded when reported.
+
+### Result of the GPU batch throughput measurement (user-reported server output; no saved record beyond `--out` if written)
+
+Run on mbslnx2, one A100 (`CUDA_VISIBLE_DEVICES=0`), code `81291ec`, `scripts.benchmark_gpu_rollout` on the settle-map-E152 run
+directory, 10 simulated seconds per batch after one compile chunk, float64. Candidates: the E146 best configuration plus small random
+sparse offsets (sigma 0.005 of the bounds) on the E151 coordinates. All rollouts finite; maximum absolute joint angle 0.2994-0.2997 rad
+(the same transient in every batch).
+
+Throughput (candidate-simulated seconds per wall second; candidates per hour at the 90 s protocol; speedup against the CPU server rate
+of 3.5 protocol runs a minute): batch 1: 1.13, 45 per hour, 0.22x; batch 8: 9.3, 373 per hour, 1.8x; batch 32: 25.0, 998 per hour, 4.8x; batch
+128: 43.4, 1735 per hour, 8.3x (wall 8.8, 8.6, 12.8 and 29.5 s; compile plus first chunk 3.2-4.1 s). Correctness: with `--check`, candidate 0
+of the batch agrees with the existing single-candidate rollout over 2500 steps with a joint-angle difference of exactly 0.0.
+
+Interpretation. The vmapped real-network step works and reproduces the existing rollout bit for bit over 5 s. A single GPU gives
+8.3x the whole CPU server at batch 128 and is still rising slowly (about 43 of an apparent plateau near 45-50 candidate-seconds per
+second); the second GPU would roughly double that (not measured). One candidate alone is slower than a CPU run in throughput terms
+but about 3.4x faster in latency (about 80 s against 270 s for 90 s of simulation). Not measured: batches above 128, two GPUs, the cost of
+recording position, heading and per-neuron voltage, longer horizons, gradients. This does not show that any fit improves.
+
+Consequence for the plan. Population search on the GPU raises the evaluation rate about 8x per GPU (about 16x with two), about 3,500
+candidates per hour per GPU, which is still small for a 100-dimension black-box fit. The more efficient tool is gradients over short
+segments, so the next measurement is the cost and correctness of a gradient through the batched rollout.
+
+### GPU gradient benchmark planned (measurement only; not executed)
+
+Step 2 of the strategy change. `scripts/benchmark_gpu_gradient.py`: loss = mean over the 11 joints of the
+peak-to-peak joint angle in the last 1 s of a 4 s closed-loop segment (default; `--seconds`, `--window`), a smooth
+surrogate for "gait running" or "at rest"; started from the rollout start state with the E146 best configuration; differentiated with
+respect to the 86 E151 coordinates (log-scale offsets scaled by their bounds, started at 1e-6 because the offset helper has
+exactly zero gradient at an offset of 0). Structure: an outer scan over 0.2 s chunks with `jax.checkpoint` per chunk. Reported:
+compile plus first gradient time, gradient time for batch 1, 8 and 32 (vmapped), finite flags, and a central finite-difference
+check along a random direction (analytic against numerical directional derivative). Acceptance for going on to gradient
+training: finite gradients, relative agreement of the directional derivative within about 5%, and a cost per simulated second that
+beats the batched forward population search; failure modes to expect and record: memory, compile time, non-smooth steps in the
+neural step. Not a training run; nothing trained; no claim about locomotion. Local: 2 toy tests (gradient through the checkpointed
+chunks against finite differences, batched against single) pass; the real-network path has not been run. Run command is given in the session.
