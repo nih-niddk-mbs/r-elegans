@@ -16200,3 +16200,40 @@ or server run. Limits: probes of one seed, not a qualified parent; no restart, s
 H1.2 or biological claim; data-based polarity is not enforced during the fit (soft prior to be
 reported afterwards). Command: `sh scripts/launch_stop_fit_mbslnx2.sh` after pulling.
 Planned, not executed.
+
+## 2026-12-02 — E149 completed: no signal; the initial step destroyed the stop in every sampled candidate
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded). Run
+`/home/carsonc/r-elegans-results/stop-fit-E149`, code `533572b`, 184.7 min, 42
+generations, 673 tasks (672 candidate runs, all nominal), 86 coordinates, no abort, stopped
+by the allowance. The audit reports integrity false with one problem, `Missing
+F__97d170e1550e__nominal`: that is the unperturbed base task that `prepare` registered but the loop
+never measured; a software omission, not a failed run. Nothing else was missing.
+
+Result. Zero stop-specific candidates. In every one of the 42 generations the stop-blocked
+and no-cue runs were skipped (`stop_blocked: 0`, `no_cue: 0`), because no candidate had a
+nominal rest/pre loss below the 1.0 threshold. Sampled candidates were either silent (rest
+1.8e-5 to 2.4e-5 rad, pre loss 12.3: no gait) or gait-bearing without a stop (rest 0.034-0.039
+rad, i.e. no rest at all; loss around 13.9). The best generation losses (11.0 to 14.0) are
+the 10.0 unknown-penalty plus a rest/pre loss of 1.0 to 4; the median stayed at 14-22 and
+there is no downward trend (best 13.7 in generation 1, 12.7 in generation 42); sigma moved
+only from 0.048 to 0.036.
+
+Interpretation. The initial step (0.05 of each bound: about 0.28 in log scale on each of 50
+edges at once, about 2 log units in total) moved the network far from the E146 best, which sits
+on a narrow ridge (stop latch, gait band and diacetyl control all near their edges, E146-
+E148); essentially every random sample lost the stop or the gait, so the loss had a flat
+plateau and the evolution strategy had no gradient to follow. This is a failure of the
+search setup, not evidence about whether a trained stop exists. The final coordinates
+listed in the digest are the best of a flat landscape and carry no scientific weight.
+Not shown: behaviour of a small-step local search; the unperturbed base measured through the
+same loop.
+
+Decision (user: "overfit and get a working worm"): rerun as E150 with the same method and
+coordinates but an initial step 10 times smaller (0.005: about 0.03 in log scale per edge,
+0.2 in total), the unperturbed base measured first as an anchor (three protocols), a new
+output folder (`stop-fit-E150`) and seed 1. If the local landscape around the base is
+informative, the candidates around it will be promising and stop-blocked runs will occur
+(about twice the cost per generation). Same acceptance, budget and limits as E149; no
+claim about convergence. Command: `sh scripts/launch_stop_fit_mbslnx2.sh` (the launcher now
+points at E150 and passes `--sigma 0.005`). Planned, not executed.

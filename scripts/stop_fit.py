@@ -33,7 +33,7 @@ BASE = gp.mk_cfg(1020., [3., 3.75], 320., {'SHK1': -.04})
 EDGE_BOUND, CHANNEL_BOUND = math.log(300.), math.log(3.)
 MAX_EDGES, CHANNELS_PER_NEURON = 50, 12
 POPULATION = 16
-SIGMA0 = .05
+SIGMA0 = .005          # E149 used .05, which destroyed the stop in every sampled candidate
 PROMISING = 1.
 UNKNOWN_PENALTY = 10.
 L2 = .02
@@ -130,9 +130,9 @@ class SepCMA:
 # ---------------------------------------------------------------- loop (injected evaluator)
 
 class Fit:
-    def __init__(self, routes, table, evaluate, expired, seed=1, popsize=POPULATION):
+    def __init__(self, routes, table, evaluate, expired, seed=1, popsize=POPULATION, sigma=SIGMA0):
         self.routes, self.table, self.evaluate, self.expired = routes, table, evaluate, expired
-        self.es = SepCMA(len(table), popsize, seed=seed)
+        self.es = SepCMA(len(table), popsize, sigma=sigma, seed=seed)
         self.records, self.history, self.candidates = {}, [], {}
 
     def measure(self, pairs):
@@ -170,6 +170,7 @@ class Fit:
                                  specific=sum(self.score(o)['specific'] for o in offsets)))
 
     def run(self, max_generations=MAX_GENERATIONS):
+        self.measure([([], protocol) for protocol in PROTOCOLS])
         while self.es.g < max_generations and not self.expired():
             self.generation()
         return self.history
@@ -302,7 +303,7 @@ def run(args):
                     raise RuntimeError(f"Task {row['id']} failed or changed: {rec.get('error')}")
                 out[row['id']] = rec
             return out
-        fit = Fit(routes, table, evaluate, lambda: time.time() >= end, seed=args.seed)
+        fit = Fit(routes, table, evaluate, lambda: time.time() >= end, seed=args.seed, sigma=getattr(args, 'sigma', SIGMA0))
         error = None
         try:
             fit.run()
@@ -330,6 +331,7 @@ def main():
     p.add_argument('--workers', type=int, default=32)
     p.add_argument('--allowance-minutes', type=float, default=ALLOWANCE_MIN)
     p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--sigma', type=float, default=SIGMA0, help='initial step as a fraction of each coordinate bound')
     p.add_argument('--task-id')
     a = p.parse_args()
     if a.command == 'task':
