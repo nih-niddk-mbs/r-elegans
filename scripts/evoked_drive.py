@@ -58,7 +58,7 @@ def read(path):
 
 def changed_fields(task, record):
     """Task fields the saved record does not reproduce; H1.2 rows carry a duration placeholder that the worker replaces by the protocol length."""
-    skip = {'duration'} if task.get('kind') in ('drive', 'entangle', 'stop-diag', 'stop-search', 'stop-fit') else set()
+    skip = {'duration'} if task.get('kind') in ('drive', 'entangle', 'stop-diag', 'stop-search', 'stop-fit', 'settle-map') else set()
     return sorted(k for k, v in task.items() if k not in skip and record.get(k) != v)
 
 
@@ -90,11 +90,16 @@ def synaptic_drive(voltage, chemical, gap, reversal, threshold, slope, targets):
     return {k: np.stack(x, axis=1) for k, x in out.items()}
 
 
+def grid_index(time_s, step_s=STEP_S):
+    t = np.asarray(time_s, float)
+    grid = np.arange(0., t[-1] + 1e-9, step_s)
+    return np.unique(np.clip(np.searchsorted(t, grid - 1e-9), 0, len(t) - 1))
+
+
 def reduce_trace(time_s, voltage, chemical, gap, reversal, threshold, slope, targets, nodes, step_s=STEP_S):
     """Decimate to a fixed grid and reduce: target drive, node voltage and node release."""
     t = np.asarray(time_s, float)
-    grid = np.arange(0., t[-1] + 1e-9, step_s)
-    index = np.unique(np.clip(np.searchsorted(t, grid - 1e-9), 0, len(t) - 1))
+    index = grid_index(t, step_s)
     v = np.asarray(voltage, float)[index]
     out = synaptic_drive(v, chemical, gap, reversal, threshold, slope, targets)
     nodes = [int(i) for i in nodes]
@@ -269,6 +274,11 @@ def save_reduction(run_dir, row, trace, run_ctx, params, masks):
                           np.asarray(fixed.synapse_reversal_mV), np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV),
                           targets, probe['nodes'], probe.get('step_s', STEP_S))
     path = Path(run_dir)/'drive'/f"{row['id']}.npz"
+    if probe.get('joints'):
+        index = grid_index(trace['dense_time_s'], probe.get('step_s', STEP_S))
+        arrays['q'] = np.asarray(trace['dense_joints'])[index]
+        if 'dense_muscles' in trace:
+            arrays['muscle'] = np.asarray(trace['dense_muscles'])[index]
     path.parent.mkdir(exist_ok=True)
     np.savez_compressed(path, **arrays)
     return dict(path=str(path), sha256=sb.digest(path), targets=probe['targets'], nodes=probe['nodes'], step_s=probe.get('step_s', STEP_S))

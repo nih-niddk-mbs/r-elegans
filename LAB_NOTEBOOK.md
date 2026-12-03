@@ -16254,3 +16254,65 @@ Launcher: `sh scripts/launch_stop_fit_mbslnx2.sh /home/carsonc/r-elegans-results
 passed, including the flat-landscape end; no server run. Limits as E149/E150: one seed per run,
 no convergence promised, probes not parents, no restart, H1.2 or biological claim. E150 results,
 if any, are not known when this entry is written.
+
+## 2026-12-03 — E150 aborted and E151 completed: the rest residual does not respond to the trained coordinates
+
+E150 (E149 rerun with initial step 0.005; code `8806f7a` at launch, seed 1, same folder
+default as the later launcher). Evidence: user-pasted log tail and counts. A `git pull` on the
+server (to obtain the E151 launcher) changed `scripts/stop_fit.py` while E150 was running; its
+workers verify the code hashes recorded at launch, so tasks started after the pull failed
+(`code_hashes mismatch`) and the coordinator died in its audit with the same error. E150 stopped
+at 96 results (14 of them stop-blocked, so promising candidates existed) with error files caused only
+by that mismatch; no audit, no scientific conclusion, not continued. My advice to avoid pulling
+during a run came after the pull; the launcher guard only covers starting a second job. Lesson:
+do not pull on the server while a job runs; launch jobs from a copy of the repository.
+
+E151 (same method, coordinates, bounds and loss, seed 2, initial step 0.005, 480 min allowance, code
+`ffcb54a`; the chained launch started when E150 died). Evidence: user-pasted report. FINISHED,
+480.9 min, 55 generations of 16 nominal runs plus 1-14 stop-blocked runs each (1279 tasks,
+881 candidates), 86 coordinates, no abort, integrity true, no problems, stopped by the
+allowance. No stop-specific candidate; no-cue was never run because no candidate met the
+ready test.
+
+Result. Unlike E149 the landscape was informative: every generation had promising candidates
+(median loss reached 0.64 in six generations), and in all of them the stop-blocked control and the
+pre-cue gait pass (pre 0, blocked 0 in the best ten). Only the rest depth limits: the best
+candidate has rest 2.64e-4 rad against 2.76e-4 for the unperturbed E146 base (-4.4%) and the best ten
+lie between 2.64e-4 and 2.74e-4; no generation did better than 0.577 in loss. Sigma only
+decayed from 0.0048 to 0.0031. Best coordinate values are small and without a pattern (the
+largest are 0.12 and -0.10 of the bound).
+
+Interpretation. Across about 880 candidates that vary every one of the 86 coordinates (the
+stop-route edges, the first 50 chemical edges into the relays, up to 12 channel densities of RMDR
+and the relays) in a neighbourhood small enough to keep the stop, the rest residual moves by about
+4% at most. Together with E149 (a 10x larger step destroys the stop, rest 0.034 rad) and E148 (a gait-bearing
+stop never settles faster than about 10.3 s), the residual does not depend on these coordinates;
+the lever that sets the settling lies outside them. The trained set contained no motor-neuron,
+muscle, body or output-path parameters (the joint-fit vector excludes muscle and body mechanics),
+which are the obvious candidates. Not shown: that 1e-4 rad is unreachable with any parameters;
+whether the decay is neural or mechanical.
+
+Decision: stop black-box searches over relay coordinates. Next: a settle-map diagnostic
+(E152), a two-run measurement (nominal and no-cue on the E146 best) saving all 302 neuron
+voltages, the joints and the 95 muscle activations at 0.05 s, to find which neurons, muscles or
+joints are still moving at 48 s and how their settling times compare with the joint settle time
+of about 10.5 s; then choose trainable coordinates where the residual lives. No restart, H1.2
+or biological claim; trained vectors are probes, not parents.
+
+### E152 planned (settle map; not executed)
+
+Plan for the decision above. Question: what is still moving at 48 s? Parent: the E146 best
+configuration (a1020, later-edge scales [3, 3.75], gain 320, SHK1 -0.04) on the E134 base via the
+E141 source run; nothing trained. Two deterministic 90 s runs, nominal and no-cue, with the
+hook saving all 302 neuron voltages, the 11 joint angles and the 95 muscle activations at 0.05 s
+(default-off hook option `joints`; the voltage and drive reductions are unchanged). Audit:
+per neuron, joint and muscle, the last time after 40 s that the signal still differs from its late
+(56-58 s) mean by more than 1% of its own pre-cue peak-to-peak (floors 0.01 mV and 1e-4 rad
+for joints); counts and names of the slowest and of the largest 48-58 s residual; cue minus
+no-cue at 48 s (pre-cue trajectories must be identical). Acceptance: both results ok, hashes
+and drive files verified, no problems. Limits: one configuration, one seed; the threshold
+(1% of pre-cue amplitude) is a diagnostic convention, not a gate; nothing is concluded about
+mechanism beyond which signals settle last. Local: 5 settle-map tests (settle times on synthetic
+decays, map, rows, hook with joints and muscles, audit with tamper detection) and the earlier
+suites pass; no server run. Command: `sh scripts/launch_settle_map_mbslnx2.sh` after the E151
+job has finished and after a pull (no job is running now). Planned, not executed.
