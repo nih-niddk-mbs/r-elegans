@@ -7,11 +7,14 @@ amplitude losses through the closed-loop rollout, each on a segment started from
   restart  from the stopped state at 57.4 s, nominal world (start cue 58-60 s): peak-to-peak of every joint in 68-73 s against half its pre-cue 30-40 s value (floor 0.003 rad)
   blocked  from the running no-cue state at 57.4 s, world stop-blocked (diacetyl only): the same amplitude loss (the gait must survive)
   nocue    from the same state, no-cue world: the same amplitude loss
+  startblocked  from the stopped state at 57.4 s, world start-blocked (stop cue only): the stop loss on 68-73 s (the rest must hold without the start cue)
 Amplitude losses are mean over joints of relu(log(target / peak-to-peak)). The saved states come from the unperturbed E146 best, so a segment started from a changed network is an approximation
 (shooting); every candidate is validated on the real 90 s protocols (nominal, stop-blocked, no-cue; `validate`) with the existing H1.2 metrics. The gait band 1.62-1.98 Hz is not in the loss
 (only amplitudes are differentiable) and is checked in validation. Nothing here claims restart, H1.2 or biological fidelity until validation says so.
 Sub-commands: snapshot (saves the three states and the reference amplitudes), fit (gradient descent with a batched line search, resumable, allowance in minutes), validate (full-protocol batched forward and H1.2 metrics).
-fit: each step takes the exact gradient, then evaluates 8 step sizes (a geometric ladder, --lr is the first centre, in z-norm) along the normalised gradient in one batched forward and accepts the best only if it lowers the total loss.
+fit: each step takes the exact gradient, then evaluates 8 step sizes (a geometric ladder, --lr is the first centre, in z-norm) along the normalised gradient in one batched forward and accepts the best only if it lowers the total loss
+and no guard part (stop, blocked, nocue, startblocked) exceeds 1.1 x its starting value + 0.05 (ceilings.json).
+The first line-search run (E154c, without startblocked or guards) moved z by 0.025 and traded the stop away (stop 1.37 -> 6.27) for restart 11.6 -> 0.29: the cycle simply no longer stopped and revived by itself.
 The first Adam run (lr 0.05) moved every coordinate by the same amount and silenced the network (control losses 0.25 -> 10), which is why this step is checked rather than trusted.
 """
 import argparse
@@ -33,8 +36,11 @@ SEGMENTS = dict(
     stop=dict(world='nominal', start='n40', t0=40., t1=58., window=(48., 58.)),
     restart=dict(world='nominal', start='n57', t0=57.4, t1=73., window=(68., 73.)),
     blocked=dict(world='stop-blocked', start='c57', t0=57.4, t1=73., window=(68., 73.)),
-    nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.)))
-WEIGHTS = dict(stop=1., restart=1., blocked=1., nocue=1.)
+    nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.)),
+    startblocked=dict(world='start-blocked', start='n57', t0=57.4, t1=73., window=(68., 73.)))
+WEIGHTS = dict(stop=1., restart=1., blocked=1., nocue=1., startblocked=1.)
+GUARDS = ('stop', 'blocked', 'nocue', 'startblocked')
+GUARD_SLACK = (1.1, .05)
 L2 = .01
 
 
@@ -80,10 +86,11 @@ def ladder(scale, k_low=-5, k_high=2):
     return scale*2.**np.arange(k_low, k_high + 1)
 
 
-def line_search(evaluate, z, grad, loss0, scale, max_shrinks=3):
-    """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, row) for the best, or the unchanged z if none beats loss0.
+def line_search(evaluate, z, grad, loss0, scale, ceilings=None, max_shrinks=3):
+    """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, tried) for the best admissible one, or the unchanged z.
 
-    evaluate(Z) -> (losses, parts) for a batch of z. The next ladder is centred on the chosen step; with no improvement the ladder shrinks 32-fold and is evaluated again."""
+    Admissible: finite, below loss0, and every part named in ceilings at or below its ceiling (a part may not trade away a behaviour that already works).
+    evaluate(Z) -> (losses, parts) for a batch of z. The next ladder is centred on the chosen step; with no admissible step the ladder shrinks 32-fold and is evaluated again."""
     direction = -grad/(np.linalg.norm(grad) + 1e-30)
     tried = []
     for _ in range(max_shrinks + 1):
@@ -91,9 +98,12 @@ def line_search(evaluate, z, grad, loss0, scale, max_shrinks=3):
         Z = z[None, :] + sizes[:, None]*direction[None, :]
         losses, parts = evaluate(Z)
         losses = np.asarray(losses)
-        tried.append(dict(sizes=sizes.tolist(), losses=losses.tolist()))
-        i = int(np.nanargmin(np.where(np.isfinite(losses), losses, np.inf)))
-        if losses[i] < loss0:
+        ok = np.isfinite(losses) & (losses < loss0)
+        for k, c in (ceilings or {}).items():
+            ok &= np.asarray(parts[k]) <= c
+        tried.append(dict(sizes=sizes.tolist(), losses=losses.tolist(), admissible=ok.tolist(), parts={k: np.asarray(v).tolist() for k, v in parts.items()}))
+        if ok.any():
+            i = int(np.argmin(np.where(ok, losses, np.inf)))
             return Z[i], float(losses[i]), {k: float(np.asarray(v)[i]) for k, v in parts.items()}, float(sizes[i]), tried
         scale = float(sizes[0])
     return z, loss0, None, scale, tried
@@ -163,7 +173,7 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
             n_chunks = int(round((sp['t1'] - sp['t0'])/(chunk_length*DT)))
             angles = rollout_angles(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length)
             sl = window_slice(sp['t0'], *sp['window'], n_chunks*chunk_length)
-            parts[key] = stop_loss(angles, sl) if key == 'stop' else amplitude_loss(angles, sl, targets)
+            parts[key] = stop_loss(angles, sl) if key in ('stop', 'startblocked') else amplitude_loss(angles, sl, targets)
         loss = sum(weights[k]*parts[k] for k in parts) + L2*jnp.mean(z**2)
         return loss, parts
     return total
@@ -227,7 +237,7 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
     template = env['run'].start_state()
     states, reference = load_states(snapshots, template)
     targets = jnp.asarray(targets_from_reference(reference))
-    steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue')}
+    steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked')}
     total = make_total_loss(steps, states, gains, targets, to_params)
     vg = jax.jit(jax.value_and_grad(total, has_aux=True))
     batched = jax.jit(jax.vmap(total))
@@ -247,13 +257,20 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
     started = time.monotonic()
     history = out_dir/'history.jsonl'
     loss_new = None
+    ceilings = None
+    ceiling_path = out_dir/'ceilings.json'
+    if ceiling_path.exists():
+        ceilings = json.loads(ceiling_path.read_text())
     while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
         (loss, parts), grad = vg(jnp.asarray(z))
         grad = np.asarray(grad)
         if not np.isfinite(grad).all():
             raise RuntimeError('Nonfinite gradient')
-        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, grad, float(loss), scale)
+        if ceilings is None:
+            ceilings = {k: GUARD_SLACK[0]*float(parts[k]) + GUARD_SLACK[1] for k in GUARDS}
+            ceiling_path.write_text(json.dumps(ceilings))
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, grad, float(loss), scale, ceilings)
         row = dict(step=t, loss=float(loss), parts={k: float(v) for k, v in parts.items()}, grad_norm=float(np.linalg.norm(grad)), z_norm=float(np.linalg.norm(z)),
                    accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
         with history.open('a') as h:
@@ -278,7 +295,7 @@ def validate(env, z_list, out_path=None):
     params = bg.stack_trees([to_params(jnp.asarray(z)) for z in z_list])
     gains = jnp.broadcast_to(jnp.asarray(env['gains']), (b, 3))
     report = []
-    for name in ('nominal', 'stop-blocked', 'no-cue'):
+    for name in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked'):
         run = env['make_run'](name)
         chunk = bg.batched_chunk(run.liquid_step, record=(1, 6, 7))
         state = bg.broadcast_tree(run.start_state(), b)
