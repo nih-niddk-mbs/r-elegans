@@ -35,7 +35,7 @@ def batched_chunk(step, length=100, record=1):
     def chunk(state, params, gains):
         def body(s, _):
             s, out = step(s, params, gains)
-            return s, out[record]
+            return s, (tuple(out[i] for i in record) if isinstance(record, tuple) else out[record])
         return jax.lax.scan(body, state, None, length=length)
     return jax.jit(jax.vmap(chunk))
 
@@ -89,8 +89,9 @@ def setup(run_dir):
     protocol = bc.case_protocol('nominal')
     world = bc.bath_schedule(protocol)
     run = sb.make_run(dict(run_ctx, world=world), .002, .1, 0., False)
+    make_protocol_run = lambda name: sb.make_run(dict(run_ctx, world=bc.bath_schedule(bc.case_protocol(name))), .002, .1, 0., False)
     table = sf.coordinate_table(masks, routes)
-    return dict(run=run, params0=params0, gains=gains, jspec=jspec, table=table, apply=apply_joint_offsets, jnp=jnp)
+    return dict(run=run, make_run=make_protocol_run, params0=params0, gains=gains, jspec=jspec, table=table, apply=apply_joint_offsets, jnp=jnp, masks=masks, routes=routes)
 
 
 def candidates(env, n, sigma=.005, seed=1):

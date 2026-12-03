@@ -1,0 +1,304 @@
+"""E154: gradient training of the stop and restart behaviour on the GPU, on short segments started from saved states.
+
+Why: after E146-E153, black-box searches over route scales, relay coordinates and class channel shifts plateaued, and restart (the open blocker, E144) never had a trainable signal. Here the
+parameters (the E151 coordinate table plus the diacetyl start-route edges, each inside declared bounds: offset = bound * tanh(z)) are trained by Adam on the gradient of four
+amplitude losses through the closed-loop rollout, each on a segment started from a saved state of the E146 best configuration:
+  stop     from the state at 40 s with the nominal world (stop cue 40-42 s): rest window 48-58 s, loss relu(log(max joint peak-to-peak / 7e-5)), zero below 0.7e-4 rad
+  restart  from the stopped state at 55 s, nominal world (start cue 58-60 s): peak-to-peak of every joint in 68-73 s against half its pre-cue 30-40 s value (floor 0.003 rad)
+  blocked  from the running no-cue state at 55 s, world stop-blocked (diacetyl only): the same amplitude loss (the gait must survive)
+  nocue    from the same state, no-cue world: the same amplitude loss
+Amplitude losses are mean over joints of relu(log(target / peak-to-peak)). The saved states come from the unperturbed E146 best, so a segment started from a changed network is an approximation
+(shooting); every candidate is validated on the real 90 s protocols (nominal, stop-blocked, no-cue; `validate`) with the existing H1.2 metrics. The gait band 1.62-1.98 Hz is not in the loss
+(only amplitudes are differentiable) and is checked in validation. Nothing here claims restart, H1.2 or biological fidelity until validation says so.
+Sub-commands: snapshot (saves the three states and the reference amplitudes), fit (Adam, resumable, allowance in minutes), validate (full-protocol batched forward and H1.2 metrics).
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+from scripts import benchmark_gpu_rollout as bg
+
+DT, CHUNK = .002, 100
+STOP_FLOOR = 7e-5
+JOINT_FLOOR = .003
+START_BOUND = math.log(1000.)
+SEGMENTS = dict(
+    stop=dict(world='nominal', start='n40', t0=40., t1=58., window=(48., 58.)),
+    restart=dict(world='nominal', start='n55', t0=55., t1=73., window=(68., 73.)),
+    blocked=dict(world='stop-blocked', start='c55', t0=55., t1=73., window=(68., 73.)),
+    nocue=dict(world='no-cue', start='c55', t0=55., t1=73., window=(68., 73.)))
+WEIGHTS = dict(stop=1., restart=1., blocked=1., nocue=1.)
+L2 = .01
+
+
+# ---------------------------------------------------------------- pure helpers
+
+def window_slice(t0, a, b, n_steps, dt=DT):
+    """Static (start, end) step indices of the window [a, b) for a segment whose step i ends at time t0 + (i + 1) dt."""
+    times = t0 + (np.arange(n_steps) + 1)*dt
+    return int(np.searchsorted(times, a - 1e-9)), int(np.searchsorted(times, b - 1e-9))
+
+
+def stop_loss(angles, sl, floor=STOP_FLOOR):
+    import jax.numpy as jnp
+    w = angles[sl[0]:sl[1]]
+    ptp = jnp.max(jnp.max(w, axis=0) - jnp.min(w, axis=0))
+    return jnp.maximum(0., jnp.log(ptp/floor + 1e-12))
+
+
+def amplitude_loss(angles, sl, target):
+    import jax.numpy as jnp
+    w = angles[sl[0]:sl[1]]
+    ptp = jnp.max(w, axis=0) - jnp.min(w, axis=0)
+    return jnp.mean(jnp.maximum(0., jnp.log(target/(ptp + 1e-9))))
+
+
+def targets_from_reference(ref_ptp, fraction=.5, floor=JOINT_FLOOR):
+    return np.maximum(fraction*np.asarray(ref_ptp, float), floor)
+
+
+def adam_init(n):
+    return dict(m=np.zeros(n), v=np.zeros(n), t=0)
+
+
+def adam_step(z, g, state, lr=.02, b1=.9, b2=.999, eps=1e-8):
+    m = b1*state['m'] + (1 - b1)*g
+    v = b2*state['v'] + (1 - b2)*g**2
+    t = state['t'] + 1
+    z = z - lr*(m/(1 - b1**t))/(np.sqrt(v/(1 - b2**t)) + eps)
+    return z, dict(m=m, v=v, t=t)
+
+
+def start_coordinates(masks, routes, existing, bound=START_BOUND):
+    """Chemical edges of the diacetyl routes to RIS, RIVR, RMDL and RMDR not already in the table (joint-fit vector indices)."""
+    chem = np.asarray(masks['chemical'], bool)
+    n_chan = int(np.asarray(masks['channels'], bool).sum())
+    ei = np.nonzero(chem)
+    lookup = {(int(p), int(q)): k for k, (p, q) in enumerate(zip(*ei))}
+    ids = list(masks['ids'])
+    seen = {t['index'] for t in existing}
+    out = []
+    for target in ('RIS', 'RIVR', 'RMDL', 'RMDR'):
+        route = routes.get(target)
+        if not route:
+            continue
+        for post, pre in list(route['hop1']) + list(route['later']):
+            index = n_chan + lookup[(int(post), int(pre))]
+            if index not in seen:
+                seen.add(index)
+                out.append(dict(kind='edge', index=index, bound=bound, label=f'start:{ids[pre]}->{ids[post]}'))
+    return out
+
+
+def save_states(path, states, reference):
+    import jax
+    arrays = {'reference_ptp': np.asarray(reference)}
+    for name, state in states.items():
+        for i, leaf in enumerate(jax.tree_util.tree_leaves(state)):
+            arrays[f'{name}__{i}'] = np.asarray(leaf)
+    np.savez_compressed(path, **arrays)
+
+
+def load_states(path, template, names=('n40', 'n55', 'c55')):
+    import jax
+    import jax.numpy as jnp
+    leaves, treedef = jax.tree_util.tree_flatten(template)
+    out = {}
+    with np.load(path) as z:
+        for name in names:
+            out[name] = jax.tree_util.tree_unflatten(treedef, [jnp.asarray(z[f'{name}__{i}']) for i in range(len(leaves))])
+        return out, np.asarray(z['reference_ptp'])
+
+
+def rollout_angles(step, state0, params, gains, n_chunks, chunk_length=CHUNK):
+    import jax
+
+    def chunk(state, _):
+        def body(s, __):
+            s, out = step(s, params, gains)
+            return s, out[1]
+        return jax.lax.scan(body, state, None, length=chunk_length)
+    _, angles = jax.lax.scan(jax.checkpoint(chunk), state0, None, length=n_chunks)
+    return angles.reshape(-1, angles.shape[-1])
+
+
+def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK):
+    """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state."""
+    import jax.numpy as jnp
+
+    def total(z):
+        params = to_params(z)
+        parts = {}
+        for key, sp in segments.items():
+            n_chunks = int(round((sp['t1'] - sp['t0'])/(chunk_length*DT)))
+            angles = rollout_angles(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length)
+            sl = window_slice(sp['t0'], *sp['window'], n_chunks*chunk_length)
+            parts[key] = stop_loss(angles, sl) if key == 'stop' else amplitude_loss(angles, sl, targets)
+        loss = sum(weights[k]*parts[k] for k in parts) + L2*jnp.mean(z**2)
+        return loss, parts
+    return total
+
+
+# ---------------------------------------------------------------- stages (server, GPU)
+
+def table_for(env):
+    from scripts import stop_fit as sf
+    table = list(env['table'])
+    return table + start_coordinates(env['masks'], env['routes'], table)
+
+
+def make_to_params(env, table):
+    import jax.numpy as jnp
+    index = np.asarray([t['index'] for t in table])
+    bound = jnp.asarray([t['bound'] for t in table])
+
+    def to_params(z):
+        vec = jnp.zeros(env['jspec'].size).at[index].set(bound*jnp.tanh(z))
+        return env['apply'](env['params0'], vec, env['jspec'])
+    return to_params
+
+
+def snapshot(env, out):
+    import jax
+    import jax.numpy as jnp
+    gains = jnp.asarray(env['gains'])
+    states, nocue_angles = {}, []
+    for world, marks in (('nominal', {200: 'n40', 275: 'n55'}), ('no-cue', {275: 'c55'})):
+        run = env['make_run'](world)
+        step = run.liquid_step
+
+        @jax.jit
+        def chunk(state):
+            def body(s, _):
+                s, o = step(s, env['params0'], gains)
+                return s, o[1]
+            return jax.lax.scan(body, state, None, length=CHUNK)
+        state = run.start_state()
+        for i in range(1, max(marks) + 1):
+            state, angles = chunk(state)
+            if world == 'no-cue':
+                nocue_angles.append(np.asarray(angles))
+            if i in marks:
+                states[marks[i]] = state
+    a = np.concatenate(nocue_angles)
+    t = (np.arange(len(a)) + 1)*DT
+    window = a[(t >= 30.) & (t < 40.)]
+    reference = window.max(axis=0) - window.min(axis=0)
+    save_states(out, states, reference)
+    return dict(reference_ptp=reference.tolist(), states=sorted(states))
+
+
+def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
+    import jax
+    import jax.numpy as jnp
+    table = table_for(env)
+    to_params = make_to_params(env, table)
+    gains = jnp.asarray(env['gains'])
+    template = env['run'].start_state()
+    states, reference = load_states(snapshots, template)
+    targets = jnp.asarray(targets_from_reference(reference))
+    steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue')}
+    total = make_total_loss(steps, states, gains, targets, to_params)
+    vg = jax.jit(jax.value_and_grad(total, has_aux=True))
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir/'coordinates.json').write_text(json.dumps(table))
+    state_path = out_dir/'fit_state.npz'
+    if state_path.exists():
+        with np.load(state_path) as f:
+            z, adam, best = f['z'], dict(m=f['m'], v=f['v'], t=int(f['t'])), (float(f['best_loss']), f['best_z'])
+    else:
+        z = 1e-6*np.ones(len(table))
+        adam, best = adam_init(len(table)), (float('inf'), z.copy())
+    started = time.monotonic()
+    history = out_dir/'history.jsonl'
+    while adam['t'] < max_steps and (time.monotonic() - started)/60. < minutes:
+        t0 = time.perf_counter()
+        (loss, parts), grad = vg(jnp.asarray(z))
+        grad = np.asarray(grad)
+        row = dict(step=adam['t'], loss=float(loss), parts={k: float(v) for k, v in parts.items()}, grad_norm=float(np.linalg.norm(grad)), z_norm=float(np.linalg.norm(z)),
+                   wall_s=round(time.perf_counter() - t0, 2), finite=bool(np.isfinite(grad).all()))
+        with history.open('a') as h:
+            h.write(json.dumps(row) + '\n')
+        print(json.dumps(row), flush=True)
+        if not row['finite']:
+            raise RuntimeError('Nonfinite gradient')
+        if row['loss'] < best[0]:
+            best = (row['loss'], z.copy())
+        z, adam = adam_step(z, grad, adam, lr=lr)
+        if adam['t'] % 5 == 0:
+            np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
+    np.savez(state_path, z=z, m=adam['m'], v=adam['v'], t=adam['t'], best_loss=best[0], best_z=best[1])
+    np.savez(out_dir/'best.npz', z=best[1], loss=best[0])
+    return dict(steps=adam['t'], best_loss=best[0])
+
+
+def validate(env, z_list, out_path=None):
+    """Full 90 s protocols (nominal, stop-blocked, no-cue) for a batch of candidates; the existing H1.2 metrics per candidate."""
+    import jax
+    import jax.numpy as jnp
+    from r_elegans import behavior_control as bc
+    table = table_for(env)
+    to_params = make_to_params(env, table)
+    b = len(z_list)
+    params = bg.stack_trees([to_params(jnp.asarray(z)) for z in z_list])
+    gains = jnp.broadcast_to(jnp.asarray(env['gains']), (b, 3))
+    report = []
+    for name in ('nominal', 'stop-blocked', 'no-cue'):
+        run = env['make_run'](name)
+        chunk = bg.batched_chunk(run.liquid_step, record=(1, 6, 7))
+        state = bg.broadcast_tree(run.start_state(), b)
+        protocol = bc.case_protocol(name)
+        n_chunks = int(round(protocol.duration/(CHUNK*DT)))
+        outs = []
+        for _ in range(n_chunks):
+            state, o = chunk(state, params, gains)
+            outs.append(o)
+        angles, position, heading = (np.asarray(jnp.concatenate([o[i] for o in outs], axis=1)) for i in range(3))
+        t = (np.arange(angles.shape[1]) + 1)*DT
+        for i in range(b):
+            trace = dict(dense_time_s=t, dense_joints=angles[i], dense_position=position[i], dense_heading=heading[i])
+            m = bc.metrics(trace, protocol)
+            report.append(dict(candidate=i, protocol=name, control_passed=m['control_passed'], rest_range_rad=[w['maximum_raw_joint_range_rad'] for w in m['off']],
+                               windows=[dict(window=w['window'], passed=w['passed'], hz=w['frequency_hz'], amplitudes=w['amplitudes']) for w in m['on']],
+                               latencies=m['transition_latencies']))
+            print(json.dumps(report[-1]), flush=True)
+    if out_path:
+        Path(out_path).write_text(json.dumps(report, indent=1))
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('command', choices=['snapshot', 'fit', 'validate'])
+    p.add_argument('--run-dir', type=Path, required=True)
+    p.add_argument('--out-dir', type=Path, required=True)
+    p.add_argument('--minutes', type=float, default=180.)
+    p.add_argument('--lr', type=float, default=.02)
+    p.add_argument('--max-steps', type=int, default=100000)
+    p.add_argument('--z', type=Path, help='npz with z (or best_z) for validate; the unperturbed base is validated as well')
+    a = p.parse_args()
+    env = bg.setup(a.run_dir)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    snaps = a.out_dir/'snapshots.npz'
+    if a.command == 'snapshot':
+        print(json.dumps(snapshot(env, snaps)))
+    elif a.command == 'fit':
+        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps)))
+    else:
+        table = table_for(env)
+        zs = [np.zeros(len(table)) + 1e-6]
+        if a.z:
+            with np.load(a.z) as f:
+                zs.append(f['z'] if 'z' in f.files else f['best_z'])
+        validate(env, zs, a.out_dir/'validation.json')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

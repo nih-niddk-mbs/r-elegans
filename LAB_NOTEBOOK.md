@@ -16475,3 +16475,33 @@ training: finite gradients, relative agreement of the directional derivative wit
 beats the batched forward population search; failure modes to expect and record: memory, compile time, non-smooth steps in the
 neural step. Not a training run; nothing trained; no claim about locomotion. Local: 2 toy tests (gradient through the checkpointed
 chunks against finite differences, batched against single) pass; the real-network path has not been run. Run command is given in the session.
+
+## 2026-12-03 — E154 planned: gradient training of stop and restart on the GPU (not executed)
+
+User: "I've been asking for gradients." Correct: E149-E151 used a black-box strategy although gradient
+infrastructure existed (E101-E105 and the calcium work). E154 trains by gradient, gated by the
+gradient benchmark (finite gradients, directional derivative within about 5% of a finite
+difference); it is not run until that benchmark has been reported.
+
+Method (`scripts/gradient_fit.py`). Parameters: the 86 E151 coordinates (stop-route edges, first 50
+relay inputs, relay and RMDR channel densities) plus the edges of the diacetyl routes to RIS, RIVR,
+RMDL and RMDR (bound x1000), offset = bound * tanh(z), z started at 1e-6 (the offset helper has zero gradient at
+exactly 0). Parent: the E146 best configuration (a1020, later-edge scales [3, 3.75], gain 320, SHK1 -0.04) on the
+E134 base. Four segments from saved states of the unperturbed parent (`snapshot` saves the states at 40 s
+nominal, 55 s nominal and 55 s no-cue, and the pre-cue 30-40 s joint peak-to-peak): stop (40 to 58 s;
+loss relu(log(max joint peak-to-peak in 48-58 s / 7e-5))), restart (55 to 73 s, nominal world, start cue 58-60 s;
+amplitude of every joint in 68-73 s against half its pre-cue value, floor 0.003 rad), diacetyl-only control
+(same window, world stop-blocked) and no-cue control. Amplitude loss: mean over joints of relu(log(target / peak-to-peak)).
+Optimizer: Adam, learning rate 0.02, resumable, allowance in minutes; gradient through an outer scan over 0.2 s chunks with
+`jax.checkpoint` per chunk. Validation: `validate` runs the full 90 s protocols (nominal, stop-blocked, no-cue) for the
+unperturbed parent and a trained vector on the GPU and applies the existing H1.2 metrics (control passed, windows, rest range,
+frequencies, latencies); the gait band 1.62-1.98 Hz is not in the loss and is only checked there. Acceptance for any claim: validation
+on the real protocols, then the usual battery; a segment loss near zero is not a result.
+
+Limits and risks recorded in advance: segments started from the parent's saved states approximate the full protocol once the
+parameters change (shooting); only amplitudes are differentiable, so frequency and propulsion are unconstrained during
+training; gradients through long limit-cycle simulations can be large or uninformative (segments are 18 s); the polarity of
+data-determined edges is not enforced (soft prior, to be reported afterwards); the first real-network run of the batched and
+differentiated step is the gradient benchmark, so this entire path is untested beyond toy models (6 local tests: window
+indexing, losses, Adam, state roundtrip, gradient through the segment losses against finite differences, start-route
+coordinates). Not claimed: restart, H1.2 or biological fidelity.
