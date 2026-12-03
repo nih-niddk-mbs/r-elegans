@@ -58,7 +58,7 @@ def read(path):
 
 def changed_fields(task, record):
     """Task fields the saved record does not reproduce; H1.2 rows carry a duration placeholder that the worker replaces by the protocol length."""
-    skip = {'duration'} if task.get('kind') in ('drive', 'entangle', 'stop-diag', 'stop-search', 'stop-fit', 'settle-map') else set()
+    skip = {'duration'} if task.get('kind') in ('drive', 'entangle', 'stop-diag', 'stop-search', 'stop-fit', 'settle-map', 'settle-scan') else set()
     return sorted(k for k, v in task.items() if k not in skip and record.get(k) != v)
 
 

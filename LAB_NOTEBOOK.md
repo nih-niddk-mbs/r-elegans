@@ -16316,3 +16316,61 @@ mechanism beyond which signals settle last. Local: 5 settle-map tests (settle ti
 decays, map, rows, hook with joints and muscles, audit with tamper detection) and the earlier
 suites pass; no server run. Command: `sh scripts/launch_settle_map_mbslnx2.sh` after the E151
 job has finished and after a pull (no job is running now). Planned, not executed.
+
+## 2026-12-03 — E152 completed: the slow settling lives in motor neurons and muscles, with a long sensory tail
+
+Evidence: user-pasted read-only report (SHA of the paste not recorded). Run
+`/home/carsonc/r-elegans-results/settle-map-E152`, code `3afdd46`, 4.4 min, 2 of 2 tasks, no
+abort, integrity true, no problems, drive files verified. Nothing trained. The nominal run
+reproduces the E146 best (rest 2.763398e-4 rad, settle latency 10.558 s); no-cue keeps the
+gait (rest 0.0414 rad); pre-cue trajectories identical (max neuron difference <= 1e-9 mV).
+
+Joints. Settle times after 40 s (joints 1-11, head to tail order as saved): 5.85, 6.0, 5.75, 7.95,
+10.45, 10.0, 9.85, 10.15, 9.15, 7.45, 3.2 s. The mid-body joints 5-8 (10.0-10.5 s) carry the
+residual in the 48-58 s window (2.8e-4, 2.3e-4, 2.1e-4 and 2.5e-4 rad; joint 9 1.6e-4, joint 4
+1.0e-4; the others below 1e-4), so the criterion fails on the mid-body.
+
+Neurons. Only 12 of 302 neurons are still above their threshold (1% of their pre-cue
+peak-to-peak, floor 0.01 mV) at 48 s; the median neuron settles in 2.85 s. The slowest: ASER
+18.0 s (residual 4.9 mV in the 48-58 s window, the largest), ASGR 11.5, AWBR 10.0, PVQR 9.7, VB06
+9.7, AFDR 9.3, VB05 9.2, DD02 8.7, AIAL 8.6, VD05 8.5, AIYL 8.4, SAAVR 8.1, DB06 8.0, AVER 7.9,
+DB05 7.8 s. RMDR has the second largest residual (0.245 mV). The cue run differs from no-cue at 48 s
+mainly at RMDR (5.9 mV), ASER (4.9), VB06 (2.4), VB05 (2.3), DD02 (2.0), DB05 (1.3), VB04 (1.3),
+DB06 (1.2): the stopped state at 48 s is the sensory tail, RMDR, and mid/posterior B- and
+D-type motor neurons still relaxing.
+
+Muscles. Settle median 6.65 s, slowest 11.9 s (muscles 87, 69, 94, 64); largest 48-58 s
+residuals 3.3e-4 to 5.6e-4 (muscles 75-86).
+
+Interpretation. The chain is sensory tail (ASER, 18 s) -> RMDR -> VB/DB/DD motor neurons
+(8-10 s) -> muscles (up to 11.9 s, about 1-2 s later) -> joints (10 s): the time scale that
+limits the rest window is neural-and-muscular activity decaying in the mid/posterior
+motor neurons, not a long mechanical ring-down (joints settle with the slowest muscles, not
+after them). Those neurons and ASER were not among the E149-E151 trained coordinates (relay
+inputs and relay/RMDR densities only), which fits the absence of response there. Not shown: that
+changing the motor-neuron or sensory-tail parameters shortens the settling; that the VB/DB/DD
+decay is passive rather than set by the RMDR drive; the 1% threshold is a diagnostic
+convention; one configuration, one seed. No restart, H1.2 or biological claim.
+
+Decision: a one-factor sensitivity scan of the settle-limiting groups (E153): ASE, the
+B-type (VB, DB), D-type (DD, VD) motor neurons, RMD and SMD classes, each channel density shifted by
++-0.15 in log scale on the E146 best, nominal protocol, measuring rest range and settle latency,
+before training anything on those coordinates.
+
+### E153 planned (settle sensitivity scan; not executed)
+
+Plan for the decision above. Question: which channel-density shifts in the settle-limiting classes
+move the rest window (48-58 s) and the settle latency on the E146 best configuration? Parent:
+a1020, later-edge scales [3, 3.75], gain 320, SHK1 -0.04 on the E134 base via the E141 source run;
+nothing trained. For each class ASE, VB, DB, DD, VD, RMD and SMD and each channel present in its
+members, all densities of that channel across the class are shifted together by +0.15 and by -0.15
+(log scale), one H1.2 nominal 90 s run each, plus the unperturbed base (about 190 runs, expected
+about an hour at the observed 3-4 runs a minute). Audit: rest range relative to the base, settle
+latency, pre-cue gait gate and frequency, split into groups that keep the gait and a stop and groups
+that lose either; ranked tables and a best-per-class table. Acceptance: no task errors, hashes
+verified, no problems. Interpretation limits: single +-0.15 shifts; interactions and larger steps
+untested; one deterministic run per group; no training, no restart, H1.2 or biological claim.
+A lever that lowers the rest range by clearly more than about 5% (the E151 noise floor of the
+relay coordinates) would justify a trained fit on those coordinates; if none does, the
+neuron-density levers are exhausted. Local: 8 focused tests (groups, rows, audit) pass; no server
+run. Command: `sh scripts/launch_settle_scan_mbslnx2.sh` after the pull. Planned, not executed.
