@@ -38,7 +38,8 @@ PROMISING = 1.
 UNKNOWN_PENALTY = 10.
 L2 = .02
 ALLOWANCE_MIN = 180.
-MAX_GENERATIONS = 80
+MAX_GENERATIONS = 200
+FLAT_GENERATIONS = 6     # end early if none of the first generations has a promising candidate (flat landscape, as in E149)
 FINAL_CANDIDATES, FINAL_SEEDS = 3, 8
 PROTOCOLS = ('nominal', 'stop-blocked', 'no-cue')
 
@@ -169,10 +170,14 @@ class Fit:
                                  best=offsets_key(offsets[best]), median_loss=round(float(np.median(loss)), 4), sigma=round(float(self.es.sigma), 4),
                                  specific=sum(self.score(o)['specific'] for o in offsets)))
 
-    def run(self, max_generations=MAX_GENERATIONS):
+    def run(self, max_generations=MAX_GENERATIONS, flat_generations=FLAT_GENERATIONS):
         self.measure([([], protocol) for protocol in PROTOCOLS])
+        self.flat = False
         while self.es.g < max_generations and not self.expired():
             self.generation()
+            if self.es.g == flat_generations and not sum(h['runs']['stop_blocked'] for h in self.history):
+                self.flat = True
+                break
         return self.history
 
     def specific(self):
@@ -307,7 +312,7 @@ def run(args):
         error = None
         try:
             fit.run()
-            stopped = 'allowance' if fit.expired() else 'generation cap'
+            stopped = 'flat landscape' if fit.flat else 'allowance' if fit.expired() else 'generation cap'
             fit.finalize()
         except Exception as exc:
             error, stopped = f'{type(exc).__name__}: {exc}', 'error'

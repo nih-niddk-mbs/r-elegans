@@ -109,6 +109,17 @@ def test_unpromising_candidates_skip_the_stop_blocked_run_and_expiry_stops_gener
     assert len(short.run()) == 1
 
 
+def test_flat_landscape_ends_the_run_after_the_configured_generations():
+    def flat(rows):
+        return {r['id']: dict(r, status='ok', metrics=metrics(.04)) for r in rows}
+    fit = sf.Fit(routes(), toy_table(), flat, lambda: False, seed=1, popsize=6)
+    history = fit.run(flat_generations=3)
+    assert fit.flat and len(history) == 3 and not any(h['runs']['stop_blocked'] for h in history)
+    ok = sf.Fit(routes(), toy_table(), evaluator(), lambda: False, seed=1, popsize=6)
+    ok.run(max_generations=4, flat_generations=2)
+    assert not ok.flat and len(ok.history) == 4
+
+
 def test_run_glue_writes_receipt_candidates_and_digest(tmp_path, monkeypatch):
     import argparse
     root, source = tmp_path/'run', tmp_path/'source'

@@ -16237,3 +16237,20 @@ informative, the candidates around it will be promising and stop-blocked runs wi
 (about twice the cost per generation). Same acceptance, budget and limits as E149; no
 claim about convergence. Command: `sh scripts/launch_stop_fit_mbslnx2.sh` (the launcher now
 points at E150 and passes `--sigma 0.005`). Planned, not executed.
+
+## 2026-12-02 — E151 planned: eight-hour trained stop fit (not executed)
+
+User instruction: launch an eight-hour run before sleeping. Same method, coordinates, bounds,
+loss and acceptance as E150 (E149 rerun with an initial step of 0.005 and the unperturbed base measured
+first); differences: allowance 480 minutes from the first launch, seed 2, output folder
+`stop-fit-E151`, and an early end added to the code after E149: if none of the first six
+generations has a candidate with nominal rest/pre loss below 1.0 (no stop-blocked runs), the
+search stops with `stopped='flat landscape'` and the audit runs, so an unattended run does not
+spend eight hours on a flat landscape as E149 did. A generation is about 16 nominal runs plus
+stop-blocked runs for promising candidates, so roughly 50 generations if the landscape is
+informative. The generation in flight, the noise ensemble and the audit are not time-limited.
+Launcher: `sh scripts/launch_stop_fit_mbslnx2.sh /home/carsonc/r-elegans-results/stop-fit-E151 480 2`
+(the launcher refuses to start while another stop-fit job is active). Local: 26 focused tests
+passed, including the flat-landscape end; no server run. Limits as E149/E150: one seed per run,
+no convergence promised, probes not parents, no restart, H1.2 or biological claim. E150 results,
+if any, are not known when this entry is written.
