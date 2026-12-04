@@ -59,6 +59,27 @@ def test_jacobian_and_mode_table_recover_a_damped_rotation():
     assert t['leading'][0]['re_per_s'] == pytest.approx(-a, rel=1e-6) and t['leading'][0]['hz'] == pytest.approx(w/(2*np.pi), rel=1e-6) and t['outside'] == 0
 
 
+def test_matrix_free_leading_spectrum_matches_the_dense_one_on_a_larger_linear_map():
+    import jax.numpy as jnp
+    jax = pytest.importorskip('jax')
+    jax.config.update('jax_enable_x64', True)
+    rng = np.random.default_rng(0)
+    blocks = []
+    mods = np.concatenate([[.995, .99, .98, .97, .96, .95], rng.uniform(.1, .9, 294)])
+    for i, r in enumerate(mods[:150]):
+        th = rng.uniform(.01, 2.)
+        blocks.append(r*np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]]))
+    M = np.zeros((300, 300))
+    for i, b in enumerate(blocks):
+        M[2*i:2*i + 2, 2*i:2*i + 2] = b
+    Q, _ = np.linalg.qr(rng.normal(size=(300, 300)))
+    A = Q@M@Q.T
+    F = lambda x: jnp.asarray(A)@x
+    dense = np.sort(np.abs(np.linalg.eigvals(A)))[::-1][:10]
+    vals, ok = ap.spectrum(F, jnp.zeros(300), k=10, dense_max=0)
+    assert ok and np.allclose(np.sort(np.abs(vals))[::-1], dense, atol=1e-6)
+
+
 def test_lambda_star_and_classify():
     lams = [0., .1, .2, .3]
     assert ap.lambda_star(lams, ['rest', 'running', 'rest', 'running']) == .3

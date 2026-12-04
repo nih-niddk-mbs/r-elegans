@@ -26,6 +26,7 @@ LAMBDAS = (0., .005, .01, .02, .04, .07, .1, .15, .2, .3, .4, .5, .6, .7, .8, .9
 PHASES = 8
 SIZES = (.01, .03, .1, .3, 1.)
 REST_PTP, RUN_FRACTION = 1e-3, .5
+FIXED_STEPS = 50
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -93,6 +94,27 @@ def jacobian(F, x, block=256):
         idx = jnp.arange(i, i + block)
         out.append(np.asarray(cols(x, jnp.where(idx < n, idx, -1))))
     return np.concatenate(out, axis=0)[:n].T
+
+
+def leading_eigs(matvec, n, k, ncv=None, tol=1e-8, seed=0):
+    """The k eigenvalues of largest modulus of a matrix given only by its action (ARPACK); (values, converged)."""
+    from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
+    op = LinearOperator((n, n), matvec=matvec, dtype=np.float64)
+    v0 = np.random.default_rng(seed).normal(size=n)
+    try:
+        return eigs(op, k=k, which='LM', ncv=ncv or min(n - 1, max(3*k, 60)), tol=tol, v0=v0, return_eigenvectors=False), True
+    except ArpackNoConvergence as e:
+        return np.asarray(e.eigenvalues), False
+
+
+def spectrum(Fm, x, k=40, dense_max=1500):
+    """Eigenvalues of the Jacobian of Fm at x: all of them if the dimension is small, else the k of largest modulus without forming the matrix; (values, converged)."""
+    import jax
+    import jax.numpy as jnp
+    if x.size <= dense_max:
+        return np.linalg.eigvals(jacobian(Fm, x)), True
+    jv = jax.jit(lambda v: jax.jvp(Fm, (x,), (v,))[1])
+    return leading_eigs(lambda v: np.asarray(jv(jnp.asarray(v, dtype=x.dtype)), dtype=np.float64), int(x.size), k)
 
 
 def mode_table(eigs, dt, count=12, neutral_tol=1e-6):
@@ -167,24 +189,22 @@ def load_attractors(env, out_dir, names=('rest', 'running')):
     return states
 
 
-def fixed(env, out_dir, max_dim=8000):
+def fixed(env, out_dir, steps=FIXED_STEPS, k=40):
     import jax
     import jax.numpy as jnp
     base = load_attractors(env, out_dir)['rest']
     split = float_split(base)
-    if split.n > max_dim:
-        raise ValueError(f'State dimension {split.n} exceeds max_dim {max_dim}; dense Jacobian not attempted')
     F = state_map(env['make_run']('start-blocked').liquid_step, env['params0'], jnp.asarray(env['gains']), base, split)
     x = split.pack(base)
     r = np.asarray(jax.jit(F)(x) - x)
     per_leaf = sorted(((float(np.max(np.abs(r[a:b]))), n) for n, a, b in split.segments), reverse=True)[:8]
-    eig = np.linalg.eigvals(jacobian(F, x))
-    out = dict(dimension=split.n, residual_max=float(np.max(np.abs(r))), residual_by_leaf=per_leaf, modes=mode_table(eig, DT))
+    eig, converged = spectrum(power_map(F, steps), x, k)
+    out = dict(dimension=split.n, residual_max=float(np.max(np.abs(r))), residual_by_leaf=per_leaf, map_steps=steps, converged=converged, modes=mode_table(eig, steps*DT))
     (out_dir/'fixed.json').write_text(json.dumps(out, indent=1))
     return out
 
 
-def cycle(env, out_dir, seconds=20., max_dim=8000):
+def cycle(env, out_dir, seconds=20., k=24):
     import jax
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
@@ -200,13 +220,12 @@ def cycle(env, out_dir, seconds=20., max_dim=8000):
     f = float(gf.gait_frequency(jnp.asarray(late), (0, len(late))))
     m0 = int(round(1./(f*DT)))
     split = float_split(state)
-    if split.n > max_dim:
-        raise ValueError(f'State dimension {split.n} exceeds max_dim {max_dim}; dense Jacobian not attempted')
     F = state_map(run.liquid_step, env['params0'], gains, state, split)
     x0 = split.pack(state)
     out = dict(dimension=split.n, frequency_hz=f, period_steps=m0, ptp_by_joint=(late.max(axis=0) - late.min(axis=0)).tolist(), floquet={})
     for m in (m0 - 1, m0, m0 + 1):
-        out['floquet'][str(m)] = floquet_table(np.linalg.eigvals(jacobian(power_map(F, m), x0)), m, DT)
+        eig, converged = spectrum(power_map(F, m), x0, k)
+        out['floquet'][str(m)] = dict(floquet_table(eig, m, DT), converged=converged)
     step_j = jax.jit(lambda s: run.liquid_step(s, env['params0'], gains)[0])
     phases, s, k = {}, state, 0
     for i in range(m0):
@@ -278,14 +297,13 @@ def main():
     p.add_argument('--stages', default='persist,fixed,cycle,basin')
     p.add_argument('--seconds', type=float, default=300., help='persistence run length')
     p.add_argument('--basin-seconds', type=float, default=30.)
-    p.add_argument('--max-dim', type=int, default=8000, help='largest state dimension for the dense Jacobian stages')
     a = p.parse_args()
     env = bg.setup(a.run_dir)
     a.out_dir.mkdir(parents=True, exist_ok=True)
     errors = {}
     for name in a.stages.split(','):
         try:
-            result = dict(persist=lambda: persist(env, a.out_dir, a.seconds), fixed=lambda: fixed(env, a.out_dir, a.max_dim), cycle=lambda: cycle(env, a.out_dir, max_dim=a.max_dim),
+            result = dict(persist=lambda: persist(env, a.out_dir, a.seconds), fixed=lambda: fixed(env, a.out_dir), cycle=lambda: cycle(env, a.out_dir),
                           basin=lambda: basin(env, a.out_dir, a.basin_seconds))[name]()
             print(name, 'done', json.dumps({k: v for k, v in result.items() if k in ('modes', 'floquet', 'axis', 'random', 'frequency_hz', 'residual_max', 'dimension')})[:3000], flush=True)
         except Exception as e:
