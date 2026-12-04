@@ -240,7 +240,37 @@ def rollout_angles(step, state0, params, gains, n_chunks, chunk_length=CHUNK):
     return rollout_outputs(step, state0, params, gains, n_chunks, chunk_length)[0]
 
 
-def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK, l2=L2, volt=None):
+def rollout_gate(step, state0, params, gains, n_chunks, index, column, chunk_length=CHUNK):
+    """Joint angles and the gate gates[index, column] of the brain state at every step."""
+    import jax
+
+    def chunk(state, _):
+        def body(s, __):
+            s, out = step(s, params, gains)
+            return s, (out[1], s.brain_body.brain.gates[index, column])
+        return jax.lax.scan(body, state, None, length=chunk_length)
+    _, (a, h) = jax.lax.scan(jax.checkpoint(chunk), state0, None, length=n_chunks)
+    return a.reshape(-1, a.shape[-1]), h.reshape(-1)
+
+
+def gate_loss(h, sl, kind, target, block=50):
+    """Hinge on a gate trace over the window sl: floor_mean/floor_min need the window mean/minimum (of 0.1 s block means) to reach target, ceil_mean/ceil_max need it not to exceed target."""
+    import jax.numpy as jnp
+    w = h[sl[0]:sl[1]]
+    m = (w.shape[0]//block)*block
+    blocks = w[:m].reshape(-1, block).mean(axis=1) if m else w
+    if kind == 'floor_mean':
+        return jnp.maximum(0., target - jnp.mean(w))
+    if kind == 'floor_min':
+        return jnp.maximum(0., target - jnp.min(blocks))
+    if kind == 'ceil_mean':
+        return jnp.maximum(0., jnp.mean(w) - target)
+    if kind == 'ceil_max':
+        return jnp.maximum(0., jnp.max(blocks) - target)
+    raise ValueError(kind)
+
+
+def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK, l2=L2, volt=None, probe=None):
     """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state; volt = (running mean voltage vector, scale) for segments with a voltage_window."""
     import jax.numpy as jnp
 
@@ -249,6 +279,11 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
         parts = {}
         for key, sp in segments.items():
             n_chunks = int(round((sp['t1'] - sp['t0'])/(chunk_length*DT)))
+            if sp.get('gate') is not None:
+                g = sp['gate']
+                _, h = rollout_gate(steps[sp['world']], st[sp['start']], params, gains, n_chunks, probe['index'], probe['column'], chunk_length)
+                parts[key] = gate_loss(h, window_slice(sp['t0'], *g['window'], n_chunks*chunk_length), g['kind'], g['target'])
+                continue
             vw = sp.get('voltage_window')
             outs = rollout_outputs(steps[sp['world']], st[sp['start']], params, gains, n_chunks, chunk_length, indices=(1,) if vw is None else (1, 2))
             angles = outs[0]
@@ -355,25 +390,28 @@ def snapshot(env, out):
     return dict(reference_ptp=reference.tolist(), states=sorted(states), volt_scale=volt_scale, volt_neurons=int(volt_ref.size))
 
 
-def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv'], rweight=WEIGHTS['restart'], validate_every=10, zmax=ZMAX, validate_fn=None):
+def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv'], rweight=WEIGHTS['restart'], validate_every=10, zmax=ZMAX, validate_fn=None, problem=None, max_step=MAX_STEP):
     import jax
     import jax.numpy as jnp
-    validate_fn = validate_fn or validate
-    table = table_for(env)
+    table = problem['table'] if problem else table_for(env)
+    validate_fn = validate_fn or (lambda e, zs: validate(e, zs, table=table))
+    segments = problem['segments'] if problem else SEGMENTS
+    guards = problem['guards'] if problem else GUARDS
+    probe = problem.get('probe') if problem else None
     to_params = make_to_params(env, table)
     gains = jnp.asarray(env['gains'])
     template = env['run'].start_state()
     states, reference = load_states(snapshots, template)
     extras = load_extras(snapshots)
-    volt = (jnp.asarray(extras['volt_ref']), float(extras['volt_scale']))
-    weights = dict(WEIGHTS, restartv=vweight, restart=rweight)
+    volt = (jnp.asarray(extras['volt_ref']), float(extras['volt_scale'])) if 'volt_ref' in extras else None
+    weights = problem['weights'] if problem else dict(WEIGHTS, restartv=vweight, restart=rweight)
     targets = jnp.asarray(targets_from_reference(reference))
     steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked')}
-    total = make_total_loss(steps, states, gains, targets, to_params, weights=weights, volt=volt)
+    total = make_total_loss(steps, states, gains, targets, to_params, segments=segments, weights=weights, volt=volt, probe=probe)
     seg_jac = {}
-    for k, sp in SEGMENTS.items():
+    for k, sp in segments.items():
         names = [k] + ([k + 'v'] if sp.get('voltage_window') is not None else [])
-        seg_total = make_total_loss(steps, states, gains, targets, to_params, segments={k: sp}, weights=dict.fromkeys(weights, 1.), l2=0., volt=volt)
+        seg_total = make_total_loss(steps, states, gains, targets, to_params, segments={k: sp}, weights=dict.fromkeys(weights, 1.), l2=0., volt=volt, probe=probe)
 
         def vec(z, st, seg_total=seg_total, names=names):
             parts = seg_total(z, st)[1]
@@ -453,16 +491,16 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
         if not np.isfinite(grad).all():
             raise RuntimeError('Nonfinite gradient')
         if ceilings is None:
-            ceilings = dict(ceilings={k: GUARD_SLACK[0]*parts[k] + GUARD_SLACK[1] for k in GUARDS}, bands={'nocuef': [FREQ_BAND[0]*parts['nocuef'], FREQ_BAND[1]*parts['nocuef']]})
+            ceilings = dict(ceilings={k: GUARD_SLACK[0]*parts[k] + GUARD_SLACK[1] for k in guards}, bands={'nocuef': [FREQ_BAND[0]*parts['nocuef'], FREQ_BAND[1]*parts['nocuef']]} if 'nocuef' in parts else {})
             ceiling_path.write_text(json.dumps(ceilings))
-        d = constrained_direction(-grad, [grads[k] for k in GUARDS])
-        slopes = {k: float(grads[k]@d/(np.linalg.norm(grads[k])*np.linalg.norm(d) + 1e-30)) for k in GUARDS}
+        d = constrained_direction(-grad, [grads[k] for k in guards])
+        slopes = {k: float(grads[k]@d/(np.linalg.norm(grads[k])*np.linalg.norm(d) + 1e-30)) for k in guards}
         if np.linalg.norm(d) < 1e-30:
             print('constrained direction is zero', flush=True)
             break
         if -grad@d < -1e-9*np.linalg.norm(grad)*np.linalg.norm(d):
             raise RuntimeError('direction is not a descent direction')
-        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'], max_step=MAX_STEP, zmax=zmax)
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'], max_step=max_step, zmax=zmax)
         row = dict(step=t, loss=float(loss), parts=parts, grad_norm=float(np.linalg.norm(grad)), direction_cos_with_gradient=float(-grad@d/(np.linalg.norm(grad)*np.linalg.norm(d))), guard_slopes=slopes,
                    part_grad_norms={n: float(np.linalg.norm(g)) for n, g in grads.items()}, direction_max_share=float(np.max(np.abs(d))/np.linalg.norm(d)),
                    direction_top=[[table[i]['label'], round(float(d[i]/np.linalg.norm(d)), 3)] for i in np.argsort(-np.abs(d))[:3]],
@@ -484,12 +522,12 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     return dict(steps=t, loss=loss_new, validated=bool(validate_every))
 
 
-def validate(env, z_list, out_path=None):
+def validate(env, z_list, out_path=None, table=None):
     """Full 90 s protocols (nominal, stop-blocked, no-cue) for a batch of candidates; the existing H1.2 metrics per candidate."""
     import jax
     import jax.numpy as jnp
     from r_elegans import behavior_control as bc
-    table = table_for(env)
+    table = table if table is not None else table_for(env)
     to_params = make_to_params(env, table)
     b = len(z_list)
     params = bg.stack_trees([to_params(jnp.asarray(z)) for z in z_list])
