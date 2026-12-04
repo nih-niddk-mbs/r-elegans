@@ -132,6 +132,23 @@ def test_anchor_states_follow_the_parameters_and_match_a_direct_rollout():
     assert np.allclose(np.asarray(a['n40'].x), np.asarray(s.x), rtol=1e-6, atol=0.)
 
 
+def test_batched_anchor_matches_the_single_anchor_per_candidate():
+    import jax
+    import jax.numpy as jnp
+    env = toy_env()
+    gains = jnp.ones(3)
+    starts = {w: env['run'].start_state() for w in ('nominal', 'no-cue')}
+    chunkers = {w: gf.make_chunker(toy_step, gains) for w in starts}
+    steppers = {w: gf.make_batched_stepper(toy_step, gains) for w in starts}
+    P = jnp.asarray([[1., 1.], [1.3, 1.], [.8, 1.2]])
+    batched = gf.anchor_states_batched(starts, steppers, P, 3)
+    for i in range(3):
+        single = gf.anchor_states(starts, chunkers, P[i])
+        for k in ('n40', 'n57', 'c57'):
+            assert np.allclose(np.asarray(batched[k].x[i]), np.asarray(single[k].x), rtol=1e-6, atol=0.)
+    assert not np.allclose(np.asarray(batched['n40'].x[0]), np.asarray(batched['n40'].x[1]), rtol=1e-3, atol=0.)
+
+
 def test_line_search_respects_the_step_and_drift_caps():
     z = np.zeros(2)
     g = np.array([-1., 0.])

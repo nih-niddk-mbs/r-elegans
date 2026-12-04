@@ -308,6 +308,26 @@ def anchor_states(starts, chunkers, params):
     return states
 
 
+def make_batched_stepper(step, gains):
+    import jax
+
+    def one(state, params):
+        return jax.lax.scan(lambda s, _: (step(s, params, gains)[0], None), state, None, length=CHUNK)[0]
+    return jax.jit(jax.vmap(one, in_axes=(0, 0)))
+
+
+def anchor_states_batched(starts, steppers, params_b, b):
+    """Per-candidate versions of the same three states for a batch of b parameter sets (leading axis)."""
+    states = {}
+    for world, marks in (('nominal', {200: 'n40', 287: 'n57'}), ('no-cue', {287: 'c57'})):
+        state = bg.broadcast_tree(starts[world], b)
+        for i in range(1, max(marks) + 1):
+            state = steppers[world](state, params_b)
+            if i in marks:
+                states[marks[i]] = state
+    return states
+
+
 def snapshot(env, out):
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
@@ -359,14 +379,18 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
             parts = seg_total(z, st)[1]
             return jnp.stack([parts[n] for n in names]), parts
         seg_jac[k] = (names, jax.jit(jax.jacrev(vec, has_aux=True)))
-    batched = jax.jit(jax.vmap(total, in_axes=(0, None)))
+    batched = jax.jit(jax.vmap(total, in_axes=(0, 0)))
     gains_j = jnp.asarray(env['gains'])
     chunkers = {w: make_chunker(env['make_run'](w).liquid_step, gains_j) for w in ('nominal', 'no-cue')}
+    steppers = {w: make_batched_stepper(env['make_run'](w).liquid_step, gains_j) for w in ('nominal', 'no-cue')}
+    to_params_b = jax.jit(jax.vmap(to_params))
     starts = {w: env['make_run'](w).start_state() for w in ('nominal', 'no-cue')}
     anchored = 1e-6*np.ones(len(table))
 
     def evaluate(Z):
-        losses, parts = batched(jnp.asarray(Z), states)
+        Zj = jnp.asarray(Z)
+        st = anchor_states_batched(starts, steppers, to_params_b(Zj), len(Z))
+        losses, parts = batched(Zj, st)
         return np.asarray(losses), {k: np.asarray(v) for k, v in parts.items()}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
