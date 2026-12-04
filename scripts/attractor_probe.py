@@ -204,7 +204,7 @@ def fixed(env, out_dir, steps=FIXED_STEPS, k=40):
     return out
 
 
-def cycle(env, out_dir, seconds=20., k=24):
+def cycle(env, out_dir, seconds=20., k=24, floquet=True):
     import jax
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
@@ -223,7 +223,7 @@ def cycle(env, out_dir, seconds=20., k=24):
     F = state_map(run.liquid_step, env['params0'], gains, state, split)
     x0 = split.pack(state)
     out = dict(dimension=split.n, frequency_hz=f, period_steps=m0, ptp_by_joint=(late.max(axis=0) - late.min(axis=0)).tolist(), floquet={})
-    for m in (m0 - 1, m0, m0 + 1):
+    for m in (m0 - 1, m0, m0 + 1) if floquet else ():
         eig, converged = spectrum(power_map(F, m), x0, k)
         out['floquet'][str(m)] = dict(floquet_table(eig, m, DT), converged=converged)
     step_j = jax.jit(lambda s: run.liquid_step(s, env['params0'], gains)[0])
@@ -234,7 +234,7 @@ def cycle(env, out_dir, seconds=20., k=24):
             k += 1
         s = step_j(s)
     gf.save_states(out_dir/'cycle_phases.npz', phases, np.zeros(11))
-    (out_dir/'cycle.json').write_text(json.dumps(out, indent=1))
+    (out_dir/('cycle.json' if floquet else 'phases.json')).write_text(json.dumps(out, indent=1))
     return out
 
 
@@ -303,7 +303,7 @@ def main():
     errors = {}
     for name in a.stages.split(','):
         try:
-            result = dict(persist=lambda: persist(env, a.out_dir, a.seconds), fixed=lambda: fixed(env, a.out_dir), cycle=lambda: cycle(env, a.out_dir),
+            result = dict(persist=lambda: persist(env, a.out_dir, a.seconds), fixed=lambda: fixed(env, a.out_dir), cycle=lambda: cycle(env, a.out_dir), phases=lambda: cycle(env, a.out_dir, floquet=False),
                           basin=lambda: basin(env, a.out_dir, a.basin_seconds))[name]()
             print(name, 'done', json.dumps({k: v for k, v in result.items() if k in ('modes', 'floquet', 'axis', 'random', 'frequency_hz', 'residual_max', 'dimension')})[:3000], flush=True)
         except Exception as e:

@@ -107,3 +107,12 @@ def test_all_stages_recover_the_toy_attractors_and_the_basin_boundary(tmp_path):
     b = ap.basin(env, tmp_path, 30.)
     assert all(v['lambda_star'] == .6 for v in b['axis'].values())
     assert b['random']['around_running@0.01'] == dict(running=8, rest=0, other=0) and b['random']['around_rest@0.01'] == dict(running=0, rest=8, other=0)
+
+
+def test_phases_only_stage_lets_the_basin_scan_run_without_the_floquet_stage(tmp_path):
+    env = toy_env()
+    ap.persist(env, tmp_path, 20.)
+    out = ap.cycle(env, tmp_path, floquet=False)
+    assert out['floquet'] == {} and (tmp_path/'phases.json').exists() and not (tmp_path/'cycle.json').exists() and (tmp_path/'cycle_phases.npz').exists()
+    b = ap.basin(env, tmp_path, 30.)
+    assert all(v['lambda_star'] == .6 for v in b['axis'].values())
