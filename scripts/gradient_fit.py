@@ -11,6 +11,8 @@ amplitude losses through the closed-loop rollout, each on a segment started from
 Amplitude losses are mean over joints of relu(log(target / peak-to-peak)). The saved states come from the unperturbed E146 best, so a segment started from a changed network is an approximation
 (shooting); every candidate is validated on the real 90 s protocols (nominal, stop-blocked, no-cue; `validate`) with the existing H1.2 metrics. The gait band 1.62-1.98 Hz is not in the loss
 (only amplitudes are differentiable) and is checked in validation. Nothing here claims restart, H1.2 or biological fidelity until validation says so.
+E154i adds restartv: a graded part on the restart segment, the mean-square distance of the window-mean (63-68 s) voltage vector from the mean voltage vector of the running no-cue state (30-40 s),
+scaled so the unperturbed stopped network scores 1; it has a slope where the amplitude part has none (E154g/h: restart amplitude stayed at 8.4 because a quiescent network has no amplitude gradient toward a running one).
 Sub-commands: snapshot (saves the three states and the reference amplitudes), fit (gradient descent with a batched line search, resumable, allowance in minutes), validate (full-protocol batched forward and H1.2 metrics).
 fit: each step takes the exact gradient, then evaluates 8 step sizes (a geometric ladder, --lr is the first centre, in z-norm) along the normalised gradient in one batched forward and accepts the best only if it lowers the total loss
 and no guard part (stop, blocked, nocue, startblocked) exceeds 1.1 x its starting value + 0.05 (ceilings.json).
@@ -34,11 +36,11 @@ JOINT_FLOOR = .003
 START_BOUND = math.log(1000.)
 SEGMENTS = dict(
     stop=dict(world='nominal', start='n40', t0=40., t1=58., window=(48., 58.)),
-    restart=dict(world='nominal', start='n57', t0=57.4, t1=73., window=(68., 73.)),
+    restart=dict(world='nominal', start='n57', t0=57.4, t1=73., window=(68., 73.), voltage_window=(63., 68.)),
     blocked=dict(world='stop-blocked', start='c57', t0=57.4, t1=73., window=(68., 73.)),
     nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.)),
     startblocked=dict(world='start-blocked', start='n57', t0=57.4, t1=73., window=(68., 73.)))
-WEIGHTS = dict(stop=1., restart=1., blocked=1., nocue=1., startblocked=1.)
+WEIGHTS = dict(stop=1., restart=1., restartv=5., blocked=1., nocue=1., startblocked=1.)
 GUARDS = ('stop', 'blocked', 'nocue', 'startblocked')
 GUARD_SLACK = (1.1, .05)
 L2 = .01
@@ -64,6 +66,13 @@ def amplitude_loss(angles, sl, target):
     w = angles[sl[0]:sl[1]]
     ptp = jnp.max(w, axis=0) - jnp.min(w, axis=0)
     return jnp.mean(jnp.maximum(0., jnp.log(target/(ptp + 1e-9))))
+
+
+def voltage_loss(volt, sl, ref, scale):
+    """Graded progress toward the running state: mean-square distance of the window-mean voltage vector from the running one, in units where the unperturbed stopped network scores 1."""
+    import jax.numpy as jnp
+    m = jnp.mean(volt[sl[0]:sl[1]], axis=0)
+    return jnp.mean((m - ref)**2)/scale
 
 
 def targets_from_reference(ref_ptp, fraction=.5, floor=JOINT_FLOOR):
@@ -146,13 +155,20 @@ def start_coordinates(masks, routes, existing, bound=START_BOUND):
     return out
 
 
-def save_states(path, states, reference):
+def save_states(path, states, reference, extras=None):
     import jax
     arrays = {'reference_ptp': np.asarray(reference)}
+    for name, value in (extras or {}).items():
+        arrays[f'extra__{name}'] = np.asarray(value)
     for name, state in states.items():
         for i, leaf in enumerate(jax.tree_util.tree_leaves(state)):
             arrays[f'{name}__{i}'] = np.asarray(leaf)
     np.savez_compressed(path, **arrays)
+
+
+def load_extras(path):
+    with np.load(path) as z:
+        return {k[len('extra__'):]: np.asarray(z[k]) for k in z.files if k.startswith('extra__')}
 
 
 def load_states(path, template, names=('n40', 'n57', 'c57')):
@@ -166,20 +182,24 @@ def load_states(path, template, names=('n40', 'n57', 'c57')):
         return out, np.asarray(z['reference_ptp'])
 
 
-def rollout_angles(step, state0, params, gains, n_chunks, chunk_length=CHUNK):
+def rollout_outputs(step, state0, params, gains, n_chunks, chunk_length=CHUNK, indices=(1,)):
     import jax
 
     def chunk(state, _):
         def body(s, __):
             s, out = step(s, params, gains)
-            return s, out[1]
+            return s, tuple(out[i] for i in indices)
         return jax.lax.scan(body, state, None, length=chunk_length)
-    _, angles = jax.lax.scan(jax.checkpoint(chunk), state0, None, length=n_chunks)
-    return angles.reshape(-1, angles.shape[-1])
+    _, outs = jax.lax.scan(jax.checkpoint(chunk), state0, None, length=n_chunks)
+    return tuple(o.reshape(-1, o.shape[-1]) for o in outs)
 
 
-def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK, l2=L2):
-    """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state."""
+def rollout_angles(step, state0, params, gains, n_chunks, chunk_length=CHUNK):
+    return rollout_outputs(step, state0, params, gains, n_chunks, chunk_length)[0]
+
+
+def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS, weights=WEIGHTS, chunk_length=CHUNK, l2=L2, volt=None):
+    """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state; volt = (running mean voltage vector, scale) for segments with a voltage_window."""
     import jax.numpy as jnp
 
     def total(z):
@@ -187,9 +207,13 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
         parts = {}
         for key, sp in segments.items():
             n_chunks = int(round((sp['t1'] - sp['t0'])/(chunk_length*DT)))
-            angles = rollout_angles(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length)
+            vw = sp.get('voltage_window')
+            outs = rollout_outputs(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length, indices=(1,) if vw is None else (1, 2))
+            angles = outs[0]
             sl = window_slice(sp['t0'], *sp['window'], n_chunks*chunk_length)
             parts[key] = stop_loss(angles, sl) if key in ('stop', 'startblocked') else amplitude_loss(angles, sl, targets)
+            if vw is not None:
+                parts[key + 'v'] = voltage_loss(outs[1], window_slice(sp['t0'], *vw, n_chunks*chunk_length), volt[0], volt[1])
         loss = sum(weights[k]*parts[k] for k in parts) + l2*jnp.mean(z**2)
         return loss, parts
     return total
@@ -218,8 +242,8 @@ def snapshot(env, out):
     import jax
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
-    states, nocue_angles = {}, []
-    for world, marks in (('nominal', {200: 'n40', 287: 'n57'}), ('no-cue', {287: 'c57'})):
+    states, nocue_angles, volts = {}, [], {}
+    for world, marks, end in (('nominal', {200: 'n40', 287: 'n57'}, 340), ('no-cue', {287: 'c57'}, 287)):
         run = env['make_run'](world)
         step = run.liquid_step
 
@@ -227,11 +251,14 @@ def snapshot(env, out):
         def chunk(state):
             def body(s, _):
                 s, o = step(s, env['params0'], gains)
-                return s, o[1]
-            return jax.lax.scan(body, state, None, length=CHUNK)
+                return s, (o[1], o[2])
+            state, (a, v) = jax.lax.scan(body, state, None, length=CHUNK)
+            return state, a, jnp.mean(v, axis=0)
         state = run.start_state()
-        for i in range(1, max(marks) + 1):
-            state, angles = chunk(state)
+        volts[world] = []
+        for i in range(1, end + 1):
+            state, angles, vmean = chunk(state)
+            volts[world].append(np.asarray(vmean))
             if world == 'no-cue':
                 nocue_angles.append(np.asarray(angles))
             if i in marks:
@@ -240,11 +267,14 @@ def snapshot(env, out):
     t = (np.arange(len(a)) + 1)*DT
     window = a[(t >= 30.) & (t < 40.)]
     reference = window.max(axis=0) - window.min(axis=0)
-    save_states(out, states, reference)
-    return dict(reference_ptp=reference.tolist(), states=sorted(states))
+    volt_ref = np.mean(volts['no-cue'][150:200], axis=0)
+    volt_base = np.mean(volts['nominal'][315:340], axis=0)
+    volt_scale = max(float(np.mean((volt_base - volt_ref)**2)), 1e-12)
+    save_states(out, states, reference, extras=dict(volt_ref=volt_ref, volt_scale=volt_scale))
+    return dict(reference_ptp=reference.tolist(), states=sorted(states), volt_scale=volt_scale, volt_neurons=int(volt_ref.size))
 
 
-def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
+def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv']):
     import jax
     import jax.numpy as jnp
     table = table_for(env)
@@ -252,10 +282,13 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
     gains = jnp.asarray(env['gains'])
     template = env['run'].start_state()
     states, reference = load_states(snapshots, template)
+    extras = load_extras(snapshots)
+    volt = (jnp.asarray(extras['volt_ref']), float(extras['volt_scale']))
+    weights = dict(WEIGHTS, restartv=vweight)
     targets = jnp.asarray(targets_from_reference(reference))
     steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked')}
-    total = make_total_loss(steps, states, gains, targets, to_params)
-    part_vg = {k: jax.jit(jax.value_and_grad(lambda z, f=make_total_loss(steps, states, gains, targets, to_params, segments={k: SEGMENTS[k]}, weights={k: 1.}, l2=0.): f(z)[0]))
+    total = make_total_loss(steps, states, gains, targets, to_params, weights=weights, volt=volt)
+    part_vg = {k: jax.jit(jax.value_and_grad(make_total_loss(steps, states, gains, targets, to_params, segments={k: SEGMENTS[k]}, weights=weights, l2=0., volt=volt), has_aux=True))
                for k in SEGMENTS}
     batched = jax.jit(jax.vmap(total))
 
@@ -282,10 +315,11 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, seed=1):
         t0 = time.perf_counter()
         parts, grads = {}, {}
         for k, f in part_vg.items():
-            v, g_k = f(jnp.asarray(z))
-            parts[k], grads[k] = float(v), np.asarray(g_k)
-        loss = sum(WEIGHTS[k]*parts[k] for k in parts) + L2*float(np.mean(z**2))
-        grad = sum(WEIGHTS[k]*grads[k] for k in parts) + 2*L2*z/len(z)
+            (_, aux), g_k = f(jnp.asarray(z))
+            parts.update({p: float(x) for p, x in aux.items()})
+            grads[k] = np.asarray(g_k)
+        loss = sum(weights[p]*parts[p] for p in parts) + L2*float(np.mean(z**2))
+        grad = sum(grads.values()) + 2*L2*z/len(z)
         if not np.isfinite(grad).all():
             raise RuntimeError('Nonfinite gradient')
         if ceilings is None:
@@ -354,6 +388,7 @@ def main():
     p.add_argument('--minutes', type=float, default=180.)
     p.add_argument('--lr', type=float, default=.02)
     p.add_argument('--max-steps', type=int, default=100000)
+    p.add_argument('--vweight', type=float, default=WEIGHTS['restartv'], help='weight of the voltage-progress part of restart')
     p.add_argument('--z', type=Path, help='npz with z (or best_z) for validate; the unperturbed base is validated as well')
     a = p.parse_args()
     env = bg.setup(a.run_dir)
@@ -362,7 +397,7 @@ def main():
     if a.command == 'snapshot':
         print(json.dumps(snapshot(env, snaps)))
     elif a.command == 'fit':
-        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps)))
+        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps, a.vweight)))
     else:
         table = table_for(env)
         zs = [np.zeros(len(table)) + 1e-6]
