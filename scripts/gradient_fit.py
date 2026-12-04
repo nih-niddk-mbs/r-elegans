@@ -43,6 +43,9 @@ SEGMENTS = dict(
 WEIGHTS = dict(stop=1., restart=0., restartv=5., blocked=0., nocue=0., nocuef=0., startblocked=0.)
 NONDIFF = ('nocuef',)
 FREQ_BAND = (.985, 1.01)
+MAX_STEP = .05
+ZMAX = .3
+REST_SLACK = 1.15
 GUARDS = ('stop', 'blocked', 'nocue', 'startblocked')
 GUARD_SLACK = (1.1, .05)
 L2 = .01
@@ -116,14 +119,14 @@ def constrained_direction(d, guard_grads):
     """Euclidean projection of d onto {x: g.x <= 0 for every guard gradient g} (dual NNLS), so no guard part rises to first order and -grad stays a descent direction for the total loss."""
     from scipy.optimize import nnls
     d = np.array(d, float)
-    G = np.array([g for g in guard_grads if np.linalg.norm(g) > 0.])
+    G = np.array([g/np.linalg.norm(g) for g in guard_grads if np.linalg.norm(g) > 0.])
     if len(G) == 0:
         return d
     lam, _ = nnls(G.T, d)
     return d - G.T@lam
 
 
-def line_search(evaluate, z, grad, loss0, scale, ceilings=None, bands=None, max_shrinks=3):
+def line_search(evaluate, z, grad, loss0, scale, ceilings=None, bands=None, max_shrinks=3, max_step=None, zmax=None):
     """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, tried) for the best admissible one, or the unchanged z.
 
     Admissible: finite, below loss0, and every part named in ceilings at or below its ceiling (a part may not trade away a behaviour that already works).
@@ -131,11 +134,15 @@ def line_search(evaluate, z, grad, loss0, scale, ceilings=None, bands=None, max_
     direction = -grad/(np.linalg.norm(grad) + 1e-30)
     tried = []
     for _ in range(max_shrinks + 1):
+        if max_step is not None:
+            scale = min(scale, max_step/4)
         sizes = ladder(scale)
         Z = z[None, :] + sizes[:, None]*direction[None, :]
         losses, parts = evaluate(Z)
         losses = np.asarray(losses)
         ok = np.isfinite(losses) & (losses < loss0)
+        if zmax is not None:
+            ok &= np.linalg.norm(Z, axis=1) <= zmax
         for k, c in (ceilings or {}).items():
             ok &= np.asarray(parts[k]) <= c
         for k, (lo, hi) in (bands or {}).items():
@@ -146,6 +153,27 @@ def line_search(evaluate, z, grad, loss0, scale, ceilings=None, bands=None, max_
             return Z[i], float(losses[i]), {k: float(np.asarray(v)[i]) for k, v in parts.items()}, float(sizes[i]), tried
         scale = float(sizes[0])
     return z, loss0, None, scale, tried
+
+
+def validation_ok(report, baseline, rest_slack=REST_SLACK):
+    """Real-protocol check of a candidate against the unperturbed start: gait windows that passed at the start still pass (no-cue, stop-blocked, nominal pre-cue) and the rest ranges (nominal, start-blocked) have not grown by more than rest_slack."""
+    by = {r['protocol']: r for r in report}
+    base = {r['protocol']: r for r in baseline}
+    why = []
+    for name in ('no-cue', 'stop-blocked'):
+        if all(w['passed'] for w in base[name]['windows']) and not all(w['passed'] for w in by[name]['windows']):
+            why.append(f'{name}: a gait window failed')
+    if base['nominal']['windows'][0]['passed'] and not by['nominal']['windows'][0]['passed']:
+        why.append('nominal: pre-cue gait window failed')
+    for name in ('nominal', 'start-blocked'):
+        r, b = max(by[name]['rest_range_rad']), max(base[name]['rest_range_rad'])
+        if r > rest_slack*b:
+            why.append(f'{name}: rest range {r:.3g} above {rest_slack} x {b:.3g}')
+    return not why, why
+
+
+def validation_summary(report):
+    return {r['protocol']: dict(control_passed=r['control_passed'], rest_max=max(r['rest_range_rad']) if r['rest_range_rad'] else None, windows_passed=[w['passed'] for w in r['windows']]) for r in report}
 
 
 def start_coordinates(masks, routes, existing, bound=START_BOUND):
@@ -290,9 +318,10 @@ def snapshot(env, out):
     return dict(reference_ptp=reference.tolist(), states=sorted(states), volt_scale=volt_scale, volt_neurons=int(volt_ref.size))
 
 
-def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv'], rweight=WEIGHTS['restart']):
+def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv'], rweight=WEIGHTS['restart'], validate_every=10, zmax=ZMAX, validate_fn=None):
     import jax
     import jax.numpy as jnp
+    validate_fn = validate_fn or validate
     table = table_for(env)
     to_params = make_to_params(env, table)
     gains = jnp.asarray(env['gains'])
@@ -325,8 +354,10 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     if state_path.exists():
         with np.load(state_path) as f:
             z, t, scale = f['z'], int(f['t']), float(f['scale'])
+            z_good = f['z_good'] if 'z_good' in f.files else z.copy()
     else:
         z, t, scale = 1e-6*np.ones(len(table)), 0, lr
+        z_good = z.copy()
     started = time.monotonic()
     history = out_dir/'history.jsonl'
     loss_new = None
@@ -334,6 +365,34 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     ceiling_path = out_dir/'ceilings.json'
     if ceiling_path.exists():
         ceilings = json.loads(ceiling_path.read_text())
+    baseline = None
+    baseline_path = out_dir/'baseline_validation.json'
+    if validate_every:
+        if baseline_path.exists():
+            baseline = json.loads(baseline_path.read_text())
+        else:
+            baseline = validate_fn(env, [1e-6*np.ones(len(table))])
+            baseline_path.write_text(json.dumps(baseline))
+
+    def log(row):
+        with history.open('a') as h:
+            h.write(json.dumps(row) + '\n')
+        print(json.dumps(row), flush=True)
+
+    def checkpoint(z, scale, z_good):
+        """Validate z on the real protocols; keep it as the last good vector or roll back to the last good one."""
+        try:
+            rep = validate_fn(env, [z])
+            ok, why = validation_ok(rep, baseline)
+            (out_dir/f'validation_step{t}.json').write_text(json.dumps(rep))
+            summary = validation_summary(rep)
+        except Exception as e:
+            ok, why, summary = False, [f'validation error: {e!r}'], None
+        log(dict(step=t, validation_ok=ok, reasons=why, summary=summary, rolled_back=not ok))
+        if ok:
+            return z, scale, z.copy()
+        return z_good.copy(), scale/4, z_good
+    last_validated = t if validate_every else None
     while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
         parts, grads = {}, {}
@@ -353,19 +412,27 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
         if np.linalg.norm(d) < 1e-30:
             print('constrained direction is zero', flush=True)
             break
-        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'])
+        if -grad@d < -1e-9*np.linalg.norm(grad)*np.linalg.norm(d):
+            raise RuntimeError('direction is not a descent direction')
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'], max_step=MAX_STEP, zmax=zmax)
         row = dict(step=t, loss=float(loss), parts=parts, grad_norm=float(np.linalg.norm(grad)), direction_cos_with_gradient=float(-grad@d/(np.linalg.norm(grad)*np.linalg.norm(d))), guard_slopes=slopes,
+                   part_grad_norms={n: float(np.linalg.norm(g)) for n, g in grads.items()}, direction_max_share=float(np.max(np.abs(d))/np.linalg.norm(d)),
                    z_norm=float(np.linalg.norm(z)),
                    accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
-        with history.open('a') as h:
-            h.write(json.dumps(row) + '\n')
-        print(json.dumps(row), flush=True)
+        log(row)
         z, scale, t = z_new, scale_new, t + 1
-        np.savez(state_path, z=z, t=t, scale=scale, loss=loss_new)
-        np.savez(out_dir/'best.npz', z=z, loss=loss_new)
+        if validate_every and parts_new is not None and t % validate_every == 0:
+            z, scale, z_good = checkpoint(z, scale, z_good)
+            last_validated = t
+        np.savez(state_path, z=z, t=t, scale=scale, loss=loss_new, z_good=z_good)
         if parts_new is None and scale < 1e-6:
             break
-    return dict(steps=t, loss=loss_new)
+    if validate_every and last_validated != t:
+        z, scale, z_good = checkpoint(z, scale, z_good)
+        np.savez(state_path, z=z, t=t, scale=scale, loss=loss_new, z_good=z_good)
+    np.savez(out_dir/'last.npz', z=z, loss=loss_new)
+    np.savez(out_dir/'best.npz', z=z_good if validate_every else z, loss=loss_new)
+    return dict(steps=t, loss=loss_new, validated=bool(validate_every))
 
 
 def validate(env, z_list, out_path=None):
@@ -413,6 +480,8 @@ def main():
     p.add_argument('--max-steps', type=int, default=100000)
     p.add_argument('--vweight', type=float, default=WEIGHTS['restartv'], help='weight of the voltage-progress part of restart')
     p.add_argument('--rweight', type=float, default=WEIGHTS['restart'], help='weight of the restart amplitude part (0: monitor only)')
+    p.add_argument('--validate-every', type=int, default=10, help='real-protocol validation and rollback every N steps (0: off)')
+    p.add_argument('--zmax', type=float, default=ZMAX, help='largest allowed |z|')
     p.add_argument('--z', type=Path, help='npz with z (or best_z) for validate; the unperturbed base is validated as well')
     a = p.parse_args()
     env = bg.setup(a.run_dir)
@@ -421,7 +490,7 @@ def main():
     if a.command == 'snapshot':
         print(json.dumps(snapshot(env, snaps)))
     elif a.command == 'fit':
-        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps, a.vweight, a.rweight)))
+        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps, a.vweight, a.rweight, a.validate_every, a.zmax)))
     else:
         table = table_for(env)
         zs = [np.zeros(len(table)) + 1e-6]
