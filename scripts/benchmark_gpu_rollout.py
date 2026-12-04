@@ -91,7 +91,7 @@ def setup(run_dir):
     run = sb.make_run(dict(run_ctx, world=world), .002, .1, 0., False)
     make_protocol_run = lambda name: sb.make_run(dict(run_ctx, world=bc.bath_schedule(bc.case_protocol(name))), .002, .1, 0., False)
     table = sf.coordinate_table(masks, routes)
-    return dict(run=run, make_run=make_protocol_run, params0=params0, gains=gains, jspec=jspec, table=table, apply=apply_joint_offsets, jnp=jnp, masks=masks, routes=routes)
+    return dict(run=run, make_run=make_protocol_run, params0=params0, gains=gains, jspec=jspec, table=table, apply=apply_joint_offsets, jnp=jnp, masks=masks, routes=routes, run_ctx=run_ctx)
 
 
 def candidates(env, n, sigma=.005, seed=1):
