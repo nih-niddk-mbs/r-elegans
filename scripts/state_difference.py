@@ -29,6 +29,16 @@ def leaf_table(segments, R, Cs):
     return sorted(rows, key=lambda r: -r['share'])
 
 
+def per_neuron(diff, shape, n_neurons):
+    """Norm of a leaf's difference per neuron, for a leaf with one axis of length n_neurons; None if there is no such axis."""
+    axes = [i for i, s in enumerate(shape) if s == n_neurons]
+    if not axes:
+        return None
+    d = np.reshape(diff, shape)
+    other = tuple(i for i in range(len(shape)) if i != axes[0])
+    return np.sqrt(np.sum(d**2, axis=other)) if other else np.abs(d)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--run-dir', type=Path, required=True)
@@ -49,6 +59,15 @@ def main():
     print('dimension', split.n, 'leaves', len(rows))
     for r in rows[:a.top]:
         print('%-52s n=%5d dist=%9.3g share=%6.3f spread/dist=%7.3f maxshift=%9.3g' % (r['leaf'][:52], r['size'], r['distance'], r['share'], r['spread_over_distance'], r['max_abs_shift']))
+    ids = list(env['masks']['ids'])
+    c = np.mean(Cs, axis=0)
+    shapes = {n: (s, a_, b_) for (n, a_, b_), s in zip(split.segments, split.shapes)}
+    for r in rows[:6]:
+        shape, a_, b_ = shapes[r['leaf']]
+        pn = per_neuron((c - R)[a_:b_], shape, len(ids))
+        if pn is not None:
+            top = np.argsort(-pn)[:8]
+            print('  top neurons in', r['leaf'][:40], [(ids[i], round(float(pn[i]), 3)) for i in top])
     return 0
 
 

@@ -61,7 +61,7 @@ def float_split(state, exclude=EXCLUDE):
             else:
                 out.append(leaf)
         return jax.tree_util.tree_unflatten(treedef, out)
-    return SimpleNamespace(pack=pack, unpack=unpack, n=k0, segments=segments)
+    return SimpleNamespace(pack=pack, unpack=unpack, n=k0, segments=segments, shapes=[s for s, k in zip(shapes, keep) if k])
 
 
 def state_map(step, params, gains, base, split):
