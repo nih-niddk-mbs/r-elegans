@@ -55,7 +55,7 @@ def summarize(t, h, v, ptp_last, ref, kind):
     k60 = int(np.argmin(np.abs(t - 60.)))
     w = window(t, 58., 66.)
     for i in range(len(h)):
-        row = dict(outcome=str(outcome[i]), ptp_last=float(ptp_last[i]))
+        row = dict(outcome=str(outcome[i]), ptp_last=float(ptp_last[i]), h_end=float(h[i][-1]))
         if kind == 'on_running':
             row.update(h_min=float(h[i][w].min()), v_max=float(v[i][w].max()))
         else:
@@ -91,6 +91,8 @@ def main():
     p.add_argument('--attractor-dir', type=Path, required=True)
     p.add_argument('--snapshots', type=Path, required=True, help='snapshots.npz of the base network (states n57 and c57)')
     p.add_argument('--seconds', type=float, default=14.)
+    p.add_argument('--s1', default=','.join(str(x) for x in S1), help='comma-separated multipliers on the inhibitory partner edges onto RMDR')
+    p.add_argument('--s2', default=','.join(str(x) for x in S2), help='comma-separated multipliers on the diacetyl route edges to RIS and RIVR')
     a = p.parse_args()
     from r_elegans.brain.conductance_network import network_synapses
     from scripts import gait_route as gr
@@ -108,7 +110,7 @@ def main():
     print('route edges scaled (s2):', len(route_edges), flush=True)
     states, _ = gf.load_states(a.snapshots, env['run'].start_state(), names=('n57', 'c57'))
     ref = json.loads((a.attractor_dir/'persist.json').read_text())['running'][-1]['ptp_max_rad']
-    combos = [(s1, s2) for s1 in S1 for s2 in S2]
+    combos = [(s1, s2) for s1 in (float(x) for x in a.s1.split(',')) for s2 in (float(x) for x in a.s2.split(','))]
     params_list = []
     for s1, s2 in combos:
         vec = np.zeros(env['jspec'].size)
@@ -123,10 +125,10 @@ def main():
     res['start_blocked'] = run_condition(env, 'start-blocked', states['n57'], params_list, idx, ref, a.seconds, 'start')
     res['on_running'] = run_condition(env, 'stop-blocked', states['c57'], params_list, idx, ref, a.seconds, 'on_running')
     (a.attractor_dir/'latch_scan.json').write_text(json.dumps(res, indent=1))
-    print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax V@60 outcome | no cue: hmax outcome | on running: hmin outcome')
+    print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome')
     for i, (s1, s2) in enumerate(combos):
         r, b, g = res['start_at_rest'][i], res['start_blocked'][i], res['on_running'][i]
-        print('%6g %6g | %.3f %.3f %6.1f %-8s | %.3f %-8s | %.3f %-8s' % (s1, s2, r['h_at_60'], r['h_max'], r['v_at_60'], r['outcome'], b['h_max'], b['outcome'], g['h_min'], g['outcome']))
+        print('%6g %6g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s' % (s1, s2, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'], b['h_max'], b['h_end'], b['outcome'], g['h_min'], g['h_end'], g['outcome']))
     return 0
 
 
