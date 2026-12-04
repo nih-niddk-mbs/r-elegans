@@ -38,9 +38,11 @@ SEGMENTS = dict(
     stop=dict(world='nominal', start='n40', t0=40., t1=58., window=(48., 58.)),
     restart=dict(world='nominal', start='n57', t0=57.4, t1=73., window=(68., 73.), voltage_window=(63., 68.)),
     blocked=dict(world='stop-blocked', start='c57', t0=57.4, t1=73., window=(68., 73.)),
-    nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.)),
+    nocue=dict(world='no-cue', start='c57', t0=57.4, t1=73., window=(68., 73.), freq_window=(62., 73.)),
     startblocked=dict(world='start-blocked', start='n57', t0=57.4, t1=73., window=(68., 73.)))
-WEIGHTS = dict(stop=1., restart=1., restartv=5., blocked=1., nocue=1., startblocked=1.)
+WEIGHTS = dict(stop=1., restart=0., restartv=5., blocked=0., nocue=0., nocuef=0., startblocked=0.)
+NONDIFF = ('nocuef',)
+FREQ_BAND = (.985, 1.01)
 GUARDS = ('stop', 'blocked', 'nocue', 'startblocked')
 GUARD_SLACK = (1.1, .05)
 L2 = .01
@@ -66,6 +68,21 @@ def amplitude_loss(angles, sl, target):
     w = angles[sl[0]:sl[1]]
     ptp = jnp.max(w, axis=0) - jnp.min(w, axis=0)
     return jnp.mean(jnp.maximum(0., jnp.log(target/(ptp + 1e-9))))
+
+
+def gait_frequency(angles, sl, dt=DT):
+    """Interpolated upward-zero-crossing frequency (Hz) of the joint with the largest swing in the window; no gradient (0 if fewer than two crossings)."""
+    import jax
+    import jax.numpy as jnp
+    w = jax.lax.stop_gradient(angles[sl[0]:sl[1]])
+    x = w[:, jnp.argmax(jnp.max(w, axis=0) - jnp.min(w, axis=0))]
+    x = x - (jnp.max(x) + jnp.min(x))/2
+    up = (x[:-1] < 0) & (x[1:] >= 0)
+    t = (jnp.arange(x.size - 1) - x[:-1]/(x[1:] - x[:-1] + 1e-30))*dt
+    n = jnp.sum(up)
+    first = jnp.min(jnp.where(up, t, jnp.inf))
+    last = jnp.max(jnp.where(up, t, -jnp.inf))
+    return jnp.where(n > 1, (n - 1)/jnp.where(n > 1, last - first, 1.), 0.)
 
 
 def voltage_loss(volt, sl, ref, scale):
@@ -95,23 +112,18 @@ def ladder(scale, k_low=-5, k_high=2):
     return scale*2.**np.arange(k_low, k_high + 1)
 
 
-def constrained_direction(d, guard_grads, rounds=200):
-    """Adjust the descent direction d by successive projections so that no guard gradient has a positive inner product with it (first-order: no guard part rises)."""
+def constrained_direction(d, guard_grads):
+    """Euclidean projection of d onto {x: g.x <= 0 for every guard gradient g} (dual NNLS), so no guard part rises to first order and -grad stays a descent direction for the total loss."""
+    from scipy.optimize import nnls
     d = np.array(d, float)
-    for _ in range(rounds):
-        moved = False
-        for g in guard_grads:
-            s = float(g@d)
-            n2 = float(g@g)
-            if s > 1e-12*np.sqrt(n2*float(d@d) + 1e-300) and n2 > 0.:
-                d = d - s/n2*g
-                moved = True
-        if not moved:
-            break
-    return d
+    G = np.array([g for g in guard_grads if np.linalg.norm(g) > 0.])
+    if len(G) == 0:
+        return d
+    lam, _ = nnls(G.T, d)
+    return d - G.T@lam
 
 
-def line_search(evaluate, z, grad, loss0, scale, ceilings=None, max_shrinks=3):
+def line_search(evaluate, z, grad, loss0, scale, ceilings=None, bands=None, max_shrinks=3):
     """Evaluate a ladder of steps along -grad/|grad| in one batch; return (z, loss, parts, scale, tried) for the best admissible one, or the unchanged z.
 
     Admissible: finite, below loss0, and every part named in ceilings at or below its ceiling (a part may not trade away a behaviour that already works).
@@ -126,6 +138,8 @@ def line_search(evaluate, z, grad, loss0, scale, ceilings=None, max_shrinks=3):
         ok = np.isfinite(losses) & (losses < loss0)
         for k, c in (ceilings or {}).items():
             ok &= np.asarray(parts[k]) <= c
+        for k, (lo, hi) in (bands or {}).items():
+            ok &= (np.asarray(parts[k]) >= lo) & (np.asarray(parts[k]) <= hi)
         tried.append(dict(sizes=sizes.tolist(), losses=losses.tolist(), admissible=ok.tolist(), parts={k: np.asarray(v).tolist() for k, v in parts.items()}))
         if ok.any():
             i = int(np.argmin(np.where(ok, losses, np.inf)))
@@ -214,6 +228,8 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
             parts[key] = stop_loss(angles, sl) if key in ('stop', 'startblocked') else amplitude_loss(angles, sl, targets)
             if vw is not None:
                 parts[key + 'v'] = voltage_loss(outs[1], window_slice(sp['t0'], *vw, n_chunks*chunk_length), volt[0], volt[1])
+            if sp.get('freq_window') is not None:
+                parts[key + 'f'] = gait_frequency(angles, window_slice(sp['t0'], *sp['freq_window'], n_chunks*chunk_length))
         loss = sum(weights[k]*parts[k] for k in parts) + l2*jnp.mean(z**2)
         return loss, parts
     return total
@@ -274,7 +290,7 @@ def snapshot(env, out):
     return dict(reference_ptp=reference.tolist(), states=sorted(states), volt_scale=volt_scale, volt_neurons=int(volt_ref.size))
 
 
-def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv']):
+def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restartv'], rweight=WEIGHTS['restart']):
     import jax
     import jax.numpy as jnp
     table = table_for(env)
@@ -284,12 +300,19 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     states, reference = load_states(snapshots, template)
     extras = load_extras(snapshots)
     volt = (jnp.asarray(extras['volt_ref']), float(extras['volt_scale']))
-    weights = dict(WEIGHTS, restartv=vweight)
+    weights = dict(WEIGHTS, restartv=vweight, restart=rweight)
     targets = jnp.asarray(targets_from_reference(reference))
     steps = {w: env['make_run'](w).liquid_step for w in ('nominal', 'stop-blocked', 'no-cue', 'start-blocked')}
     total = make_total_loss(steps, states, gains, targets, to_params, weights=weights, volt=volt)
-    part_vg = {k: jax.jit(jax.value_and_grad(make_total_loss(steps, states, gains, targets, to_params, segments={k: SEGMENTS[k]}, weights=weights, l2=0., volt=volt), has_aux=True))
-               for k in SEGMENTS}
+    seg_jac = {}
+    for k, sp in SEGMENTS.items():
+        names = [k] + ([k + 'v'] if sp.get('voltage_window') is not None else [])
+        seg_total = make_total_loss(steps, states, gains, targets, to_params, segments={k: sp}, weights=dict.fromkeys(weights, 1.), l2=0., volt=volt)
+
+        def vec(z, seg_total=seg_total, names=names):
+            parts = seg_total(z)[1]
+            return jnp.stack([parts[n] for n in names]), parts
+        seg_jac[k] = (names, jax.jit(jax.jacrev(vec, has_aux=True)))
     batched = jax.jit(jax.vmap(total))
 
     def evaluate(Z):
@@ -314,23 +337,23 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
         parts, grads = {}, {}
-        for k, f in part_vg.items():
-            (_, aux), g_k = f(jnp.asarray(z))
+        for k, (names, jf) in seg_jac.items():
+            jac, aux = jf(jnp.asarray(z))
             parts.update({p: float(x) for p, x in aux.items()})
-            grads[k] = np.asarray(g_k)
+            grads.update({n: g for n, g in zip(names, np.asarray(jac))})
         loss = sum(weights[p]*parts[p] for p in parts) + L2*float(np.mean(z**2))
-        grad = sum(grads.values()) + 2*L2*z/len(z)
+        grad = sum(weights[p]*g for p, g in grads.items()) + 2*L2*z/len(z)
         if not np.isfinite(grad).all():
             raise RuntimeError('Nonfinite gradient')
         if ceilings is None:
-            ceilings = {k: GUARD_SLACK[0]*parts[k] + GUARD_SLACK[1] for k in GUARDS}
+            ceilings = dict(ceilings={k: GUARD_SLACK[0]*parts[k] + GUARD_SLACK[1] for k in GUARDS}, bands={'nocuef': [FREQ_BAND[0]*parts['nocuef'], FREQ_BAND[1]*parts['nocuef']]})
             ceiling_path.write_text(json.dumps(ceilings))
         d = constrained_direction(-grad, [grads[k] for k in GUARDS])
         slopes = {k: float(grads[k]@d/(np.linalg.norm(grads[k])*np.linalg.norm(d) + 1e-30)) for k in GUARDS}
         if np.linalg.norm(d) < 1e-30:
             print('constrained direction is zero', flush=True)
             break
-        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings)
+        z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'])
         row = dict(step=t, loss=float(loss), parts=parts, grad_norm=float(np.linalg.norm(grad)), direction_cos_with_gradient=float(-grad@d/(np.linalg.norm(grad)*np.linalg.norm(d))), guard_slopes=slopes,
                    z_norm=float(np.linalg.norm(z)),
                    accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
@@ -389,6 +412,7 @@ def main():
     p.add_argument('--lr', type=float, default=.02)
     p.add_argument('--max-steps', type=int, default=100000)
     p.add_argument('--vweight', type=float, default=WEIGHTS['restartv'], help='weight of the voltage-progress part of restart')
+    p.add_argument('--rweight', type=float, default=WEIGHTS['restart'], help='weight of the restart amplitude part (0: monitor only)')
     p.add_argument('--z', type=Path, help='npz with z (or best_z) for validate; the unperturbed base is validated as well')
     a = p.parse_args()
     env = bg.setup(a.run_dir)
@@ -397,7 +421,7 @@ def main():
     if a.command == 'snapshot':
         print(json.dumps(snapshot(env, snaps)))
     elif a.command == 'fit':
-        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps, a.vweight)))
+        print(json.dumps(fit(env, snaps, a.out_dir, a.minutes, a.lr, a.max_steps, a.vweight, a.rweight)))
     else:
         table = table_for(env)
         zs = [np.zeros(len(table)) + 1e-6]

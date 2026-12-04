@@ -18,6 +18,24 @@ def test_constrained_direction_keeps_guard_parts_from_rising_and_leaves_free_dir
     assert abs(d3[0]) < 1e-9 and d3[2] == pytest.approx(5.)
 
 
+def test_constrained_direction_is_the_exact_projection_and_stays_a_descent_direction():
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        g = rng.normal(size=12)
+        guards = [rng.normal(size=12) for _ in range(4)]
+        d = gf.constrained_direction(-g, guards)
+        assert all(h@d <= 1e-9*np.linalg.norm(h)*np.linalg.norm(d) + 1e-12 for h in guards)
+        assert -g@d >= -1e-9
+
+
+def test_gait_frequency_interpolates_zero_crossings_and_is_zero_without_a_cycle():
+    import jax.numpy as jnp
+    t = (np.arange(5000) + 1)*gf.DT
+    angles = jnp.asarray(np.stack([.05*np.sin(2*np.pi*1.93*t + .3), .01*np.sin(2*np.pi*1.93*t)], axis=1))
+    assert float(gf.gait_frequency(angles, (0, 5000))) == pytest.approx(1.93, abs=.01)
+    assert float(gf.gait_frequency(jnp.zeros((500, 2)) + 1e-3*jnp.arange(500)[:, None], (0, 500))) == 0.
+
+
 def test_voltage_loss_is_one_at_the_base_and_zero_at_the_reference():
     import jax.numpy as jnp
     ref = np.array([0., 2., 4.])
@@ -56,5 +74,5 @@ def test_snapshot_then_fit_run_end_to_end_on_a_toy_environment(tmp_path):
     out = gf.fit(env, snaps, tmp_path, minutes=5., lr=.05, max_steps=2, vweight=3.)
     rows = [json.loads(l) for l in (tmp_path/'history.jsonl').read_text().splitlines()]
     assert out['steps'] == 2 and len(rows) == 2
-    assert set(rows[0]['parts']) == set(gf.SEGMENTS) | {'restartv'} and rows[0]['guard_slopes'].keys() == set(gf.GUARDS)
+    assert set(rows[0]['parts']) == set(gf.SEGMENTS) | {'restartv', 'nocuef'} and rows[0]['guard_slopes'].keys() == set(gf.GUARDS)
     assert all(np.isfinite(r['loss']) for r in rows) and (tmp_path/'ceilings.json').exists() and (tmp_path/'best.npz').exists()
