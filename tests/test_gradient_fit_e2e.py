@@ -117,6 +117,21 @@ def test_fit_rolls_back_to_the_last_validated_vector_when_validation_fails(tmp_p
     assert (tmp_path/'baseline_validation.json').exists()
 
 
+def test_anchor_states_follow_the_parameters_and_match_a_direct_rollout():
+    import jax.numpy as jnp
+    env = toy_env()
+    gains = jnp.ones(3)
+    chunkers = {w: gf.make_chunker(toy_step, gains) for w in ('nominal', 'no-cue')}
+    starts = {w: env['run'].start_state() for w in ('nominal', 'no-cue')}
+    a = gf.anchor_states(starts, chunkers, jnp.asarray([1., 1.]))
+    b = gf.anchor_states(starts, chunkers, jnp.asarray([1.3, 1.]))
+    assert set(a) == {'n40', 'n57', 'c57'} and not np.allclose(a['n40'].x, b['n40'].x, rtol=1e-3, atol=0.)
+    s = starts['nominal']
+    for _ in range(200*gf.CHUNK):
+        s, _o = toy_step(s, jnp.asarray([1., 1.]), gains)
+    assert np.allclose(np.asarray(a['n40'].x), np.asarray(s.x), rtol=1e-6, atol=0.)
+
+
 def test_line_search_respects_the_step_and_drift_caps():
     z = np.zeros(2)
     g = np.array([-1., 0.])

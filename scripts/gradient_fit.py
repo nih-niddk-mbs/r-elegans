@@ -244,13 +244,13 @@ def make_total_loss(steps, states, gains, targets, to_params, segments=SEGMENTS,
     """total(z) -> (loss, parts); steps maps world name -> per-step function, states maps start name -> saved state; volt = (running mean voltage vector, scale) for segments with a voltage_window."""
     import jax.numpy as jnp
 
-    def total(z):
+    def total(z, st=states):
         params = to_params(z)
         parts = {}
         for key, sp in segments.items():
             n_chunks = int(round((sp['t1'] - sp['t0'])/(chunk_length*DT)))
             vw = sp.get('voltage_window')
-            outs = rollout_outputs(steps[sp['world']], states[sp['start']], params, gains, n_chunks, chunk_length, indices=(1,) if vw is None else (1, 2))
+            outs = rollout_outputs(steps[sp['world']], st[sp['start']], params, gains, n_chunks, chunk_length, indices=(1,) if vw is None else (1, 2))
             angles = outs[0]
             sl = window_slice(sp['t0'], *sp['window'], n_chunks*chunk_length)
             parts[key] = stop_loss(angles, sl) if key in ('stop', 'startblocked') else amplitude_loss(angles, sl, targets)
@@ -282,26 +282,43 @@ def make_to_params(env, table):
     return to_params
 
 
-def snapshot(env, out):
+def make_chunker(step, gains):
     import jax
+    import jax.numpy as jnp
+
+    @jax.jit
+    def chunk(state, params):
+        def body(s, _):
+            s, o = step(s, params, gains)
+            return s, (o[1], o[2])
+        state, (a, v) = jax.lax.scan(body, state, None, length=CHUNK)
+        return state, a, jnp.mean(v, axis=0)
+    return chunk
+
+
+def anchor_states(starts, chunkers, params):
+    """True states at 40 s and 57.4 s (nominal) and 57.4 s (no-cue) under params, from the start of the protocol."""
+    states = {}
+    for world, marks in (('nominal', {200: 'n40', 287: 'n57'}), ('no-cue', {287: 'c57'})):
+        state = starts[world]
+        for i in range(1, max(marks) + 1):
+            state = chunkers[world](state, params)[0]
+            if i in marks:
+                states[marks[i]] = state
+    return states
+
+
+def snapshot(env, out):
     import jax.numpy as jnp
     gains = jnp.asarray(env['gains'])
     states, nocue_angles, volts = {}, [], {}
     for world, marks, end in (('nominal', {200: 'n40', 287: 'n57'}, 340), ('no-cue', {287: 'c57'}, 287)):
         run = env['make_run'](world)
-        step = run.liquid_step
-
-        @jax.jit
-        def chunk(state):
-            def body(s, _):
-                s, o = step(s, env['params0'], gains)
-                return s, (o[1], o[2])
-            state, (a, v) = jax.lax.scan(body, state, None, length=CHUNK)
-            return state, a, jnp.mean(v, axis=0)
+        chunk = make_chunker(run.liquid_step, gains)
         state = run.start_state()
         volts[world] = []
         for i in range(1, end + 1):
-            state, angles, vmean = chunk(state)
+            state, angles, vmean = chunk(state, env['params0'])
             volts[world].append(np.asarray(vmean))
             if world == 'no-cue':
                 nocue_angles.append(np.asarray(angles))
@@ -338,14 +355,18 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
         names = [k] + ([k + 'v'] if sp.get('voltage_window') is not None else [])
         seg_total = make_total_loss(steps, states, gains, targets, to_params, segments={k: sp}, weights=dict.fromkeys(weights, 1.), l2=0., volt=volt)
 
-        def vec(z, seg_total=seg_total, names=names):
-            parts = seg_total(z)[1]
+        def vec(z, st, seg_total=seg_total, names=names):
+            parts = seg_total(z, st)[1]
             return jnp.stack([parts[n] for n in names]), parts
         seg_jac[k] = (names, jax.jit(jax.jacrev(vec, has_aux=True)))
-    batched = jax.jit(jax.vmap(total))
+    batched = jax.jit(jax.vmap(total, in_axes=(0, None)))
+    gains_j = jnp.asarray(env['gains'])
+    chunkers = {w: make_chunker(env['make_run'](w).liquid_step, gains_j) for w in ('nominal', 'no-cue')}
+    starts = {w: env['make_run'](w).start_state() for w in ('nominal', 'no-cue')}
+    anchored = 1e-6*np.ones(len(table))
 
     def evaluate(Z):
-        losses, parts = batched(jnp.asarray(Z))
+        losses, parts = batched(jnp.asarray(Z), states)
         return np.asarray(losses), {k: np.asarray(v) for k, v in parts.items()}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -395,9 +416,12 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
     last_validated = t if validate_every else None
     while t < max_steps and (time.monotonic() - started)/60. < minutes:
         t0 = time.perf_counter()
+        if not np.array_equal(z, anchored):
+            states = anchor_states(starts, chunkers, to_params(jnp.asarray(z)))
+            anchored = z.copy()
         parts, grads = {}, {}
         for k, (names, jf) in seg_jac.items():
-            jac, aux = jf(jnp.asarray(z))
+            jac, aux = jf(jnp.asarray(z), states)
             parts.update({p: float(x) for p, x in aux.items()})
             grads.update({n: g for n, g in zip(names, np.asarray(jac))})
         loss = sum(weights[p]*parts[p] for p in parts) + L2*float(np.mean(z**2))
@@ -417,6 +441,7 @@ def fit(env, snapshots, out_dir, minutes, lr, max_steps, vweight=WEIGHTS['restar
         z_new, loss_new, parts_new, scale_new, tried = line_search(evaluate, z, -d, float(loss), scale, ceilings['ceilings'], ceilings['bands'], max_step=MAX_STEP, zmax=zmax)
         row = dict(step=t, loss=float(loss), parts=parts, grad_norm=float(np.linalg.norm(grad)), direction_cos_with_gradient=float(-grad@d/(np.linalg.norm(grad)*np.linalg.norm(d))), guard_slopes=slopes,
                    part_grad_norms={n: float(np.linalg.norm(g)) for n, g in grads.items()}, direction_max_share=float(np.max(np.abs(d))/np.linalg.norm(d)),
+                   direction_top=[[table[i]['label'], round(float(d[i]/np.linalg.norm(d)), 3)] for i in np.argsort(-np.abs(d))[:3]],
                    z_norm=float(np.linalg.norm(z)),
                    accepted=parts_new is not None, loss_after=loss_new, parts_after=parts_new, scale=scale_new, tried=tried, wall_s=round(time.perf_counter() - t0, 2))
         log(row)
