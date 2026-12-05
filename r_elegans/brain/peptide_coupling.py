@@ -49,8 +49,28 @@ def advance_level(level, voltage_mV, c, dt_s):
     return a*level + (1. - a)*release_now(voltage_mV, c)
 
 
+def pre_step(held, voltage_mV, c):
+    """(level in force, membrane input) for a single coupling or a PeptideBank."""
+    if hasattr(c, 'groups'):
+        from .peptide_bank import pre
+        return pre(held, voltage_mV, c)
+    level = current_level(held, voltage_mV, c)
+    return level, membrane_input(level, c)
+
+
+def post_step(level, voltage_mV, c, dt_s, held):
+    """New held peptide state after the step."""
+    if hasattr(c, 'groups'):
+        from .peptide_bank import post
+        return post(level, voltage_mV, c, dt_s, held)
+    return advance_level(level, voltage_mV, c, dt_s)
+
+
 def attach_peptide(state, c):
     """Embodied state with an unset peptide level; states that already carry one are returned unchanged."""
+    if hasattr(c, 'groups'):
+        from .peptide_bank import attach_bank
+        return attach_bank(state, c)
     from r_elegans.body.embodied_sensory import PeptideSensoryState
     s = state.sensory
     if hasattr(s, 'peptide'):

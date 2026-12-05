@@ -57,8 +57,7 @@ def embodied_neural_step(state, params, fixed, network_config, parent, model, bo
             weighted_reversal_pA=membrane.weighted_reversal_pA+diagnostic_membrane_input.weighted_reversal_pA)
     if peptide is not None:
         from r_elegans.brain import peptide_coupling as pc
-        level = pc.current_level(state.sensory.peptide, state.brain_body.brain.voltage_mV, peptide)
-        extra_membrane = pc.membrane_input(level, peptide)
+        level, extra_membrane = pc.pre_step(state.sensory.peptide, state.brain_body.brain.voltage_mV, peptide)
         membrane = membrane._replace(conductance_nS=membrane.conductance_nS+extra_membrane.conductance_nS,
                                      weighted_reversal_pA=membrane.weighted_reversal_pA+extra_membrane.weighted_reversal_pA)
     current = membrane.weighted_reversal_pA-membrane.conductance_nS*state.brain_body.brain.voltage_mV
@@ -66,7 +65,7 @@ def embodied_neural_step(state, params, fixed, network_config, parent, model, bo
     brain = advance_network(state.brain_body.brain, params, fixed, dt, brain_substeps,
                             network_config, membrane_input=membrane,**extra)
     if peptide is not None:
-        sensory = sensory._replace(peptide=pc.advance_level(level, brain.voltage_mV, peptide, dt))
+        sensory = sensory._replace(peptide=pc.post_step(level, brain.voltage_mV, peptide, dt, state.sensory.peptide))
     release=None if diagnostic_nmj_release is None else diagnostic_nmj_release(brain.voltage_mV,state.brain_body.body.time)
     if release is None:
         muscles=channel_muscle_activations(brain.voltage_mV,fixed,parent,model)
