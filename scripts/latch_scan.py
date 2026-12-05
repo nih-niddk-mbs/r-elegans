@@ -58,13 +58,15 @@ def summarize(t, h, v, ptp_last, ref, kind):
         row = dict(outcome=str(outcome[i]), ptp_last=float(ptp_last[i]), h_end=float(h[i][-1]))
         if kind == 'on_running':
             row.update(h_min=float(h[i][w].min()), v_max=float(v[i][w].max()))
+        elif kind == 'stop':
+            row.update(h_52=float(h[i][window(t, 50., 52.)].mean()), v_52=float(v[i][window(t, 50., 52.)].mean()))
         else:
             row.update(h_at_60=float(h[i][k60]), h_max=float(h[i][w].max()), v_at_60=float(v[i][k60]))
         out.append(row)
     return out
 
 
-def run_condition(env, world, state0, params_list, idx, ref, seconds, kind):
+def run_condition(env, world, state0, params_list, idx, ref, seconds, kind, t0=T0):
     import jax.numpy as jnp
     nb = len(params_list)
     run = env['make_run'](world)
@@ -80,7 +82,7 @@ def run_condition(env, world, state0, params_list, idx, ref, seconds, kind):
         vs.append(np.asarray(v))
         last = (last + [np.asarray(a)])[-per:]
     h, v = np.concatenate(hs, axis=1), np.concatenate(vs, axis=1)
-    t = T0 + (np.arange(h.shape[1]) + 1)*DT
+    t = t0 + (np.arange(h.shape[1]) + 1)*DT
     a = np.concatenate(last, axis=1)
     return summarize(t, h, v, (a.max(axis=1) - a.min(axis=1)).max(axis=1), ref, kind)
 
@@ -93,6 +95,8 @@ def main():
     p.add_argument('--seconds', type=float, default=14.)
     p.add_argument('--s1', default=','.join(str(x) for x in S1), help='comma-separated multipliers on the inhibitory partner edges onto RMDR')
     p.add_argument('--s2', default=','.join(str(x) for x in S2), help='comma-separated multipliers on the diacetyl route edges to RIS and RIVR')
+    p.add_argument('--chain', type=Path, help='path_audit.json: scale the edges of the chain to --target (s2) and the edge target -> RMDR (s1) instead of the route edges and the inhibitory partners')
+    p.add_argument('--target', help='target cell of the chain in --chain')
     a = p.parse_args()
     from r_elegans.brain.conductance_network import network_synapses
     from scripts import gait_route as gr
@@ -106,9 +110,14 @@ def main():
     table = ri.partner_table(chemical[target], rev[target] if rev.ndim == 2 else rev, ids, k=INH_PARTNERS)
     inh_edges = [(target, ids.index(r['name'])) for r in table['inhibitory']]
     route_edges = sorted({tuple(e) for name in ('RIS', 'RIVR') if env['routes'].get(name) for e in list(env['routes'][name]['hop1']) + list(env['routes'][name]['later'])})
+    if a.chain:
+        names = json.loads(a.chain.read_text())[a.target]['names']
+        route_edges = [(ids.index(b), ids.index(c)) for c, b in zip(names[:-1], names[1:])]
+        inh_edges = [(target, ids.index(a.target))]
+        print('chain', names, flush=True)
     print('inhibitory partners scaled (s1):', [ids[e[1]] for e in inh_edges], flush=True)
     print('route edges scaled (s2):', len(route_edges), flush=True)
-    states, _ = gf.load_states(a.snapshots, env['run'].start_state(), names=('n57', 'c57'))
+    states, _ = gf.load_states(a.snapshots, env['run'].start_state(), names=('n40', 'n57', 'c57'))
     ref = json.loads((a.attractor_dir/'persist.json').read_text())['running'][-1]['ptp_max_rad']
     combos = [(s1, s2) for s1 in (float(x) for x in a.s1.split(',')) for s2 in (float(x) for x in a.s2.split(','))]
     params_list = []
@@ -124,11 +133,12 @@ def main():
     res['start_at_rest'] = run_condition(env, 'nominal', states['n57'], params_list, idx, ref, a.seconds, 'start')
     res['start_blocked'] = run_condition(env, 'start-blocked', states['n57'], params_list, idx, ref, a.seconds, 'start')
     res['on_running'] = run_condition(env, 'stop-blocked', states['c57'], params_list, idx, ref, a.seconds, 'on_running')
-    (a.attractor_dir/'latch_scan.json').write_text(json.dumps(res, indent=1))
-    print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome')
+    res['stop'] = run_condition(env, 'nominal', states['n40'], params_list, idx, ref, 14., 'stop', t0=40.)
+    (a.attractor_dir/('latch_scan_%s.json' % a.target if a.chain else 'latch_scan.json')).write_text(json.dumps(res, indent=1))
+    print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome | stop cue: h@50-52 outcome')
     for i, (s1, s2) in enumerate(combos):
-        r, b, g = res['start_at_rest'][i], res['start_blocked'][i], res['on_running'][i]
-        print('%6g %6g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s' % (s1, s2, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'], b['h_max'], b['h_end'], b['outcome'], g['h_min'], g['h_end'], g['outcome']))
+        r, b, g, s = res['start_at_rest'][i], res['start_blocked'][i], res['on_running'][i], res['stop'][i]
+        print('%6g %6g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s | %.3f %-8s' % (s1, s2, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'], b['h_max'], b['h_end'], b['outcome'], g['h_min'], g['h_end'], g['outcome'], s['h_52'], s['outcome']))
     return 0
 
 
