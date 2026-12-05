@@ -26,6 +26,15 @@ def test_unreachable_cells_and_hop_limit():
     assert out[2]['hops'] == 2 and out[3] is None
 
 
+def test_excluded_cells_cannot_be_used():
+    w = np.zeros((4, 4))
+    w[1, 0] = 5.; w[3, 1] = 5.        # 0 -> 1 -> 3
+    w[2, 0] = 1.; w[3, 2] = 1.        # 0 -> 2 -> 3
+    exc = np.ones((4, 4), bool)
+    assert pa.widest_paths(w, exc, [0])[3]['path'] == [0, 1, 3]
+    assert pa.widest_paths(w, exc, [0], excluded=[1])[3]['path'] == [0, 2, 3]
+
+
 def test_describe_lists_names_and_edge_weights_in_path_order():
     w = np.zeros((3, 3))
     w[1, 0] = .5; w[2, 1] = .25
