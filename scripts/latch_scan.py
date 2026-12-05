@@ -98,6 +98,8 @@ def main():
     p.add_argument('--chain', type=Path, help='path_audit.json: scale the edges of the chain to --target (s2) and the edge target -> RMDR (s1) instead of the route edges and the inhibitory partners')
     p.add_argument('--target', help='target cell of the chain in --chain')
     p.add_argument('--path', help='explicit chain of cells, comma-separated (for example RIAR,RIVR): scale its edges (s2) and the edge from its last cell onto RMDR (s1)')
+    p.add_argument('--extra', help='cell whose edge onto RMDR is scaled by s3 (for example OLLR, a NaCl-driven afferent)')
+    p.add_argument('--s3', default='1', help='comma-separated multipliers on the --extra -> RMDR edge')
     a = p.parse_args()
     from r_elegans.brain.conductance_network import network_synapses
     from scripts import gait_route as gr
@@ -121,14 +123,17 @@ def main():
     print('route edges scaled (s2):', len(route_edges), flush=True)
     states, _ = gf.load_states(a.snapshots, env['run'].start_state(), names=('n40', 'n57', 'c57'))
     ref = json.loads((a.attractor_dir/'persist.json').read_text())['running'][-1]['ptp_max_rad']
-    combos = [(s1, s2) for s1 in (float(x) for x in a.s1.split(',')) for s2 in (float(x) for x in a.s2.split(','))]
+    combos = [(s1, s2, s3) for s1 in (float(x) for x in a.s1.split(',')) for s2 in (float(x) for x in a.s2.split(',')) for s3 in (float(x) for x in a.s3.split(','))]
+    extra_edges = [(target, ids.index(a.extra))] if a.extra else []
     params_list = []
-    for s1, s2 in combos:
+    for s1, s2, s3 in combos:
         vec = np.zeros(env['jspec'].size)
         if s1 != 1.:
             vec = vec + np.asarray(gr.edge_offsets(env['masks'], inh_edges, math.log(s1)))
         if s2 != 1. and route_edges:
             vec = vec + np.asarray(gr.edge_offsets(env['masks'], route_edges, math.log(s2)))
+        if s3 != 1. and extra_edges:
+            vec = vec + np.asarray(gr.edge_offsets(env['masks'], extra_edges, math.log(s3)))
         params_list.append(env['apply'](env['params0'], vec, env['jspec']))
     idx = target
     res = dict(combos=combos, inhibitory_partners=[ids[e[1]] for e in inh_edges], route_edges=len(route_edges))
@@ -136,11 +141,11 @@ def main():
     res['start_blocked'] = run_condition(env, 'start-blocked', states['n57'], params_list, idx, ref, a.seconds, 'start')
     res['on_running'] = run_condition(env, 'stop-blocked', states['c57'], params_list, idx, ref, a.seconds, 'on_running')
     res['stop'] = run_condition(env, 'nominal', states['n40'], params_list, idx, ref, 14., 'stop', t0=40.)
-    (a.attractor_dir/('latch_scan_%s.json' % ('_'.join(names) if (a.chain or a.path) else '') if (a.chain or a.path) else 'latch_scan.json')).write_text(json.dumps(res, indent=1))
-    print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome | stop cue: h@50-52 outcome')
-    for i, (s1, s2) in enumerate(combos):
+    (a.attractor_dir/('latch_scan_%s.json' % ('_'.join(names) + ('_x' + a.extra if a.extra else '')) if (a.chain or a.path) else 'latch_scan.json')).write_text(json.dumps(res, indent=1))
+    print('s1 (inh->RMDR)  s2 (routes)  s3 (extra) | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome | stop cue: h@50-52 outcome')
+    for i, (s1, s2, s3) in enumerate(combos):
         r, b, g, s = res['start_at_rest'][i], res['start_blocked'][i], res['on_running'][i], res['stop'][i]
-        print('%6g %6g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s | %.3f %-8s' % (s1, s2, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'], b['h_max'], b['h_end'], b['outcome'], g['h_min'], g['h_end'], g['outcome'], s['h_52'], s['outcome']))
+        print('%6g %6g %6g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s | %.3f %-8s' % (s1, s2, s3, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'], b['h_max'], b['h_end'], b['outcome'], g['h_min'], g['h_end'], g['outcome'], s['h_52'], s['outcome']))
     return 0
 
 
