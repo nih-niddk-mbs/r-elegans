@@ -49,6 +49,8 @@ def main():
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--attractor-dir', type=Path, required=True)
     p.add_argument('--top', type=int, default=6)
+    p.add_argument('--cue', choices=('start', 'stop'), default='start', help='stop: NaCl cue, change of mean release in 40.2-48 s of the nominal world relative to the stop-blocked world (running worm)')
+    p.add_argument('--targets', default=','.join(TARGETS))
     a = p.parse_args()
     from scripts import benchmark_gpu_rollout as bg
     from r_elegans.brain.conductance_network import network_synapses
@@ -63,18 +65,25 @@ def main():
     r_rest, _ = window_mean_max(z['start-blocked_volt'], (50., 57.4), thr, slope)
     r_cue_mean, r_cue_max = window_mean_max(z['nominal_volt'], (58., 66.), thr, slope)
     d_rel = r_cue_max - r_rest
+    d_diacetyl = d_rel
+    if a.cue == 'stop':
+        r_rest, _ = window_mean_max(z['stop-blocked_volt'], (40.2, 48.), thr, slope)
+        d_rel, _ = window_mean_max(z['nominal_volt'], (40.2, 48.), thr, slope)
+        d_rel = d_rel - r_rest
     out = dict(cells={}, targets={})
     top = np.argsort(-d_rel)[:15]
     print('largest cue-driven release increases (cell, r_rest, d_rel):', [(ids[i], round(float(r_rest[i]), 3), round(float(d_rel[i]), 3)) for i in top], flush=True)
-    for name in TARGETS:
+    for name in a.targets.split(','):
         t = ids.index(name)
         rows = edge_table(chemical[t], rev[t], r_rest, d_rel, ids, k=a.top)
+        for r in rows:
+            r['d_rel_diacetyl'] = float(d_diacetyl[ids.index(r['pre'])])
         out['targets'][name] = dict(r_rest_self=float(r_rest[t]), edges=rows)
         print('==', name, 'own release at rest %.3f' % r_rest[t])
         for r in rows:
-            print('   %-6s w=%.4f r_rest=%.3f d_rel=%.3f cue=%.5f tonic=%.5f spec=%.1f' % (r['pre'], r['weight_nS'], r['r_rest'], r['d_rel'], r['cue_drive_nS'], r['tonic_drive_nS'], r['specificity']))
+            print('   %-6s w=%.4f r_rest=%.3f d_rel=%.3f cue=%.5f tonic=%.5f spec=%.1f d_diacetyl=%.3f' % (r['pre'], r['weight_nS'], r['r_rest'], r['d_rel'], r['cue_drive_nS'], r['tonic_drive_nS'], r['specificity'], r['d_rel_diacetyl']))
     out['cells'] = {ids[i]: dict(r_rest=float(r_rest[i]), d_rel=float(d_rel[i])) for i in range(len(ids))}
-    (a.attractor_dir/'cue_specificity.json').write_text(json.dumps(out))
+    (a.attractor_dir/('cue_specificity.json' if a.cue == 'start' else 'cue_specificity_stop.json')).write_text(json.dumps(out))
     return 0
 
 
