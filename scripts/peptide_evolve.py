@@ -50,7 +50,14 @@ class Space(NamedTuple):
     tau_names: tuple
 
 
-SPACES = dict(e183=Space(GROUPS3, GAIN_DIMS3, WIRED3, DIMS3, TAU_NAMES3), e186=Space(GROUPS3, GAIN_DIMS3, WIRED4, DIMS4, TAU_NAMES3))
+# E187 space: the E186 coordinates with the wired scales allowed to go far lower (E186 best candidates sat at or near the lower bounds of s_asel_riar 0.05, s_riar_smd 0.1,
+# s_riar_rmdr 0.1 and s_asel_out 0.01; the wired NaCl route is being switched off). Time constants and gains keep their ranges.
+WIRED5 = (('s_riar_rmdr', .01, 3., WIRED3[0][3]), ('s_asel_riar', .005, 10., WIRED3[1][3]), ('s_riar_smd', .01, 3., WIRED3[2][3]), ('s_asel_out', 1e-4, 1., ('cell_out', 'ASEL')))
+DIMS5 = GAIN_DIMS3 + (('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED5)
+
+
+SPACES = dict(e183=Space(GROUPS3, GAIN_DIMS3, WIRED3, DIMS3, TAU_NAMES3), e186=Space(GROUPS3, GAIN_DIMS3, WIRED4, DIMS4, TAU_NAMES3),
+              e187=Space(GROUPS3, GAIN_DIMS3, WIRED5, DIMS5, TAU_NAMES3))
 
 
 class CMA:
@@ -135,15 +142,22 @@ def farthest_first(points, k):
     return chosen
 
 
-def elite_means(elite_dir, n=300, k=64, dims=DIMS3):
-    """Starting means in the unit cube of `dims`: farthest-first selection among the best n explore rows (E181 values are re-encoded; the new coordinates start off or neutral)."""
-    rows = [r for r in ps.load_rows(elite_dir, 'explore-*.jsonl') if r.get('u') is not None and not r.get('error')]
-    us = [ps.encode(r['values'], dims) for r in sorted(rows, key=ps.score)[:n]]
+def elite_means(elite_dir, n=300, k=64, dims=DIMS3, evo=False):
+    """Starting means in the unit cube of `dims`: farthest-first selection among the best n rows (values are re-encoded; coordinates missing in the source start off or neutral).
+    evo=False: E181 explore rows ranked by control then total; evo=True: evolution rows (evo-s*-i*-g*.jsonl) ranked by fitness."""
+    if evo:
+        rows = [r for r in ps.load_rows(elite_dir, 'evo-s*-i*-g*.jsonl') if r.get('values')]
+        rows = sorted(rows, key=lambda r: r['fitness'])[:n]
+    else:
+        rows = [r for r in ps.load_rows(elite_dir, 'explore-*.jsonl') if r.get('u') is not None and not r.get('error')]
+        rows = sorted(rows, key=ps.score)[:n]
+    us = [ps.encode(r['values'], dims) for r in rows]
     return [np.array(us[i], float) for i in farthest_first(us, k)] if us else []
 
 
 def island_mean(a, island, rng):
-    means = elite_means(a.elite_dir, dims=a.space.dims) if a.elite_dir else []
+    source = a.init_evo or a.elite_dir
+    means = elite_means(source, dims=a.space.dims, evo=bool(a.init_evo)) if source else []
     k = island*a.shards + a.shard
     return means[k % len(means)] if means else rng.random(len(a.space.dims))
 
@@ -210,8 +224,8 @@ def print_summary(a):
     (a.out_dir/'evo-ensemble.json').write_text(json.dumps(sorted(full, key=lambda r: r['fitness']), indent=1))
     for r in sorted(rows, key=lambda r: r['fitness'])[:12]:
         c = r['cases']
-        print('%.3f full=%s %s | nominal rest %s | redundant rest %s | %s' % (r['fitness'], r['full'], r['id'], ['%.1e' % x for x in c.get('nominal', {}).get('rest_range', [])],
-              ['%.1e' % x for x in c.get('redundant', {}).get('rest_range', [])], json.dumps({k: round(v, 3) for k, v in r['values'].items()})))
+        print('%.3f full=%s %s | nominal rest %s | redundant rest %s active %s | %s' % (r['fitness'], r['full'], r['id'], ['%.1e' % x for x in c.get('nominal', {}).get('rest_range', [])],
+              ['%.1e' % x for x in c.get('redundant', {}).get('rest_range', [])], c.get('redundant', {}).get('active'), json.dumps({k: round(v, 4) for k, v in r['values'].items()})))
 
 
 def main():
@@ -219,6 +233,7 @@ def main():
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--out-dir', type=Path, required=True)
     p.add_argument('--elite-dir', type=Path, help='E181 output directory: island means are farthest-first elites of its explore files (default: random means)')
+    p.add_argument('--init-evo', type=Path, help='output directory of an earlier evolution run: island means are farthest-first elites of its generation files (by fitness); overrides --elite-dir')
     p.add_argument('--hours', type=float, default=6.5)
     p.add_argument('--batch', type=int, default=64, help='population size and stage-A batch')
     p.add_argument('--small', type=int, default=16, help='stage-B batch')
@@ -227,7 +242,7 @@ def main():
     p.add_argument('--seed', type=int, default=183)
     p.add_argument('--sigma0', type=float, default=.1)
     p.add_argument('--patience', type=int, default=12)
-    p.add_argument('--space', choices=sorted(SPACES), default='e183', help='coordinate set (e183: 13 coordinates; e186: e183 plus a scale of ASEL\'s whole wired output)')
+    p.add_argument('--space', choices=sorted(SPACES), default='e183', help='coordinate set (e183: 13 coordinates; e186: e183 plus a scale of ASEL\'s whole wired output; e187: e186 with far lower ranges of the wired scales)')
     p.add_argument('--summary', action='store_true')
     a = p.parse_args()
     a.space = SPACES[a.space]

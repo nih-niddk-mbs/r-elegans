@@ -83,3 +83,23 @@ def test_e186_space_adds_one_wired_scale_last_and_keeps_the_e183_coordinates_unc
     means = pe.elite_means(tmp_path, n=5, k=2, dims=e186.dims)
     assert means[0].shape == (len(e186.dims),) and means[0][-1] == pytest.approx(ps.encode({}, e186.dims)[-1])
     assert pe.elite_means(tmp_path, n=5, k=2)[0].shape == (pe.D3,)
+
+
+def test_e187_space_widens_the_wired_ranges_and_elites_can_start_from_evolution_output(tmp_path):
+    import json
+    e186, e187 = pe.SPACES['e186'], pe.SPACES['e187']
+    lower = {n: lo for n, lo, hi in e187.dims}
+    old = {n: lo for n, lo, hi in e186.dims}
+    assert [d[0] for d in e187.dims] == [d[0] for d in e186.dims]
+    for n in ('s_riar_rmdr', 's_asel_riar', 's_riar_smd', 's_asel_out'):
+        assert lower[n] < old[n]
+    assert all(lower[n] == old[n] for n in old if n not in ('s_riar_rmdr', 's_asel_riar', 's_riar_smd', 's_asel_out'))
+    good = ps.decode(np.full(len(e186.dims), .5), e186.dims)
+    bad = ps.decode(np.full(len(e186.dims), .9), e186.dims)
+    rows = [dict(id='a', fitness=11.1, values=good), dict(id='b', fitness=11.9, values=bad), dict(id='c', fitness=11.2, values=dict(good, tau_start=2.))]
+    (tmp_path/'evo-s0-i0-g00000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+    means = pe.elite_means(tmp_path, n=2, k=2, dims=e187.dims, evo=True)       # the two best by fitness: a and c
+    assert len(means) == 2 and all(m.shape == (len(e187.dims),) for m in means)
+    assert not any(np.allclose(m, ps.encode(bad, e187.dims)) for m in means)
+    back = ps.decode(means[0], e187.dims)
+    assert back['s_asel_out'] == pytest.approx(good['s_asel_out'], rel=1e-6)
