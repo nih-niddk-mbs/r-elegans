@@ -97,6 +97,7 @@ def main():
     p.add_argument('--s2', default=','.join(str(x) for x in S2), help='comma-separated multipliers on the diacetyl route edges to RIS and RIVR')
     p.add_argument('--chain', type=Path, help='path_audit.json: scale the edges of the chain to --target (s2) and the edge target -> RMDR (s1) instead of the route edges and the inhibitory partners')
     p.add_argument('--target', help='target cell of the chain in --chain')
+    p.add_argument('--path', help='explicit chain of cells, comma-separated (for example RIAR,RIVR): scale its edges (s2) and the edge from its last cell onto RMDR (s1)')
     a = p.parse_args()
     from r_elegans.brain.conductance_network import network_synapses
     from scripts import gait_route as gr
@@ -110,8 +111,9 @@ def main():
     table = ri.partner_table(chemical[target], rev[target] if rev.ndim == 2 else rev, ids, k=INH_PARTNERS)
     inh_edges = [(target, ids.index(r['name'])) for r in table['inhibitory']]
     route_edges = sorted({tuple(e) for name in ('RIS', 'RIVR') if env['routes'].get(name) for e in list(env['routes'][name]['hop1']) + list(env['routes'][name]['later'])})
-    if a.chain:
-        names = json.loads(a.chain.read_text())[a.target]['names']
+    if a.chain or a.path:
+        names = a.path.split(',') if a.path else json.loads(a.chain.read_text())[a.target]['names']
+        a.target = names[-1]
         route_edges = [(ids.index(b), ids.index(c)) for c, b in zip(names[:-1], names[1:])]
         inh_edges = [(target, ids.index(a.target))]
         print('chain', names, flush=True)
@@ -134,7 +136,7 @@ def main():
     res['start_blocked'] = run_condition(env, 'start-blocked', states['n57'], params_list, idx, ref, a.seconds, 'start')
     res['on_running'] = run_condition(env, 'stop-blocked', states['c57'], params_list, idx, ref, a.seconds, 'on_running')
     res['stop'] = run_condition(env, 'nominal', states['n40'], params_list, idx, ref, 14., 'stop', t0=40.)
-    (a.attractor_dir/('latch_scan_%s.json' % a.target if a.chain else 'latch_scan.json')).write_text(json.dumps(res, indent=1))
+    (a.attractor_dir/('latch_scan_%s.json' % ('_'.join(names) if (a.chain or a.path) else '') if (a.chain or a.path) else 'latch_scan.json')).write_text(json.dumps(res, indent=1))
     print('s1 (inh->RMDR)  s2 (routes)   | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome | stop cue: h@50-52 outcome')
     for i, (s1, s2) in enumerate(combos):
         r, b, g, s = res['start_at_rest'][i], res['start_blocked'][i], res['on_running'][i], res['stop'][i]
