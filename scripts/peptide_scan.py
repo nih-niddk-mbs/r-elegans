@@ -254,6 +254,53 @@ def stage2(runner, a):
         print('stage 2 %s %d-%d done in %.0f s: control passes %d/%d' % (case, start, start + len(chunk), time.time() - t0, sum(1 for r in rows if r['control']), len(rows)), flush=True)
 
 
+def phase_a_rates(rows):
+    """Nominal control pass rate of the unbiased phase-A samples: gains zero against nonzero, other coordinates by thirds of their range (log)."""
+    a = [r for r in rows if r.get('phase') == 'A' and r.get('u') is not None and not r.get('error')]
+    out = {}
+    for k, (name, lo, hi) in enumerate(DIMS):
+        u = np.array([r['u'][k] for r in a])
+        ok = np.array([bool(r['control']) for r in a])
+        if name.startswith('g_'):
+            groups = [('off', u < ZERO_P), ('low', (u >= ZERO_P) & (u < ZERO_P + (1. - ZERO_P)/2)), ('high', u >= ZERO_P + (1. - ZERO_P)/2)]
+        else:
+            groups = [('lo', u < 1/3), ('mid', (u >= 1/3) & (u < 2/3)), ('hi', u >= 2/3)]
+        out[name] = {g: (int(ok[m].sum()), int(m.sum())) for g, m in groups}
+    return out
+
+
+def print_report(a):
+    explore_rows = load_rows(a.out_dir, 'explore-*.jsonl')
+    cands = json.loads((a.out_dir/'stage2-candidates.json').read_text())
+    ids = {c['id'] for c in cands}
+    s2 = load_rows(a.out_dir, 'stage2-*.jsonl')
+    print('stage 2 control passes per case (of %d candidates):' % len(cands), {c: sum(1 for r in s2 if r['case'] == c and r['control']) for c in CASES2})
+    ranked = summarize([r for r in explore_rows if r['id'] in ids], s2)
+    best = max(r['positives_passed'] for r in ranked)
+    group = [r for r in ranked if r['positives_passed'] == best and r['negatives_failed'] == len(NEGATIVE)]
+    by_id = {}
+    for r in s2:
+        by_id.setdefault(r['id'], {})[r['case']] = r
+    failing = {}
+    for r in group:
+        for c in POSITIVE[1:]:
+            if c in by_id.get(r['id'], {}) and not by_id[r['id']][c]['control']:
+                failing[c] = failing.get(c, 0) + 1
+    print('best positives passed %d/7 with all negatives failing: %d candidates; failing positive case: %s' % (best, len(group), failing))
+    for r in group[:5]:
+        for c in failing:
+            x = by_id[r['id']][c]
+            print('  %s %s: active %s freq %s rest %s' % (r['id'], c, x['active'], [None if f is None else [round(v, 3) for v in f] for f in x['freq']], ['%.1e' % v for v in x['rest_range']]))
+    print('phase-A nominal control pass rate by coordinate range (passes/samples):')
+    for name, groups in phase_a_rates(explore_rows).items():
+        print('  %-12s %s' % (name, ' '.join('%s %d/%d' % (g, p, n) for g, (p, n) in groups.items())))
+    passers = [r for r in explore_rows if r.get('control')]
+    print('values among the %d nominal passers (p10 / median / p90; share exactly 0 for gains):' % len(passers))
+    for name, lo, hi in DIMS:
+        v = np.array([r['values'][name] for r in passers])
+        print('  %-12s %.3g / %.3g / %.3g%s' % (name, *np.percentile(v, [10, 50, 90]), '  zero %.0f%%' % (100*np.mean(v == 0)) if name.startswith('g_') else ''))
+
+
 def print_summary(a):
     explore_rows = load_rows(a.out_dir, 'explore-*.jsonl')
     cands = json.loads((a.out_dir/'stage2-candidates.json').read_text()) if (a.out_dir/'stage2-candidates.json').exists() else []
@@ -283,8 +330,12 @@ def main():
     p.add_argument('--smoke', action='store_true', help='short check: 4 candidates, a few seconds, no metrics')
     p.add_argument('--check', action='store_true', help='reference rows (unmodified, E177 setting) on the nominal protocol, 2 candidates')
     p.add_argument('--summary', action='store_true')
+    p.add_argument('--report', action='store_true', help='per-case pass counts, the failing positive case, pass rate by coordinate range and parameter statistics of the passers')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
+    if a.report:
+        print_report(a)
+        return 0
     if a.summary:
         print_summary(a)
         return 0

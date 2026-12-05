@@ -78,3 +78,33 @@ def test_row_from_metrics_keeps_flags_frequencies_and_rest_ranges():
              off=[dict(maximum_raw_joint_range_rad=2.9e-4, passed=False)])
     r = ps.row_from_metrics(m)
     assert r['active'] == [True, False] and r['freq'] == [[1.9, 1.95], None] and r['rest_range'] == [2.9e-4] and r['rest_passed'] == [False]
+
+
+def test_phase_a_rates_split_gains_into_off_low_high_and_the_rest_into_thirds():
+    rows = []
+    for i in range(30):
+        u = [(i + .5)/30]*ps.D
+        rows.append(dict(id='r%d' % i, phase='A', u=u, control=bool(u[0] > .6), values={}))
+    rows.append(dict(id='b', phase='B', u=[.9]*ps.D, control=True, values={}))
+    r = ps.phase_a_rates(rows)
+    off, low, high = r['g_RIS']['off'], r['g_RIS']['low'], r['g_RIS']['high']
+    assert off[1] + low[1] + high[1] == 30 and off[0] == 0 and high[0] == high[1]
+    assert sum(n for _, n in r['tau_start'].values()) == 30 and r['tau_start']['hi'][0] == r['tau_start']['hi'][1]
+
+
+def test_print_report_runs_on_small_synthetic_files(tmp_path, capsys):
+    from types import SimpleNamespace
+    vals = {name: .5 for name, _, _ in ps.DIMS}
+    rows = []
+    for i in range(12):
+        rows.append(dict(id='s0b0i%d' % i, shard=0, batch=0, idx=i, phase='A', u=[(i + .5)/12]*ps.D, values=vals, control=i % 2 == 0, total=float(i),
+                         active=[True, True, True], freq=[[1.9, 1.9]]*3, rest_range=[5e-5], rest_passed=[True], safety=True, restart_loss=0., stop_loss=0.))
+    (tmp_path/'explore-s0-00000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+    cands = ps.select_candidates(rows, n_pass=3, n_near=2)
+    (tmp_path/'stage2-candidates.json').write_text(json.dumps(cands))
+    s2 = [dict(id=c['id'], case=case, control=case in ps.POSITIVE and case != 'redundant', active=[True, False, True], freq=[[1.9, 1.9], None, [1.9, 1.9]],
+               rest_range=[3e-4], rest_passed=[False]) for c in cands for case in ps.CASES2]
+    (tmp_path/'stage2-repeat-0000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in s2))
+    ps.print_report(SimpleNamespace(out_dir=tmp_path))
+    text = capsys.readouterr().out
+    assert 'failing positive case: {' in text and 'redundant' in text and 'phase-A nominal control pass rate' in text and 'nominal passers' in text
