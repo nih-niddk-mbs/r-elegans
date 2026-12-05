@@ -15,10 +15,12 @@ import os
 from pathlib import Path
 import sys
 import time
+from typing import NamedTuple
 
 import numpy as np
 
 from scripts import peptide_scan as ps
+from scripts.twitch_lesion import cell_lesion_vector
 
 STAGE_A = ('nominal', 'redundant')
 STAGE_B = ('repeat', 'long-rest', 'onset-shift', 'dose-low', 'dose-high', 'no-cue', 'start-blocked', 'stop-blocked')
@@ -33,6 +35,22 @@ WIRED3 = (('s_riar_rmdr', .1, 3., [('RMDR', 'RIAR')]), ('s_asel_riar', .05, 10.,
 DIMS3 = GAIN_DIMS3 + (('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED3)
 TAU_NAMES3 = ('tau_start',)*4 + ('tau_stop',)*3
 D3 = len(DIMS3)
+
+# E186 space: E183 plus a scale of ASEL's whole wired output (all chemical edges leaving ASEL and its gap junctions; E185: ASEL's outputs are needed for the NaCl transient at rest).
+# The spec ('cell_out', cell) marks a cell-level scale instead of a list of edges.
+WIRED4 = WIRED3 + (('s_asel_out', .01, 1., ('cell_out', 'ASEL')),)
+DIMS4 = GAIN_DIMS3 + (('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED4)
+
+
+class Space(NamedTuple):
+    groups: tuple
+    gain_dims: tuple
+    wired: tuple
+    dims: tuple
+    tau_names: tuple
+
+
+SPACES = dict(e183=Space(GROUPS3, GAIN_DIMS3, WIRED3, DIMS3, TAU_NAMES3), e186=Space(GROUPS3, GAIN_DIMS3, WIRED4, DIMS4, TAU_NAMES3))
 
 
 class CMA:
@@ -117,17 +135,17 @@ def farthest_first(points, k):
     return chosen
 
 
-def elite_means(elite_dir, n=300, k=64):
-    """Starting means in the E183 unit cube: farthest-first selection among the best n explore rows (E181 values are re-encoded; the new coordinates start off or neutral)."""
+def elite_means(elite_dir, n=300, k=64, dims=DIMS3):
+    """Starting means in the unit cube of `dims`: farthest-first selection among the best n explore rows (E181 values are re-encoded; the new coordinates start off or neutral)."""
     rows = [r for r in ps.load_rows(elite_dir, 'explore-*.jsonl') if r.get('u') is not None and not r.get('error')]
-    us = [ps.encode(r['values'], DIMS3) for r in sorted(rows, key=ps.score)[:n]]
+    us = [ps.encode(r['values'], dims) for r in sorted(rows, key=ps.score)[:n]]
     return [np.array(us[i], float) for i in farthest_first(us, k)] if us else []
 
 
 def island_mean(a, island, rng):
-    means = elite_means(a.elite_dir) if a.elite_dir else []
+    means = elite_means(a.elite_dir, dims=a.space.dims) if a.elite_dir else []
     k = island*a.shards + a.shard
-    return means[k % len(means)] if means else rng.random(D3)
+    return means[k % len(means)] if means else rng.random(len(a.space.dims))
 
 
 def evaluate_generation(runner, vals, a):
@@ -158,7 +176,7 @@ def evolve(runner, a):
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['island'], st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
-        vals = [ps.decode(u, DIMS3) for u in x]
+        vals = [ps.decode(u, a.space.dims) for u in x]
         cases, passers = evaluate_generation(runner, vals, a)
         f = np.array([fitness(c) for c in cases])
         rows = [dict(id='e%dI%dg%di%d' % (a.shard, st['island'], st['gen'], i), shard=a.shard, island=st['island'], gen=st['gen'], idx=i, u=x[i].tolist(), values=vals[i],
@@ -209,8 +227,10 @@ def main():
     p.add_argument('--seed', type=int, default=183)
     p.add_argument('--sigma0', type=float, default=.1)
     p.add_argument('--patience', type=int, default=12)
+    p.add_argument('--space', choices=sorted(SPACES), default='e183', help='coordinate set (e183: 13 coordinates; e186: e183 plus a scale of ASEL\'s whole wired output)')
     p.add_argument('--summary', action='store_true')
     a = p.parse_args()
+    a.space = SPACES[a.space]
     a.out_dir.mkdir(parents=True, exist_ok=True)
     if a.summary:
         print_summary(a)
@@ -221,14 +241,22 @@ def main():
     env = bg.setup(a.run_dir)
     ids = list(env['masks']['ids'])
     fixed = env['run_ctx']['fixed']
-    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), GROUPS3)
+    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), a.space.groups)
     chem = np.asarray(env['masks']['chemical'], bool)
+    chem_idx = np.nonzero(env['masks']['chemical'])
+    gap_idx = np.nonzero(np.triu(np.asarray(env['masks']['gap']), 1))
+    sizes = (int(np.asarray(env['masks']['channels']).sum()), chem_idx[0].size, gap_idx[0].size)
     offsets = []
-    for name, _, _, pairs in WIRED3:
-        edges = [(ids.index(post), ids.index(pre)) for post, pre in pairs if chem[ids.index(post), ids.index(pre)]]
-        print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(pairs)), flush=True)
+    for name, _, _, spec in a.space.wired:
+        if isinstance(spec, tuple):
+            offsets.append(cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(spec[1]), 1.))
+            print('wired coordinate %s: all wired outputs of %s (%d chemical edges, %d gap pairs)' % (name, spec[1], int(np.sum(chem_idx[1] == ids.index(spec[1]))),
+                  int(np.sum((gap_idx[0] == ids.index(spec[1])) | (gap_idx[1] == ids.index(spec[1]))))), flush=True)
+            continue
+        edges = [(ids.index(post), ids.index(pre)) for post, pre in spec if chem[ids.index(post), ids.index(pre)]]
+        print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(spec)), flush=True)
         offsets.append(np.asarray(gr.edge_offsets(env['masks'], edges, 1.)))
-    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in WIRED3], gain_dims=GAIN_DIMS3, tau_names=TAU_NAMES3)
+    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in a.space.wired], gain_dims=a.space.gain_dims, tau_names=a.space.tau_names)
     evolve(runner, a)
     return 0
 

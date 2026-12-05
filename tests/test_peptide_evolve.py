@@ -70,3 +70,16 @@ def test_e183_groups_and_tau_names_are_consistent_with_the_gain_coordinates():
     group_of_entry = [k for k, g in enumerate(pe.GROUPS3) for _ in g['senders']]
     g, tau = ps.candidate_arrays([vals], group_of_entry, pe.GAIN_DIMS3, pe.TAU_NAMES3)
     assert g.shape == (1, len(pe.GROUPS3)) and tau.shape == (1, entries)
+
+
+def test_e186_space_adds_one_wired_scale_last_and_keeps_the_e183_coordinates_unchanged(tmp_path):
+    import json
+    e183, e186 = pe.SPACES['e183'], pe.SPACES['e186']
+    assert e183.dims == pe.DIMS3 and len(e186.dims) == len(e183.dims) + 1 and e186.dims[:len(e183.dims)] == e183.dims
+    name, lo, hi = e186.dims[-1]
+    assert (name, lo, hi) == ('s_asel_out', .01, 1.) and e186.wired[-1][3] == ('cell_out', 'ASEL')
+    rows = [dict(id='s0b0i%d' % i, control=True, total=float(i), u=[.5]*ps.D, values=ps.decode([.5]*ps.D)) for i in range(5)]
+    (tmp_path/'explore-s0-00000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+    means = pe.elite_means(tmp_path, n=5, k=2, dims=e186.dims)
+    assert means[0].shape == (len(e186.dims),) and means[0][-1] == pytest.approx(ps.encode({}, e186.dims)[-1])
+    assert pe.elite_means(tmp_path, n=5, k=2)[0].shape == (pe.D3,)

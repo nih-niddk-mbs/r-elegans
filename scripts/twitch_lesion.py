@@ -45,6 +45,8 @@ def main():
     p.add_argument('--batch', type=int, default=64)
     p.add_argument('--seconds', type=float, default=8.)
     p.add_argument('--cells', default='', help='comma-separated cells to lesion (default: all)')
+    p.add_argument('--base', default='', help='comma-separated cells lesioned in every run (second-order screen)')
+    p.add_argument('--watch', default='SMDDR,SMDVL,RMDDL,RIAR', help='cells whose largest voltage change is reported')
     p.add_argument('--top', type=int, default=40)
     a = p.parse_args()
     import jax.numpy as jnp
@@ -59,8 +61,11 @@ def main():
     gap_idx = np.nonzero(np.triu(np.asarray(masks['gap']), 1))
     sizes = (int(np.asarray(masks['channels']).sum()), chem_idx[0].size, gap_idx[0].size)
     cells = a.cells.split(',') if a.cells else ids
-    names = ['control'] + cells
-    vecs = [np.zeros(sum(sizes))] + [cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(c), math.log(a.scale)) for c in cells]
+    base = [c for c in a.base.split(',') if c]
+    watch = tuple(a.watch.split(','))
+    base_vec = sum((cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(c), math.log(a.scale)) for c in base), np.zeros(sum(sizes)))
+    names = ['control' if not base else 'base:' + '+'.join(base)] + [c for c in cells if c not in base]
+    vecs = [base_vec] + [base_vec + cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(c), math.log(a.scale)) for c in cells if c not in base]
     times = [0., CUE_ON, CUE_OFF, 90.]
     world = ChemicalBathSchedule(jnp.asarray(times), jnp.asarray([[0., 0., 50000.], [0., 0., 60000.], [0., 0., 50000.], [0., 0., 50000.]]))
     validate_chemical_world(world)
@@ -82,15 +87,15 @@ def main():
             volts.append(np.asarray(v))
         angles, volts = np.concatenate(angles, axis=1), np.concatenate(volts, axis=1)
         t = T0 + (np.arange(angles.shape[1]) + 1)*gf.DT
-        rows.extend(twitch_rows([names[i] for i in idx], t, angles[:len(idx)], volts[:len(idx)], ids))
+        rows.extend(twitch_rows([names[i] for i in idx], t, angles[:len(idx)], volts[:len(idx)], ids, watch=watch))
         print('batch %d-%d done' % (s, s + len(idx)), flush=True)
     a.out.write_text(json.dumps(rows, indent=1))
     ctrl = rows[0]
-    print('control: twitch %.2e rad, baseline %.1e rad, SMDDR %.1f mV, RIAR %.1f mV' % (ctrl['twitch'], ctrl['baseline'], ctrl['dv']['SMDDR'], ctrl['dv']['RIAR']))
-    print('lesion (outputs x %g) | twitch (rad) | fraction of control | baseline range | max dV SMDDR / RIAR (mV)' % a.scale)
+    print('%s: twitch %.2e rad, baseline %.1e rad, max dV %s' % (ctrl['cell'], ctrl['twitch'], ctrl['baseline'], ', '.join('%s %.1f mV' % (w_, ctrl['dv'][w_]) for w_ in watch)))
+    print('lesion (outputs x %g) | twitch (rad) | fraction of the first row | baseline range | max dV %s (mV)' % (a.scale, ' / '.join(watch)))
     for r in sorted(rows[1:], key=lambda r: r['twitch'])[:a.top]:
-        print('  %-7s %.2e  %5.2f  %.1e  %5.1f / %5.1f' % (r['cell'], r['twitch'], r['twitch']/ctrl['twitch'], r['baseline'], r['dv']['SMDDR'], r['dv']['RIAR']))
-    print('number of lesions with twitch below 50%% of control: %d of %d' % (sum(1 for r in rows[1:] if r['twitch'] < .5*ctrl['twitch']), len(rows) - 1))
+        print('  %-7s %.2e  %5.2f  %.1e  %s' % (r['cell'], r['twitch'], r['twitch']/ctrl['twitch'], r['baseline'], ' / '.join('%5.1f' % r['dv'][w_] for w_ in watch)))
+    print('number of lesions with twitch below 50%% of the first row: %d of %d' % (sum(1 for r in rows[1:] if r['twitch'] < .5*ctrl['twitch']), len(rows) - 1))
     return 0
 
 
