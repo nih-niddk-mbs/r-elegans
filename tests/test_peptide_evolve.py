@@ -1,0 +1,51 @@
+import numpy as np
+import pytest
+
+from scripts import peptide_evolve as pe
+from scripts import peptide_scan as ps
+
+
+def test_cma_minimises_a_shifted_sphere_and_its_state_round_trips():
+    rng = np.random.default_rng(0)
+    target = np.full(5, .7)
+    cma = pe.CMA(np.full(5, .2), .2, 16)
+    for _ in range(60):
+        x = np.clip(cma.ask(rng), 0., 1.)
+        cma.tell(x, np.sum((x - target)**2, axis=1))
+    assert np.linalg.norm(cma.mean - target) < .05 and cma.sigma < .2
+    again = pe.CMA.from_dict(cma.to_dict())
+    assert np.allclose(again.mean, cma.mean) and np.allclose(again.C, cma.C) and again.gen == cma.gen == 60
+    assert np.allclose(again.ask(np.random.default_rng(3)), cma.ask(np.random.default_rng(3)))
+
+
+def row(control, total=1., **kw):
+    return dict(control=control, total=total, **kw)
+
+
+def test_fitness_counts_failed_positives_unevaluated_cases_and_passing_negatives():
+    passing = {c: row(True, 2.) for c in ps.POSITIVE}
+    passing.update({c: row(False) for c in ps.NEGATIVE})
+    assert pe.fitness(passing) == pytest.approx(7*.004) and pe.is_full(passing) and pe.fitness(passing) < pe.FULL_THRESHOLD
+    failing_redundant = dict(passing, redundant=row(False, 10.))
+    assert pe.fitness(failing_redundant) == pytest.approx(6*.004 + 1.5) and not pe.is_full(failing_redundant)
+    stage_a_only = {'nominal': row(True, 2.), 'redundant': row(False, 10.)}
+    assert pe.fitness(stage_a_only) == pytest.approx(.004 + 1.5 + 5*2.)
+    spontaneous = dict(passing, **{'start-blocked': row(True)})
+    assert pe.fitness(spontaneous) == pytest.approx(7*.004 + 1.) and not pe.is_full(spontaneous)
+    assert pe.fitness(dict(passing, nominal=dict(error='x', control=False, total=1e9))) == pytest.approx(6*.004 + 2.)
+
+
+def test_farthest_first_picks_spread_out_points_starting_with_the_first():
+    pts = [[0, 0], [.01, 0], [1, 0], [0, 1], [1, 1]]
+    chosen = pe.farthest_first(pts, 3)
+    assert chosen[0] == 0 and chosen[1] == 4 and len(set(chosen)) == 3 and 1 not in chosen
+
+
+def test_elite_means_orders_by_score_before_spreading(tmp_path):
+    import json
+    rows = []
+    for i in range(10):
+        rows.append(dict(id='s0b0i%d' % i, control=i < 5, total=float(i), u=[i/10.]*ps.D, values={}))
+    (tmp_path/'explore-s0-00000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+    means = pe.elite_means(tmp_path, n=5, k=3)
+    assert len(means) == 3 and np.allclose(means[0], 0.) and np.allclose(means[1], .4)
