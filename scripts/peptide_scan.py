@@ -34,6 +34,8 @@ OTHER_DIMS = (('tau_start', 1., 10.), ('tau_stop', 1., 30.), ('s_riar_rmdr', .7,
 DIMS = GAIN_DIMS + OTHER_DIMS
 D = len(DIMS)
 ZERO_P = .2            # probability mass of a gain being exactly 0
+TAU_NAMES = ('tau_start',)*4 + ('tau_stop',)*2   # time-constant coordinate of each group
+WIRED_NAMES = ('s_riar_rmdr', 's_asel_riar')
 PHASE_A_FRACTION = .4  # of the exploration time
 N_ELITES = 64
 SIGMA = (.15, .04)     # resampling width (unit cube) at the start and the end of phase B
@@ -43,10 +45,10 @@ POSITIVE = ('nominal', 'repeat', 'long-rest', 'onset-shift', 'dose-low', 'dose-h
 NEGATIVE = ('no-cue', 'start-blocked', 'stop-blocked')
 
 
-def decode(u):
+def decode(u, dims=None):
     """Unit vector -> parameter values (gains: 0 with probability ZERO_P, else log-uniform; the others log-uniform)."""
     vals = {}
-    for x, (name, lo, hi) in zip(u, DIMS):
+    for x, (name, lo, hi) in zip(u, DIMS if dims is None else dims):
         x = float(x)
         if name.startswith('g_'):
             if x < ZERO_P:
@@ -57,6 +59,22 @@ def decode(u):
     return vals
 
 
+def encode(vals, dims=None):
+    """Inverse of decode (a zero gain maps to the middle of the zero range; values outside a range are clipped)."""
+    u = []
+    for name, lo, hi in (DIMS if dims is None else dims):
+        v = vals.get(name, 0. if name.startswith('g_') else 1.)
+        if name.startswith('g_'):
+            if v <= 0.:
+                u.append(ZERO_P/2.)
+                continue
+            x = (math.log(v) - math.log(lo))/(math.log(hi) - math.log(lo))
+            u.append(float(min(1., max(ZERO_P, ZERO_P + (1. - ZERO_P)*x))))
+        else:
+            u.append(float(min(1., max(0., (math.log(v) - math.log(lo))/(math.log(hi) - math.log(lo))))))
+    return u
+
+
 def reference_values():
     """Unmodified network, and the E177 setting (four start receivers at 0.3 nS per unit level, tau 2 s)."""
     off = {name: 0. for name, _, _ in GAIN_DIMS}
@@ -64,10 +82,12 @@ def reference_values():
     return [dict(base), dict(base, g_RIS=.3, g_URXR=.3, g_IL2L=.3, g_RMFL=.3)]
 
 
-def candidate_arrays(vals_list, entry_group):
+def candidate_arrays(vals_list, entry_group, gain_dims=None, tau_names=None):
     """Gains [B, K] and time constants [B, S] of the candidates in the order of the bank's groups and sender entries."""
-    g = np.array([[v[name] for name, _, _ in GAIN_DIMS] for v in vals_list])
-    per_group = np.array([[v['tau_start']]*4 + [v['tau_stop']]*2 for v in vals_list])
+    gain_dims = GAIN_DIMS if gain_dims is None else gain_dims
+    tau_names = TAU_NAMES if tau_names is None else tau_names
+    g = np.array([[v[name] for name, _, _ in gain_dims] for v in vals_list])
+    per_group = np.array([[v[n] for n in tau_names] for v in vals_list])
     return g, per_group[:, list(entry_group)]
 
 
@@ -147,8 +167,9 @@ def summarize(nominal_rows, stage2_rows):
 class Runner:
     """Cached jitted batched rollouts per (case, batch size) for one bank."""
 
-    def __init__(self, env, bank, offsets):
+    def __init__(self, env, bank, offsets, wired=WIRED_NAMES, gain_dims=None, tau_names=None):
         self.env, self.bank, self.offsets, self.cache = env, bank, offsets, {}
+        self.wired, self.gain_dims, self.tau_names = tuple(wired), gain_dims, tau_names
 
     def get(self, case, n):
         from r_elegans import behavior_control as bc
@@ -163,7 +184,7 @@ class Runner:
     def params(self, vals_list):
         out = []
         for v in vals_list:
-            vec = math.log(v['s_riar_rmdr'])*self.offsets[0] + math.log(v['s_asel_riar'])*self.offsets[1]
+            vec = sum(math.log(v[name])*off for name, off in zip(self.wired, self.offsets))
             out.append(self.env['apply'](self.env['params0'], vec, self.env['jspec']))
         return out
 
@@ -174,7 +195,7 @@ class Runner:
         from scripts import gradient_fit as gf
         n = len(vals_list)
         protocol, run, chunk = self.get(case, n)
-        g, tau = candidate_arrays(vals_list, self.bank.entry_group)
+        g, tau = candidate_arrays(vals_list, self.bank.entry_group, self.gain_dims, self.tau_names)
         state = pb.with_candidates(bg.broadcast_tree(run.start_state(), n), g, tau)
         params = bg.stack_trees(self.params(vals_list))
         gains = jnp.broadcast_to(jnp.asarray(self.env['gains']), (n, 3))

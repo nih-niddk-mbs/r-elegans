@@ -41,11 +41,32 @@ def test_farthest_first_picks_spread_out_points_starting_with_the_first():
     assert chosen[0] == 0 and chosen[1] == 4 and len(set(chosen)) == 3 and 1 not in chosen
 
 
-def test_elite_means_orders_by_score_before_spreading(tmp_path):
+def test_elite_means_orders_by_score_before_spreading_and_reencodes_e181_values_in_the_new_cube(tmp_path):
     import json
     rows = []
     for i in range(10):
-        rows.append(dict(id='s0b0i%d' % i, control=i < 5, total=float(i), u=[i/10.]*ps.D, values={}))
+        rows.append(dict(id='s0b0i%d' % i, control=i < 5, total=float(i), u=[i/10.]*ps.D, values=ps.decode([i/10.]*ps.D)))
     (tmp_path/'explore-s0-00000.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
     means = pe.elite_means(tmp_path, n=5, k=3)
-    assert len(means) == 3 and np.allclose(means[0], 0.) and np.allclose(means[1], .4)
+    assert len(means) == 3 and means[0].shape == (pe.D3,) and pe.D3 == ps.D + 2
+    names = [d[0] for d in pe.DIMS3]
+    assert means[0][names.index('g_ASEL_SMD')] < ps.ZERO_P                      # the new proxy starts off
+    back = ps.decode(means[1], pe.DIMS3)
+    assert back['tau_start'] == pytest.approx(ps.decode([.4]*ps.D)['tau_start'], rel=1e-6)
+
+
+def test_encode_inverts_decode_and_clips_values_outside_the_range():
+    u = np.linspace(.3, .95, pe.D3)
+    vals = ps.decode(u, pe.DIMS3)
+    assert np.allclose(ps.encode(vals, pe.DIMS3), u, atol=1e-9)
+    assert ps.encode(dict(vals, s_riar_rmdr=100.), pe.DIMS3)[[d[0] for d in pe.DIMS3].index('s_riar_rmdr')] == 1.
+    assert all(0. <= x <= 1. for x in ps.encode({}, pe.DIMS3))
+
+
+def test_e183_groups_and_tau_names_are_consistent_with_the_gain_coordinates():
+    assert [g['name'] for g in pe.GROUPS3][-1] == 'ASEL-SMD' and len(pe.GROUPS3) == len(pe.GAIN_DIMS3) == len(pe.TAU_NAMES3)
+    vals = ps.decode(np.full(pe.D3, .5), pe.DIMS3)
+    entries = sum(len(g['senders']) for g in pe.GROUPS3)
+    group_of_entry = [k for k, g in enumerate(pe.GROUPS3) for _ in g['senders']]
+    g, tau = ps.candidate_arrays([vals], group_of_entry, pe.GAIN_DIMS3, pe.TAU_NAMES3)
+    assert g.shape == (1, len(pe.GROUPS3)) and tau.shape == (1, entries)

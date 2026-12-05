@@ -3,7 +3,8 @@
 E181 explored the nominal protocol only; no candidate passed the redundant case, so none passed all positives. Here every candidate is evaluated on nominal and redundant first (stage A, the hardest pair); candidates
 that pass both are evaluated on the other positive cases and the three negatives (stage B). Fitness (lower is better) is the sum over the seven positive cases of 0.002 x min(total, 30) if the case passes control, else
 1 + 0.05 x min(total, 20) (2 if not evaluated), plus 1 for each negative case that passes control; a candidate that passes all ten criteria has fitness below 0.5 and counts as a full pass.
-The search runs in the unit cube of the E181 coordinates (peptide_scan.decode maps it to gains, tau and the two wired scales; gains are exactly 0 below 0.2). Population 64 (one GPU batch), standard (mu/mu_w, lambda)-CMA-ES with
+The search runs in the unit cube of the E183 coordinates (DIMS3: the 11 E181 coordinates plus an inhibitory ASEL -> SMD proxy gain, a RIAR -> SMD scale and wider lower ranges of the two wired scales; peptide_scan.decode maps
+the cube to gains, tau and scales; gains are exactly 0 below 0.2). Population 64 (one GPU batch), standard (mu/mu_w, lambda)-CMA-ES with
 clipped samples; an island restarts (next farthest-first elite of an E181 output directory as the new mean, or a random mean) when the best fitness has not improved for --patience generations or sigma is below 1e-3.
 Shards use different islands (island k of shard s starts from elite number k x shards + s). Generation files and the CMA state are written after every generation (resumable); the time allowance ends the search, not the evaluation
 of a generation. Nothing here is biological evidence; the rest-window criterion (1e-4 rad) is not relaxed.
@@ -22,6 +23,16 @@ from scripts import peptide_scan as ps
 STAGE_A = ('nominal', 'redundant')
 STAGE_B = ('repeat', 'long-rest', 'onset-shift', 'dose-low', 'dose-high', 'no-cue', 'start-blocked', 'stop-blocked')
 FULL_THRESHOLD = .5
+
+# Coordinate set of E183: the E181 set with a NaCl-driven inhibitory proxy onto the SMD head motor neurons (the redundant-case twitch follows the NaCl cue,
+# E172: SMD release +0.17 to +0.24), wider lower ranges of the two wired scales (the E181 passers sat on 0.7 and 1.0) and a scale of the RIAR -> SMD edges.
+SMD = ['SMDDL', 'SMDDR', 'SMDVL', 'SMDVR']
+GROUPS3 = ps.GROUPS + (dict(name='ASEL-SMD', senders=['ASEL'], receivers=SMD, reversal=-85.),)
+GAIN_DIMS3 = ps.GAIN_DIMS + (('g_ASEL_SMD', .1, 30.),)
+WIRED3 = (('s_riar_rmdr', .1, 3., [('RMDR', 'RIAR')]), ('s_asel_riar', .05, 10., [('RIAR', 'ASEL')]), ('s_riar_smd', .1, 3., [(c, 'RIAR') for c in SMD]))
+DIMS3 = GAIN_DIMS3 + (('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED3)
+TAU_NAMES3 = ('tau_start',)*4 + ('tau_stop',)*3
+D3 = len(DIMS3)
 
 
 class CMA:
@@ -107,15 +118,16 @@ def farthest_first(points, k):
 
 
 def elite_means(elite_dir, n=300, k=64):
+    """Starting means in the E183 unit cube: farthest-first selection among the best n explore rows (E181 values are re-encoded; the new coordinates start off or neutral)."""
     rows = [r for r in ps.load_rows(elite_dir, 'explore-*.jsonl') if r.get('u') is not None and not r.get('error')]
-    rows = sorted(rows, key=ps.score)[:n]
-    return [np.array(rows[i]['u'], float) for i in farthest_first([r['u'] for r in rows], k)]
+    us = [ps.encode(r['values'], DIMS3) for r in sorted(rows, key=ps.score)[:n]]
+    return [np.array(us[i], float) for i in farthest_first(us, k)] if us else []
 
 
 def island_mean(a, island, rng):
     means = elite_means(a.elite_dir) if a.elite_dir else []
     k = island*a.shards + a.shard
-    return means[k % len(means)] if means else rng.random(ps.D)
+    return means[k % len(means)] if means else rng.random(D3)
 
 
 def evaluate_generation(runner, vals, a):
@@ -146,7 +158,7 @@ def evolve(runner, a):
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['island'], st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
-        vals = [ps.decode(u) for u in x]
+        vals = [ps.decode(u, DIMS3) for u in x]
         cases, passers = evaluate_generation(runner, vals, a)
         f = np.array([fitness(c) for c in cases])
         rows = [dict(id='e%dI%dg%di%d' % (a.shard, st['island'], st['gen'], i), shard=a.shard, island=st['island'], gen=st['gen'], idx=i, u=x[i].tolist(), values=vals[i],
@@ -209,9 +221,15 @@ def main():
     env = bg.setup(a.run_dir)
     ids = list(env['masks']['ids'])
     fixed = env['run_ctx']['fixed']
-    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), ps.GROUPS)
-    offsets = [np.asarray(gr.edge_offsets(env['masks'], [(ids.index(post), ids.index(pre))], 1.)) for post, pre in (('RMDR', 'RIAR'), ('RIAR', 'ASEL'))]
-    evolve(ps.Runner(env, bank, offsets), a)
+    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), GROUPS3)
+    chem = np.asarray(env['masks']['chemical'], bool)
+    offsets = []
+    for name, _, _, pairs in WIRED3:
+        edges = [(ids.index(post), ids.index(pre)) for post, pre in pairs if chem[ids.index(post), ids.index(pre)]]
+        print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(pairs)), flush=True)
+        offsets.append(np.asarray(gr.edge_offsets(env['masks'], edges, 1.)))
+    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in WIRED3], gain_dims=GAIN_DIMS3, tau_names=TAU_NAMES3)
+    evolve(runner, a)
     return 0
 
 
