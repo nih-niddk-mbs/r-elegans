@@ -55,7 +55,7 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
                  brain_step_ms=.1,burn_in=2.,sampling="boxcar",record_dense=False,hold_voltage=False,
                  sensory_config=None,chemical_world=None,rollout_templates=None,initial_state=None,
                  exact_step_clock=False,wall_deadline=None,diagnostic_membrane=None,diagnostic_nmj_release=None,diagnostic_chemical_release=None,
-                 allow_bias=False):
+                 allow_bias=False,peptide=None):
     """Endogenous brain -> frozen NMJ -> body -> proprioception, no pacing.
 
     Media are explicitly mismatched mechanical hypotheses, not source-condition
@@ -101,13 +101,17 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
         body,maps,projection=rollout_templates
     signed = np.asarray(projection.dorsal_weights)-np.asarray(projection.ventral_weights)
     substeps = math.ceil(dt*1000/brain_step_ms)
+    if peptide is not None:
+        from r_elegans.brain.peptide_coupling import attach_peptide
+        if initial_state is not None:
+            initial_state = attach_peptide(initial_state, peptide)
     def neural(state,params,gains):
         if hold_voltage:
             brain=state.brain_body.brain
             return brain,state.sensory,channel_muscle_activations(brain.voltage_mV,fixed,parent,model),None,None
         return embodied_neural_step(state,params,fixed,config,parent,model,body,world,maps,dt,substeps,sc,
             gain_multipliers=gains,diagnostic_membrane_input=None if diagnostic_membrane is None else diagnostic_membrane(state.brain_body.body.time),
-            diagnostic_nmj_release=diagnostic_nmj_release,diagnostic_chemical_release=diagnostic_chemical_release)
+            diagnostic_nmj_release=diagnostic_nmj_release,diagnostic_chemical_release=diagnostic_chemical_release,peptide=peptide)
     fast_neural = jax.jit(neural)
     def liquid_step(state,params,gains):
         brain,sensory,muscles,_,_ = neural(state,params,gains)
@@ -195,5 +199,5 @@ def make_rollout(fixed, config, parent, model, *, medium='wet-agar',dt=.002,
         return result
     # Pure per-step function and start state for batched (vmap) rollouts; liquid medium only. Existing callers are unaffected.
     run.liquid_step=liquid_step
-    run.start_state=lambda:initial_state if initial_state is not None else initial_embodied_state(fixed,config,body,world,sc)
+    run.start_state=lambda:initial_state if initial_state is not None else (initial_embodied_state(fixed,config,body,world,sc) if peptide is None else attach_peptide(initial_embodied_state(fixed,config,body,world,sc),peptide))
     return run

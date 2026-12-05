@@ -145,6 +145,14 @@ class EmbodiedSensoryState(NamedTuple):
     curvature_per_m: jax.Array
 
 
+class PeptideSensoryState(NamedTuple):
+    """EmbodiedSensoryState plus the slow peptide level of the E176 closed-loop proxy; its last leaf is the level."""
+    receptor: jax.Array
+    adapted: jax.Array
+    curvature_per_m: jax.Array
+    peptide: jax.Array
+
+
 class SensoryObservation(NamedTuple):
     head_position_m: jax.Array
     concentration_um: jax.Array
@@ -220,4 +228,4 @@ def transduce_sensory_signals(state, body, body_params, world, maps, dt,
         config.excitatory_reversal_mV*excitatory+config.inhibitory_reversal_mV*chemical_inhibitory)
     observed = SensoryObservation(head, concentration, response, actual_curvature,
         chemical_excitatory, chemical_inhibitory, proprio)
-    return EmbodiedSensoryState(receptor, adapted, curvature), membrane, observed
+    return state._replace(receptor=receptor, adapted=adapted, curvature_per_m=curvature), membrane, observed

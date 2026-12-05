@@ -58,6 +58,7 @@ def main():
     p.add_argument('--tau', default='3,10', help='comma-separated peptide time constants (s)')
     p.add_argument('--seconds', type=float, default=40.)
     p.add_argument('--tag', default='')
+    p.add_argument('--closed', action='store_true', help='E176: live peptide level in the embodied step instead of the recorded open-loop sender traces')
     a = p.parse_args()
     from scripts import benchmark_gpu_rollout as bg
     from scripts import behavior_scoreboard as sb
@@ -69,27 +70,39 @@ def main():
     senders = [ids.index(n) for n in a.senders.split(',')]
     receivers = [ids.index(n) for n in a.receivers.split(',')]
     z = np.load(a.attractor_dir/'cue_paths.npz')
-    states, _ = gf.load_states(a.snapshots, env['run'].start_state(), names=('n40', 'n57', 'c57'))
+    from r_elegans.brain.peptide_coupling import build_coupling
+    sender_names, receiver_names = a.senders.split(','), a.receivers.split(',')
+
+    def coupling(g, tau):
+        return build_coupling(ids, thr, slope, sender_names, receiver_names, g, tau, E_MV[a.kind])
+
+    def make_run(name, **kw):
+        return sb.make_run(dict(env['run_ctx'], world=bc.bath_schedule(bc.case_protocol(name))), .002, .1, 0., False, **kw)
+    template = make_run('nominal', peptide=coupling(0., 5.)).start_state() if a.closed else env['run'].start_state()
+    states, _ = gf.load_states(a.snapshots, template, names=('n40', 'n57', 'c57'))
     ref = json.loads((a.attractor_dir/'persist.json').read_text())['running'][-1]['ptp_max_rad']
     idx = ids.index('RMDR')
     print('senders', a.senders, 'receivers', a.receivers, a.kind, flush=True)
     print('tau    G (nS) | start at rest: h@60 hmax hend V@60 outcome | no cue: hmax hend outcome | on running: hmin hend outcome | stop cue: h@50-52 outcome')
     res = []
     for tau in (float(x) for x in a.tau.split(',')):
-        series = {w: sender_series(z[w + '_volt'], thr, slope, senders, tau) for w in ('nominal', 'start-blocked', 'stop-blocked')}
+        series = {} if a.closed else {w: sender_series(z[w + '_volt'], thr, slope, senders, tau) for w in ('nominal', 'start-blocked', 'stop-blocked')}
         for g in (float(x) for x in a.g.split(',')):
             row = dict(tau=tau, g=g)
             for key, world, state_key, kind in CONDITIONS:
-                t_tab, level = series[world]
-                fn = make_membrane(t_tab, level, receivers, g, a.kind)
-                env2 = dict(env, make_run=lambda name, fn=fn: sb.make_run(dict(env['run_ctx'], world=bc.bath_schedule(bc.case_protocol(name))), .002, .1, 0., False, diagnostic_membrane=fn))
+                if a.closed:
+                    env2 = dict(env, make_run=lambda name, c=coupling(g, tau): make_run(name, peptide=c))
+                else:
+                    t_tab, level = series[world]
+                    fn = make_membrane(t_tab, level, receivers, g, a.kind)
+                    env2 = dict(env, make_run=lambda name, fn=fn: make_run(name, diagnostic_membrane=fn))
                 secs, t0 = (14., 40.) if key == 'stop' else (a.seconds, ls.T0)
                 row[key] = ls.run_condition(env2, world, states[state_key], [env['params0']], idx, ref, secs, kind, t0=t0)[0]
             r, b, o, s = row['start_at_rest'], row['start_blocked'], row['on_running'], row['stop']
             print('%5g %7g | %.3f %.3f %.3f %6.1f %-8s | %.3f %.3f %-8s | %.3f %.3f %-8s | %.3f %-8s' % (tau, g, r['h_at_60'], r['h_max'], r['h_end'], r['v_at_60'], r['outcome'],
                   b['h_max'], b['h_end'], b['outcome'], o['h_min'], o['h_end'], o['outcome'], s['h_52'], s['outcome']), flush=True)
             res.append(row)
-    name = 'peptide_proxy_%s_%s_%s%s.json' % (a.kind, a.senders.replace(',', '-'), a.receivers.replace(',', '-'), a.tag)
+    name = 'peptide_%s_%s_%s_%s%s.json' % ('closed' if a.closed else 'proxy', a.kind, a.senders.replace(',', '-'), a.receivers.replace(',', '-'), a.tag)
     (a.attractor_dir/name).write_text(json.dumps(res, indent=1))
     return 0
 

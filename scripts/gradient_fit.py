@@ -220,7 +220,7 @@ def load_states(path, template, names=('n40', 'n57', 'c57')):
     out = {}
     with np.load(path) as z:
         for name in names:
-            out[name] = jax.tree_util.tree_unflatten(treedef, [jnp.asarray(z[f'{name}__{i}']) for i in range(len(leaves))])
+            out[name] = jax.tree_util.tree_unflatten(treedef, [jnp.asarray(z[f'{name}__{i}']) if f'{name}__{i}' in z.files else leaf for i, leaf in enumerate(leaves)])
         return out, np.asarray(z['reference_ptp'])
 
 
