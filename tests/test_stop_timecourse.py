@@ -24,3 +24,10 @@ def test_settled_time_is_the_first_time_the_range_to_the_end_stays_below_the_thr
     # amplitude 0.1 exp(-(t-40)/2) falls below 5e-5 (range 1e-4) at 40 + 2 ln(2000) ~ 55.2 s
     assert s == pytest.approx(40. + 2.*np.log(2000.), abs=1.0)
     assert st.settled_time(t, np.zeros_like(angles)) == pytest.approx(40.05, abs=.06)
+
+
+def test_rest_range_is_the_joint_range_inside_the_window_only():
+    t, angles, _, _ = toy()
+    r = st.rest_range(t, angles, 48., 58.)
+    expected = float(np.ptp(angles[(t >= 48.) & (t < 58.)], axis=0).max())
+    assert r == pytest.approx(expected) and 0. < r < st.rest_range(t, angles, 40., 50.)
