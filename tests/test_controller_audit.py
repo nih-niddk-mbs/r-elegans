@@ -15,12 +15,15 @@ def test_block_vector_scales_only_edges_leaving_the_named_cells_and_their_gap_pa
     assert np.allclose(both[2:5], [np.log(.01)]*2 + [np.log(.01)])
 
 
-def test_verdict_separates_causal_no_effect_baseline_lost_and_failing_intact():
-    ok = dict(control=True, initial=True)
-    assert ca.verdict(ok, dict(control=False, initial=True)) == 'CAUSAL'
-    assert ca.verdict(ok, dict(control=True, initial=True)) == 'no effect'
-    assert ca.verdict(ok, dict(control=False, initial=False)) == 'baseline lost'
-    assert ca.verdict(dict(control=False, initial=True), dict(control=False, initial=True)).startswith('n/a')
+def test_verdict_separates_causal_marginal_no_effect_baseline_lost_and_failing_intact():
+    ok = dict(control=True, initial=True, active=[True]*3, rest=[9.9e-5])
+    lost = dict(control=False, initial=True, active=[True, False, False], rest=[9e-5])
+    assert ca.verdict(ok, lost) == 'CAUSAL'
+    assert ca.verdict(ok, dict(control=False, initial=True, active=[True]*3, rest=[1.1e-4])).startswith('marginal')
+    assert ca.verdict(ok, dict(control=False, initial=True, active=[True]*3, rest=[4e-4])) == 'CAUSAL'
+    assert ca.verdict(ok, dict(ok)) == 'no effect'
+    assert ca.verdict(ok, dict(control=False, initial=False, active=[False]*3, rest=[1e-5])) == 'baseline lost'
+    assert ca.verdict(dict(ok, control=False), lost).startswith('n/a')
 
 
 def test_redundant_without_rest_stop_drops_only_the_stop_at_rest():

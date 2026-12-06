@@ -1,7 +1,8 @@
 """E192: audit of two things the E181-E190 searches never measured, on chosen evolution candidates (and the unmodified network).
 
 A1 controller-group test of the H1.2 qualification (behavior_control.control_report): block all outputs of one candidate group (sensory integrators, locomotor integrators, forward premotor, RIS) in the nominal
-case and compare with the intact candidate. CAUSAL = the first active window still passes (baseline movement kept) and control is lost. Outputs are blocked by scaling every chemical edge leaving a cell and its gap
+case and compare with the intact candidate. CAUSAL = the first active window still passes (baseline movement kept) and control is lost with margin (a failing active window, or a rest range at least 3 times the intact one);
+control lost only by the rest range crossing the 1e-4 rad limit is 'marginal' (E192 correction). Outputs are blocked by scaling every chemical edge leaving a cell and its gap
 junctions by --scale (log offsets as in E185, not the mask of the qualification worker); the cell's inputs and voltage are untouched. Nominal case only: a group that is not causal here is not causal in the panel.
 A3 rest floor: the redundant case with and without its NaCl cue at 52-54 s (the nominal rest window has no cue at rest). A rest range that stays about the same without the cue is not cue-evoked movement.
 Forward runs of existing parameter sets; nothing is fitted.
@@ -37,13 +38,17 @@ def summarize_row(m):
                 rest=[float(w['maximum_raw_joint_range_rad']) for w in m['off']])
 
 
-def verdict(intact, blocked):
-    """Label of a blocked row against the intact row of the same candidate."""
+def verdict(intact, blocked, margin=3.):
+    """Label of a blocked row against the intact row of the same candidate; control lost only through a rest range within `margin` times the intact one with all windows passing is 'marginal'."""
     if not intact['control']:
         return 'n/a (intact fails control)'
     if not blocked['initial']:
         return 'baseline lost'
-    return 'CAUSAL' if not blocked['control'] else 'no effect'
+    if blocked['control']:
+        return 'no effect'
+    if all(blocked['active']) and max(blocked['rest']) < margin*max(intact['rest']):
+        return 'marginal (rest range at the limit)'
+    return 'CAUSAL'
 
 
 def register_protocol(runner, case, protocol, n):
