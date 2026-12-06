@@ -224,6 +224,30 @@ def evolve(runner, a):
         state_path.write_text(json.dumps(st))
 
 
+def make_runner(env, space):
+    """Bank, wired-scale offsets and Runner of a coordinate space for a set-up environment (prints the wired coordinates it found)."""
+    from scripts import gait_route as gr
+    from r_elegans.brain.peptide_bank import build_bank
+    ids = list(env['masks']['ids'])
+    fixed = env['run_ctx']['fixed']
+    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), space.groups)
+    chem = np.asarray(env['masks']['chemical'], bool)
+    chem_idx = np.nonzero(env['masks']['chemical'])
+    gap_idx = np.nonzero(np.triu(np.asarray(env['masks']['gap']), 1))
+    sizes = (int(np.asarray(env['masks']['channels']).sum()), chem_idx[0].size, gap_idx[0].size)
+    offsets = []
+    for name, _, _, spec in space.wired:
+        if isinstance(spec, tuple):
+            offsets.append(cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(spec[1]), 1.))
+            print('wired coordinate %s: all wired outputs of %s (%d chemical edges, %d gap pairs)' % (name, spec[1], int(np.sum(chem_idx[1] == ids.index(spec[1]))),
+                  int(np.sum((gap_idx[0] == ids.index(spec[1])) | (gap_idx[1] == ids.index(spec[1]))))), flush=True)
+            continue
+        edges = [(ids.index(post), ids.index(pre)) for post, pre in spec if chem[ids.index(post), ids.index(pre)]]
+        print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(spec)), flush=True)
+        offsets.append(np.asarray(gr.edge_offsets(env['masks'], edges, 1.)))
+    return ps.Runner(env, bank, offsets, wired=[w[0] for w in space.wired], gain_dims=space.gain_dims, tau_names=space.tau_names, rev_names=space.rev_names or None)
+
+
 def print_summary(a):
     rows = ps.load_rows(a.out_dir, 'evo-s*-i*-g*.jsonl')
     full = [r for r in rows if r['full']]
@@ -269,28 +293,8 @@ def main():
         print_summary(a)
         return 0
     from scripts import benchmark_gpu_rollout as bg
-    from scripts import gait_route as gr
-    from r_elegans.brain.peptide_bank import build_bank
     env = bg.setup(a.run_dir)
-    ids = list(env['masks']['ids'])
-    fixed = env['run_ctx']['fixed']
-    bank = build_bank(ids, np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV), a.space.groups)
-    chem = np.asarray(env['masks']['chemical'], bool)
-    chem_idx = np.nonzero(env['masks']['chemical'])
-    gap_idx = np.nonzero(np.triu(np.asarray(env['masks']['gap']), 1))
-    sizes = (int(np.asarray(env['masks']['channels']).sum()), chem_idx[0].size, gap_idx[0].size)
-    offsets = []
-    for name, _, _, spec in a.space.wired:
-        if isinstance(spec, tuple):
-            offsets.append(cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(spec[1]), 1.))
-            print('wired coordinate %s: all wired outputs of %s (%d chemical edges, %d gap pairs)' % (name, spec[1], int(np.sum(chem_idx[1] == ids.index(spec[1]))),
-                  int(np.sum((gap_idx[0] == ids.index(spec[1])) | (gap_idx[1] == ids.index(spec[1]))))), flush=True)
-            continue
-        edges = [(ids.index(post), ids.index(pre)) for post, pre in spec if chem[ids.index(post), ids.index(pre)]]
-        print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(spec)), flush=True)
-        offsets.append(np.asarray(gr.edge_offsets(env['masks'], edges, 1.)))
-    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in a.space.wired], gain_dims=a.space.gain_dims, tau_names=a.space.tau_names, rev_names=a.space.rev_names or None)
-    evolve(runner, a)
+    evolve(make_runner(env, a.space), a)
     return 0
 
 
