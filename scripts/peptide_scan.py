@@ -91,6 +91,11 @@ def candidate_arrays(vals_list, entry_group, gain_dims=None, tau_names=None):
     return g, per_group[:, list(entry_group)]
 
 
+def candidate_reversals(vals_list, rev_names, defaults):
+    """Reversal potentials [B, K]: group k uses -value of the coordinate rev_names[k] (a positive number of mV below zero) or the bank default when rev_names[k] is None."""
+    return np.array([[d if n is None else -v[n] for n, d in zip(rev_names, defaults)] for v in vals_list], float)
+
+
 def score(row):
     return (0 if row.get('control') else 1, row.get('total', 1e9))
 
@@ -167,9 +172,9 @@ def summarize(nominal_rows, stage2_rows):
 class Runner:
     """Cached jitted batched rollouts per (case, batch size) for one bank."""
 
-    def __init__(self, env, bank, offsets, wired=WIRED_NAMES, gain_dims=None, tau_names=None):
+    def __init__(self, env, bank, offsets, wired=WIRED_NAMES, gain_dims=None, tau_names=None, rev_names=None):
         self.env, self.bank, self.offsets, self.cache = env, bank, offsets, {}
-        self.wired, self.gain_dims, self.tau_names = tuple(wired), gain_dims, tau_names
+        self.wired, self.gain_dims, self.tau_names, self.rev_names = tuple(wired), gain_dims, tau_names, rev_names
 
     def get(self, case, n):
         from r_elegans import behavior_control as bc
@@ -196,7 +201,8 @@ class Runner:
         n = len(vals_list)
         protocol, run, chunk = self.get(case, n)
         g, tau = candidate_arrays(vals_list, self.bank.entry_group, self.gain_dims, self.tau_names)
-        state = pb.with_candidates(bg.broadcast_tree(run.start_state(), n), g, tau)
+        rev = candidate_reversals(vals_list, self.rev_names, np.asarray(self.bank.reversal_mV)) if self.rev_names else None
+        state = pb.with_candidates(bg.broadcast_tree(run.start_state(), n), g, tau, rev)
         params = bg.stack_trees(self.params(vals_list))
         gains = jnp.broadcast_to(jnp.asarray(self.env['gains']), (n, 3))
         outs = []

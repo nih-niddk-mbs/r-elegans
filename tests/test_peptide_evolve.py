@@ -103,3 +103,29 @@ def test_e187_space_widens_the_wired_ranges_and_elites_can_start_from_evolution_
     assert not any(np.allclose(m, ps.encode(bad, e187.dims)) for m in means)
     back = ps.decode(means[0], e187.dims)
     assert back['s_asel_out'] == pytest.approx(good['s_asel_out'], rel=1e-6)
+
+
+def test_e190_space_has_a_direct_rmdr_start_group_with_a_reversal_coordinate_and_a_designed_start():
+    sp = pe.SPACES['e190']
+    names = [d[0] for d in sp.dims]
+    assert [g['name'] for g in sp.groups][-1] == 'AWA-RMDR' and sp.groups[-1]['receivers'] == ['RMDR']
+    assert len(sp.gain_dims) == len(sp.groups) == len(sp.tau_names) == len(sp.rev_names)
+    assert sp.rev_names[-1] == 'neg_e_awa_rmdr' and all(n is None for n in sp.rev_names[:-1]) and 'neg_e_awa_rmdr' in names
+    assert {'s_asel_out', 's_aser_out'} <= set(names) and sp.wired[-1][3] == ('cell_out', 'ASER')
+    u = np.array(ps.encode(pe.E190_START, sp.dims))
+    assert u.shape == (len(sp.dims),) and u.min() >= 0. and u.max() <= 1.
+    back = ps.decode(u, sp.dims)
+    assert back['neg_e_awa_rmdr'] == pytest.approx(12., rel=1e-6) and back['g_AWA_RMDR'] == pytest.approx(.1, rel=1e-6) and back['g_RIS'] == 0.
+    r = ps.candidate_reversals([back], sp.rev_names, np.array([g['reversal'] for g in sp.groups]))
+    assert r[0, -1] == -12. and r[0, 0] == 0.
+
+
+def test_island_mean_starts_at_the_designed_point_then_at_jittered_copies():
+    import json
+    from types import SimpleNamespace
+    sp = pe.SPACES['e190']
+    a = SimpleNamespace(init_values=json.dumps(pe.E190_START), space=sp, init_evo=None, elite_dir=None, shards=2, shard=0)
+    base = pe.island_mean(a, 0, np.random.default_rng(0))
+    assert np.allclose(base, ps.encode(pe.E190_START, sp.dims))
+    other = pe.island_mean(a, 1, np.random.default_rng(1))
+    assert other.shape == base.shape and not np.allclose(other, base) and other.min() >= 0. and other.max() <= 1.

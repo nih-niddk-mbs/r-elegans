@@ -108,3 +108,9 @@ def test_print_report_runs_on_small_synthetic_files(tmp_path, capsys):
     ps.print_report(SimpleNamespace(out_dir=tmp_path))
     text = capsys.readouterr().out
     assert 'failing positive case: {' in text and 'redundant' in text and 'phase-A nominal control pass rate' in text and 'nominal passers' in text
+
+
+def test_candidate_reversals_use_minus_the_coordinate_or_the_bank_default():
+    vals = [dict(neg_e=12.), dict(neg_e=20.)]
+    r = ps.candidate_reversals(vals, (None, 'neg_e'), np.array([0., -85.]))
+    assert np.allclose(r, [[0., -12.], [0., -20.]])

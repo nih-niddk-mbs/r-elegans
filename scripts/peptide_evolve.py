@@ -48,6 +48,7 @@ class Space(NamedTuple):
     wired: tuple
     dims: tuple
     tau_names: tuple
+    rev_names: tuple = ()
 
 
 # E187 space: the E186 coordinates with the wired scales allowed to go far lower (E186 best candidates sat at or near the lower bounds of s_asel_riar 0.05, s_riar_smd 0.1,
@@ -58,6 +59,17 @@ DIMS5 = GAIN_DIMS3 + (('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n,
 
 SPACES = dict(e183=Space(GROUPS3, GAIN_DIMS3, WIRED3, DIMS3, TAU_NAMES3), e186=Space(GROUPS3, GAIN_DIMS3, WIRED4, DIMS4, TAU_NAMES3),
               e187=Space(GROUPS3, GAIN_DIMS3, WIRED5, DIMS5, TAU_NAMES3))
+
+# E190 space (hypothesis H-R, E188/E189): the start drive acts directly on RMDR with a searchable reversal potential (E189: -12 mV passes the four latch conditions, -60 mV overdrives
+# the running worm); the coordinate neg_e_awa_rmdr is minus that reversal in mV (5-40). The stop drive ASEL -> RMDR stays; the wired outputs of ASEL and ASER are both scaled (E185 double lesion);
+# the partner groups of the earlier start proxy stay available (gain 0 = off); the ASEL -> AVB/PVC and ASEL -> SMD groups are dropped (zero in every best candidate of E183-E187).
+GROUPS6 = ps.GROUPS[:5] + (dict(name='AWA-RMDR', senders=['AWAL', 'AWAR'], receivers=['RMDR'], reversal=-12.),)
+GAIN_DIMS6 = ps.GAIN_DIMS[:5] + (('g_AWA_RMDR', .01, 3.),)
+TAU_NAMES6 = ('tau_start',)*4 + ('tau_stop', 'tau_start')
+WIRED6 = (('s_riar_rmdr', .01, 3., WIRED3[0][3]), ('s_asel_out', 1e-4, 1., ('cell_out', 'ASEL')), ('s_aser_out', 1e-4, 1., ('cell_out', 'ASER')))
+DIMS6 = GAIN_DIMS6 + (('neg_e_awa_rmdr', 5., 40.), ('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED6)
+SPACES['e190'] = Space(GROUPS6, GAIN_DIMS6, WIRED6, DIMS6, TAU_NAMES6, (None,)*5 + ('neg_e_awa_rmdr',))
+E190_START = dict(g_RIS=0., g_URXR=0., g_IL2L=0., g_RMFL=0., g_ASEL_RMDR=.5, g_AWA_RMDR=.1, neg_e_awa_rmdr=12., tau_start=2., tau_stop=2.4, s_riar_rmdr=.8, s_asel_out=1e-3, s_aser_out=1e-3)
 
 
 class CMA:
@@ -156,6 +168,9 @@ def elite_means(elite_dir, n=300, k=64, dims=DIMS3, evo=False):
 
 
 def island_mean(a, island, rng):
+    if a.init_values:
+        base = np.array(ps.encode(json.loads(a.init_values), a.space.dims))
+        return base if (island == 0 and a.shard == 0) else np.clip(base + rng.normal(0., .1, base.shape), 0., 1.)
     source = a.init_evo or a.elite_dir
     means = elite_means(source, dims=a.space.dims, evo=bool(a.init_evo)) if source else []
     k = island*a.shards + a.shard
@@ -242,10 +257,13 @@ def main():
     p.add_argument('--seed', type=int, default=183)
     p.add_argument('--sigma0', type=float, default=.1)
     p.add_argument('--patience', type=int, default=12)
+    p.add_argument('--init-values', help='JSON dict of coordinate values: island 0 of shard 0 starts there, the other islands and shards at jittered copies (overrides --init-evo and --elite-dir); "e190" uses the designed start of E190')
     p.add_argument('--space', choices=sorted(SPACES), default='e183', help='coordinate set (e183: 13 coordinates; e186: e183 plus a scale of ASEL\'s whole wired output; e187: e186 with far lower ranges of the wired scales)')
     p.add_argument('--summary', action='store_true')
     a = p.parse_args()
     a.space = SPACES[a.space]
+    if a.init_values == 'e190':
+        a.init_values = json.dumps(E190_START)
     a.out_dir.mkdir(parents=True, exist_ok=True)
     if a.summary:
         print_summary(a)
@@ -271,7 +289,7 @@ def main():
         edges = [(ids.index(post), ids.index(pre)) for post, pre in spec if chem[ids.index(post), ids.index(pre)]]
         print('wired coordinate %s: %d of %d edges exist' % (name, len(edges), len(spec)), flush=True)
         offsets.append(np.asarray(gr.edge_offsets(env['masks'], edges, 1.)))
-    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in a.space.wired], gain_dims=a.space.gain_dims, tau_names=a.space.tau_names)
+    runner = ps.Runner(env, bank, offsets, wired=[w[0] for w in a.space.wired], gain_dims=a.space.gain_dims, tau_names=a.space.tau_names, rev_names=a.space.rev_names or None)
     evolve(runner, a)
     return 0
 

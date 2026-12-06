@@ -19,6 +19,7 @@ class BankState(NamedTuple):
     level: jax.Array  # [S]
     g_nS: jax.Array   # [K]
     tau_s: jax.Array  # [S]
+    rev_mV: object = None  # [K] per-candidate reversal potentials; None: the bank's own
 
 
 class PeptideBank(NamedTuple):
@@ -61,12 +62,13 @@ def pre(held, voltage_mV, b):
     """Level in force during this step (unset levels take the release at the first step) and the membrane input."""
     level = jnp.where(held.level < 0., release_now(voltage_mV, b), held.level)
     group_drive = held.g_nS*(b.groups @ level)
-    return level, MembraneConductanceInput(b.receivers.T @ group_drive, b.receivers.T @ (group_drive*b.reversal_mV))
+    rev = b.reversal_mV if held.rev_mV is None else held.rev_mV
+    return level, MembraneConductanceInput(b.receivers.T @ group_drive, b.receivers.T @ (group_drive*rev))
 
 
 def post(level, voltage_mV, b, dt_s, held):
     a = jnp.exp(-dt_s/held.tau_s)
-    return BankState(a*level + (1. - a)*release_now(voltage_mV, b), held.g_nS, held.tau_s)
+    return BankState(a*level + (1. - a)*release_now(voltage_mV, b), held.g_nS, held.tau_s, held.rev_mV)
 
 
 def attach_bank(state, b):
@@ -76,12 +78,13 @@ def attach_bank(state, b):
     if hasattr(s, 'peptide'):
         return state
     dtype = state.brain_body.brain.voltage_mV.dtype
-    held = BankState(jnp.full((len(b.entry_group),), LEVEL_UNSET, dtype), b.g0.astype(dtype), b.tau0.astype(dtype))
+    held = BankState(jnp.full((len(b.entry_group),), LEVEL_UNSET, dtype), b.g0.astype(dtype), b.tau0.astype(dtype), b.reversal_mV.astype(dtype))
     return state._replace(sensory=PeptideSensoryState(s.receptor, s.adapted, s.curvature_per_m, held))
 
 
-def with_candidates(state, g_nS, tau_s):
-    """Batched state (leading candidate axis) with per-candidate gains [B, K] and time constants [B, S]."""
+def with_candidates(state, g_nS, tau_s, rev_mV=None):
+    """Batched state (leading candidate axis) with per-candidate gains [B, K], time constants [B, S] and optionally reversal potentials [B, K]."""
     s = state.sensory
-    held = BankState(s.peptide.level, jnp.asarray(g_nS, s.peptide.g_nS.dtype), jnp.asarray(tau_s, s.peptide.tau_s.dtype))
+    rev = s.peptide.rev_mV if rev_mV is None else jnp.asarray(rev_mV, s.peptide.g_nS.dtype)
+    held = BankState(s.peptide.level, jnp.asarray(g_nS, s.peptide.g_nS.dtype), jnp.asarray(tau_s, s.peptide.tau_s.dtype), rev)
     return state._replace(sensory=s._replace(peptide=held))

@@ -87,3 +87,34 @@ def test_embodied_step_with_a_bank_adds_the_conductance_and_updates_the_held_sta
     assert np.allclose(seen[0].conductance_nS, [.1, .1, .1 + .95, .1 + .2], atol=1e-6)
     new = out[1].peptide
     assert np.allclose(new.level, [1., .5, 1.], atol=1e-6) and new.g_nS is sensory_in.peptide.g_nS
+
+
+def test_per_candidate_reversal_in_the_state_overrides_the_bank_reversal():
+    b = bank()
+    v = jnp.array([100., 0., 0., 0.])
+    h = pb.BankState(jnp.asarray([-1., -1., -1.]), jnp.asarray([.5, .2]), jnp.asarray([2., 2., 3.]), jnp.asarray([-20., -30.]))
+    _, m = pb.pre(h, v, b)
+    assert np.allclose(m.weighted_reversal_pA, [0, 0, .75*-20. + .2*-30., .2*-30.], atol=1e-6)
+    _, m0 = pb.pre(pb.BankState(h.level, h.g_nS, h.tau_s), v, b)
+    assert np.allclose(m0.weighted_reversal_pA, [0, 0, -17., -17.], atol=1e-6)
+
+
+def test_with_candidates_accepts_reversals_and_keeps_the_default_otherwise():
+    class Brain(NamedTuple):
+        voltage_mV: object
+
+    class BrainBody(NamedTuple):
+        brain: object
+
+    class State(NamedTuple):
+        brain_body: object
+        sensory: object
+
+    from r_elegans.brain import peptide_coupling as pc
+    s = State(BrainBody(Brain(jnp.zeros(4))), EmbodiedSensoryState(jnp.ones(3), jnp.zeros(3), jnp.zeros(11)))
+    a = pc.attach_peptide(s, bank())
+    batched = jax.tree_util.tree_map(lambda x: jnp.broadcast_to(x, (2,) + x.shape), a)
+    kept = pb.with_candidates(batched, np.ones((2, 2)), np.ones((2, 3)))
+    assert np.allclose(kept.sensory.peptide.rev_mV, [[0., -85.], [0., -85.]])
+    changed = pb.with_candidates(batched, np.ones((2, 2)), np.ones((2, 3)), np.array([[0., -12.], [0., -20.]]))
+    assert np.allclose(changed.sensory.peptide.rev_mV, [[0., -12.], [0., -20.]])
