@@ -186,14 +186,17 @@ class Runner:
             self.cache[(case, n)] = (protocol, run, bg.batched_chunk(run.liquid_step, record=(1, 6, 7)))
         return self.cache[(case, n)]
 
-    def params(self, vals_list):
+    def params(self, vals_list, extra=None):
+        """Network parameters per candidate; extra[i] (a joint-fit offset vector, e.g. a lesion) is added to the wired-scale offsets of candidate i."""
         out = []
-        for v in vals_list:
+        for i, v in enumerate(vals_list):
             vec = sum(math.log(v[name])*off for name, off in zip(self.wired, self.offsets))
+            if extra is not None:
+                vec = vec + extra[i]
             out.append(self.env['apply'](self.env['params0'], vec, self.env['jspec']))
         return out
 
-    def traces(self, case, vals_list, seconds=None):
+    def traces(self, case, vals_list, seconds=None, extra=None):
         import jax.numpy as jnp
         from r_elegans.brain import peptide_bank as pb
         from scripts import benchmark_gpu_rollout as bg
@@ -203,7 +206,7 @@ class Runner:
         g, tau = candidate_arrays(vals_list, self.bank.entry_group, self.gain_dims, self.tau_names)
         rev = candidate_reversals(vals_list, self.rev_names, np.asarray(self.bank.reversal_mV)) if self.rev_names else None
         state = pb.with_candidates(bg.broadcast_tree(run.start_state(), n), g, tau, rev)
-        params = bg.stack_trees(self.params(vals_list))
+        params = bg.stack_trees(self.params(vals_list, extra))
         gains = jnp.broadcast_to(jnp.asarray(self.env['gains']), (n, 3))
         outs = []
         for _ in range(int(round((seconds or protocol.duration)/(gf.CHUNK*gf.DT)))):
