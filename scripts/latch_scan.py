@@ -57,7 +57,7 @@ def summarize(t, h, v, ptp_last, ref, kind):
     for i in range(len(h)):
         row = dict(outcome=str(outcome[i]), ptp_last=float(ptp_last[i]), h_end=float(h[i][-1]))
         if kind == 'on_running':
-            row.update(h_min=float(h[i][w].min()), v_max=float(v[i][w].max()))
+            row.update(h_min=float(h[i][w].min()), h_max=float(h[i][w].max()), v_max=float(v[i][w].max()))
         elif kind == 'stop':
             row.update(h_52=float(h[i][window(t, 50., 52.)].mean()), v_52=float(v[i][window(t, 50., 52.)].mean()))
         else:
