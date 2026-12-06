@@ -264,8 +264,9 @@ def print_summary(a):
     (a.out_dir/'evo-ensemble.json').write_text(json.dumps(sorted(full, key=lambda r: r['fitness']), indent=1))
     for r in sorted(rows, key=lambda r: r['fitness'])[:12]:
         c = r['cases']
-        print('%.3f full=%s %s | nominal rest %s | redundant rest %s active %s | %s' % (r['fitness'], r['full'], r['id'], ['%.1e' % x for x in c.get('nominal', {}).get('rest_range', [])],
-              ['%.1e' % x for x in c.get('redundant', {}).get('rest_range', [])], c.get('redundant', {}).get('active'), json.dumps({k: round(v, 4) for k, v in r['values'].items()})))
+        print('%.3f full=%s %s | nominal rest %s | redundant rest %s active %s gap_loss %.2f | %s' % (r['fitness'], r['full'], r['id'], ['%.1e' % x for x in c.get('nominal', {}).get('rest_range', [])],
+              ['%.1e' % x for x in c.get('redundant', {}).get('rest_range', [])], c.get('redundant', {}).get('active'), c.get('redundant', {}).get('gap_loss', float('nan')),
+              json.dumps({k: round(v, 4) for k, v in r['values'].items()})))
 
 
 def main():
