@@ -130,7 +130,8 @@ def case_loss(row, positive):
     if positive:
         if row.get('error'):
             return 2.
-        return .002*min(row['total'], 30.) if row['control'] else 1. + .05*min(row['total'], 20.)
+        total = row['total'] + row.get('gap_loss', 0.)   # E193: rows of earlier runs have no gap_loss
+        return .002*min(total, 30.) if row['control'] else 1. + .05*min(total, 20.)
     return 1. if row.get('control') else 0.
 
 

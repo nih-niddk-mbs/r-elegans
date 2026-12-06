@@ -120,7 +120,9 @@ def row_from_metrics(m):
     for w in m['on']:
         fs = [f for f in w['frequency_hz'] if f is not None]
         freq.append([min(fs), max(fs)] if fs else None)
-    return dict(control=bool(m['control_passed']), total=float(m['total']), restart_loss=float(m['restart_loss']), stop_loss=float(m['stop_loss']),
+    # The metrics' total has no term for the 1 s interpeak-gap rule; this log excess of the longest gap over 1 s (0 when every window obeys it) lets a search rank stalls.
+    gap_loss = max([math.log(max(1., max(w['maximum_interpeak_gap_s']))) for w in m['on'] if w.get('maximum_interpeak_gap_s')] or [0.])
+    return dict(control=bool(m['control_passed']), total=float(m['total']), restart_loss=float(m['restart_loss']), stop_loss=float(m['stop_loss']), gap_loss=float(gap_loss),
                 safety=bool(m['safety_passed']), active=[bool(w['passed']) for w in m['on']], freq=freq,
                 rest_range=[float(w['maximum_raw_joint_range_rad']) for w in m['off']], rest_passed=[bool(w['passed']) for w in m['off']])
 

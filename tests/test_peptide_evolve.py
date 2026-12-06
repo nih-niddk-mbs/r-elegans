@@ -35,6 +35,14 @@ def test_fitness_counts_failed_positives_unevaluated_cases_and_passing_negatives
     assert pe.fitness(dict(passing, nominal=dict(error='x', control=False, total=1e9))) == pytest.approx(6*.004 + 2.)
 
 
+def test_fitness_ranks_failing_cases_by_their_interpeak_gap_excess_and_ignores_rows_without_it():
+    passing = {c: row(True, 2.) for c in ps.POSITIVE}
+    passing.update({c: row(False) for c in ps.NEGATIVE})
+    short, long_stall = dict(passing, redundant=row(False, 1., gap_loss=.37)), dict(passing, redundant=row(False, 1., gap_loss=1.23))
+    assert pe.fitness(long_stall) - pe.fitness(short) == pytest.approx(.05*(1.23 - .37))
+    assert pe.fitness(dict(passing, redundant=row(False, 1.))) == pytest.approx(6*.004 + 1.05)
+
+
 def test_farthest_first_picks_spread_out_points_starting_with_the_first():
     pts = [[0, 0], [.01, 0], [1, 0], [0, 1], [1, 1]]
     chosen = pe.farthest_first(pts, 3)

@@ -80,6 +80,14 @@ def test_row_from_metrics_keeps_flags_frequencies_and_rest_ranges():
     assert r['active'] == [True, False] and r['freq'] == [[1.9, 1.95], None] and r['rest_range'] == [2.9e-4] and r['rest_passed'] == [False]
 
 
+def test_row_from_metrics_gap_loss_is_the_log_excess_of_the_longest_gap_over_one_second():
+    def m(*gaps):
+        return dict(control_passed=False, total=1., restart_loss=1., stop_loss=.5, safety_passed=True,
+                    on=[dict(passed=False, frequency_hz=[1.9]*3, maximum_interpeak_gap_s=list(g)) for g in gaps], off=[])
+    assert ps.row_from_metrics(m([.7, .9, .97]))['gap_loss'] == 0.
+    assert ps.row_from_metrics(m([.7, 3.4, .5], [1.45, .6, .6]))['gap_loss'] == pytest.approx(np.log(3.4))
+
+
 def test_phase_a_rates_split_gains_into_off_low_high_and_the_rest_into_thirds():
     rows = []
     for i in range(30):
