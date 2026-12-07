@@ -293,6 +293,21 @@ def describe(env, layout, a):
     return 0
 
 
+def scan_proprio(env, layout):
+    """The parent with only the B-type bend-input multiplier changed (64 log-spaced values, 1 to 1000; 50 s, one batch): gait flags, wave flux, amplitude, lag and speed per value."""
+    protocol = GaitTwo()
+    run, chunk = make_run(env, protocol)
+    grid = np.logspace(0., 3., BATCH)
+    rows = evaluate(env, run, chunk, protocol, layout, [dict(neutral(), prop_B=float(g)) for g in grid], objective='wave')
+    for g, r in zip(grid, rows):
+        print('prop_B %7.1f: gait %s, flux %s rad^2, amplitude %s rad, lag %+.2f rad, speed %s BL/s' % (
+            g, r['flags'], ['%.5f' % f for f in r.get('flux', [])], ['%.3f' % x for x in r.get('amp_rad', [])], r.get('lag_rad', float('nan')), r.get('speed_bl_s')))
+    ok = [r for r in rows if r['flags'] and all(r['flags'])]
+    print('SCAN: gait passes for %d of %d values; largest weaker-window flux among them %s rad^2 (target %.4f)' % (
+        len(ok), len(rows), '%.5f' % max(min(r['flux']) for r in ok) if ok else '-', FLUX_TARGET))
+    return 0
+
+
 def print_summary(out_dir):
     rows = []
     for path in sorted(Path(out_dir).glob('evo-s*-g*.jsonl')):
@@ -328,6 +343,7 @@ def main():
     p.add_argument('--sigma0', type=float, default=.15)
     p.add_argument('--objective', choices=('breadth', 'wave'), default='breadth')
     p.add_argument('--proprio', action='store_true', help='add the coordinate prop_B (1 to 1000): gain of the body-bend input to the B-type motor neurons')
+    p.add_argument('--scan-proprio', action='store_true', help='run the parent for 50 s at 64 values of prop_B (1 to 1000) and print the wave measures; one batch, no search')
     p.add_argument('--smoke', action='store_true')
     p.add_argument('--describe', help='comma-separated candidate ids: re-run them (and the parent) for 90 s and print the cells that modulate their release')
     p.add_argument('--summary', action='store_true')
@@ -344,6 +360,8 @@ def main():
         np.bincount(layout.group, minlength=5).tolist(), len(layout.block), len(layout.free), int(layout.free.sum()), layout.n_gap), flush=True)
     if a.smoke:
         return smoke(env, layout, a.seed)
+    if a.scan_proprio:
+        return scan_proprio(env, layout)
     if a.describe:
         return describe(env, layout, a)
     evolve(env, layout, a)
