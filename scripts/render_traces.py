@@ -10,6 +10,7 @@ The sliding range is computed from the full-rate joint angles; the pass/fail fla
 import argparse
 import json
 from pathlib import Path
+import shutil
 import sys
 
 import numpy as np
@@ -189,11 +190,32 @@ def cue_now(events, now):
     return [k for a, b, k in events if a <= now < b]
 
 
+def save_animation(anim, out, fps, dpi):
+    """GIF through Pillow, or MP4 (H.264) through ffmpeg: a binary on the path, or the one of the imageio-ffmpeg package."""
+    out = str(out)
+    if not out.endswith('.mp4'):
+        from matplotlib.animation import PillowWriter
+        anim.save(out, writer=PillowWriter(fps=fps), dpi=dpi)
+        return out
+    import matplotlib
+    from matplotlib.animation import FFMpegWriter
+    path = shutil.which('ffmpeg')
+    if path is None:
+        try:
+            import imageio_ffmpeg
+            path = imageio_ffmpeg.get_ffmpeg_exe()
+        except ImportError:
+            raise SystemExit('mp4 output needs ffmpeg: run "brew install ffmpeg" or "pip install imageio-ffmpeg" in this Python environment, or use --format gif')
+    matplotlib.rcParams['animation.ffmpeg_path'] = path
+    anim.save(out, writer=FFMpegWriter(fps=fps, codec='libx264', extra_args=['-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2']), dpi=dpi)
+    return out
+
+
 def animate(traces, out_gif, t0=0., t1=None, fps=20, speed=1., labels=None, dpi=80, trail_s=1.5, bend_gain=4.):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
+    from matplotlib.animation import FuncAnimation
     from matplotlib.collections import LineCollection
     n = len(traces)
     labels = labels or ['%s %s' % (tr['meta']['id'], tr['meta']['case']) for tr in traces]
@@ -271,7 +293,7 @@ def animate(traces, out_gif, t0=0., t1=None, fps=20, speed=1., labels=None, dpi=
         draw(now)
         return []
     anim = FuncAnimation(fig, update, frames=frames, blit=False)
-    anim.save(out_gif, writer=PillowWriter(fps=fps), dpi=dpi)
+    save_animation(anim, out_gif, fps, dpi)
     plt.close(fig)
     return out_gif
 
@@ -294,7 +316,16 @@ def demo_trace(duration=90., dt=.002, stride=10):
                 metrics=dict(control_passed=True, initial_movement_passed=True, on=on(30., 40.) + on(68., 78.) + on(78., 88.), off=[dict(window=[48., 58.], passed=True, maximum_raw_joint_range_rad=3e-5)]))
     return dict(t=t, angles_full=wave.astype(np.float32), angles=wave[keep].astype(np.float32), position=position.astype(np.float32), heading=heading.astype(np.float32), voltage=volt.astype(np.float16),
                 activation=np.zeros((len(t), 4), np.float16), h_rmdr=(.3 + .38*smooth[keep]).astype(np.float32), receptor=np.zeros((len(t), 3), np.float32), level=np.zeros((len(t), 1), np.float32),
-                drive=np.stack([np.where((t > 58) & (t < 66), .3, 0.)], axis=1).astype(np.float32), ids=ids, meta=meta, path='demo')
+                drive=np.stack([np.where((t > 58) & (t < 66), .3, 0.)], axis=1).astype(np.float32), ids=ids, meta=meta, path='demo', **demo_network(volt, ids))
+
+
+def demo_network(volt, ids):
+    """Synthetic network arrays of the export (indicator, synapse strengths, reversals, release parameters)."""
+    rng = np.random.default_rng(0)
+    n = len(ids)
+    return dict(indicator=np.clip((volt.astype(float) + 60.)/60., 0., 1.).astype(np.float16), chem=((rng.random((n, n)) > .7)*rng.random((n, n))).astype(np.float32),
+                gap=np.triu((rng.random((n, n)) > .9)*rng.random((n, n)), 1).astype(np.float32), syn_rev=np.where(rng.random((n, n)) > .5, 0., -85.).astype(np.float32),
+                release_threshold=np.full(n, -40., np.float32), release_slope=np.full(n, 5., np.float32))
 
 
 def main():
@@ -308,6 +339,7 @@ def main():
     p.add_argument('--fps', type=int, default=20)
     p.add_argument('--speed', type=float, default=1., help='simulated seconds per real second; the 1.9 Hz gait aliases above about 3')
     p.add_argument('--dpi', type=int, default=80)
+    p.add_argument('--format', choices=('gif', 'mp4'), default='gif', help='mp4 plays in QuickTime with pause and scrubbing; needs ffmpeg (brew install ffmpeg, or pip install imageio-ffmpeg)')
     p.add_argument('--bend-gain', type=float, default=4., help='display-only multiplier of the joint angles in the animation (real bends are small)')
     p.add_argument('--demo', action='store_true')
     a = p.parse_args()
@@ -321,7 +353,7 @@ def main():
     if a.mode in ('phase', 'all'):
         print(phase(traces, a.out_dir/('phase-%s.png' % a.name)))
     if a.mode in ('animate', 'all'):
-        print(animate(traces[:3], a.out_dir/('animation-%s.gif' % a.name), t0=a.t0, t1=a.t1, fps=a.fps, speed=a.speed, dpi=a.dpi, bend_gain=a.bend_gain))
+        print(animate(traces[:3], a.out_dir/('animation-%s.%s' % (a.name, a.format)), t0=a.t0, t1=a.t1, fps=a.fps, speed=a.speed, dpi=a.dpi, bend_gain=a.bend_gain))
     return 0
 
 

@@ -1,8 +1,9 @@
 """E198: export dense traces of chosen evolution candidates (and the unmodified network) for visualization (`scripts/render_traces.py`).
 
 Forward runs of existing parameter sets in protocol cases (named cases, or 'ev:early+rest' = the nominal protocol plus extra events of the redundant case); nothing is fitted. One compressed .npz per candidate and case with
-the joint angles (full rate and every `stride`-th step), body pose, all neuron voltages, muscle activation, the RMDR gate (index 4), the chemical receptor occupancies, the peptide sender levels and group drives, the cue
-schedule, the criterion windows and the H1.2 metrics of the run. Optionally the outputs of one controller group are blocked (`--block`, as in E192).
+the joint angles (full rate and every `stride`-th step), body pose, all neuron voltages, muscle activation, the RMDR gate (index 4), the calcium indicator of every neuron, the chemical receptor occupancies, the
+peptide sender levels and group drives, the effective chemical and gap synapse strengths of the run's network, release thresholds and slopes, the cue schedule, the criterion windows and the H1.2 metrics of the run.
+Optionally the outputs of one controller group are blocked (`--block`, as in E192).
 """
 import argparse
 import json
@@ -43,7 +44,7 @@ def trace_chunk(step, rmdr_index, bank):
         def body(s, _):
             s, o = step(s, params, gains)
             sens = s.sensory
-            return s, (o[1], o[2], o[5], o[6], o[7], s.brain_body.brain.gates[rmdr_index, 4], sens.receptor, sens.peptide.level, sens.peptide.g_nS*(bank.groups @ sens.peptide.level))
+            return s, (o[1], o[2], o[5], o[6], o[7], s.brain_body.brain.gates[rmdr_index, 4], sens.receptor, sens.peptide.level, sens.peptide.g_nS*(bank.groups @ sens.peptide.level), o[0])
         return jax.lax.scan(body, state, None, length=gf.CHUNK)
     return jax.jit(jax.vmap(chunk))
 
@@ -54,6 +55,7 @@ def export_case(env, runner, space, names, vals, case, out_dir, stride, block=No
     from scripts import behavior_scoreboard as sb
     from scripts import benchmark_gpu_rollout as bg
     from scripts import gradient_fit as gf
+    from r_elegans.brain.conductance_network import network_synapses
     ids = list(env['masks']['ids'])
     bank = runner.bank
     protocol = protocol_for(case)
@@ -63,14 +65,17 @@ def export_case(env, runner, space, names, vals, case, out_dir, stride, block=No
     rev = ps.candidate_reversals(vals, space.rev_names, np.asarray(bank.reversal_mV)) if space.rev_names else None
     n = len(vals)
     state = pb.with_candidates(bg.broadcast_tree(run.start_state(), n), g, tau, rev)
-    params = bg.stack_trees(runner.params(vals, None if block is None else [block]*n))
+    plist = runner.params(vals, None if block is None else [block]*n)
+    params = bg.stack_trees(plist)
+    fixed, config = env['run_ctx']['fixed'], env['run_ctx']['config']
+    synapses = [network_synapses(pi, fixed, config) for pi in plist]
     gains = jnp.broadcast_to(jnp.asarray(env['gains']), (n, 3))
     parts = []
     for _ in range(int(round(protocol.duration/(gf.CHUNK*gf.DT)))):
         state, o = chunk(state, params, gains)
         parts.append([np.asarray(x) for x in o])
-    full = [np.concatenate([p[i] for p in parts], axis=1) for i in range(9)]
-    angles, volt, act, pos, head, h, rec, level, drive = full
+    full = [np.concatenate([p[i] for p in parts], axis=1) for i in range(10)]
+    angles, volt, act, pos, head, h, rec, level, drive, indicator = full
     t_full = (np.arange(angles.shape[1]) + 1)*gf.DT
     keep = slice(stride - 1, None, stride)
     active, rest = protocol.windows()
@@ -83,7 +88,9 @@ def export_case(env, runner, space, names, vals, case, out_dir, stride, block=No
         path = Path(out_dir)/('trace-%s-%s.npz' % (case.replace(':', '_').replace('+', '_'), name))
         np.savez_compressed(path, t=t_full[keep], angles_full=angles[i].astype(np.float32), angles=angles[i][keep].astype(np.float32), position=pos[i][keep].astype(np.float32),
                             heading=head[i][keep].astype(np.float32), voltage=volt[i][keep].astype(np.float16), activation=act[i][keep].astype(np.float16), h_rmdr=h[i][keep].astype(np.float32),
-                            receptor=rec[i][keep].astype(np.float32), level=level[i][keep].astype(np.float32), drive=drive[i][keep].astype(np.float32), ids=np.array(ids), meta=np.array(json.dumps(meta)))
+                            receptor=rec[i][keep].astype(np.float32), level=level[i][keep].astype(np.float32), drive=drive[i][keep].astype(np.float32), indicator=indicator[i][keep].astype(np.float16),
+                            chem=np.asarray(synapses[i][0], np.float32), gap=np.asarray(synapses[i][1], np.float32), syn_rev=np.asarray(fixed.synapse_reversal_mV, np.float32),
+                            release_threshold=np.asarray(fixed.release_threshold_mV, np.float32), release_slope=np.asarray(fixed.release_slope_mV, np.float32), ids=np.array(ids), meta=np.array(json.dumps(meta)))
         out.append(path)
         flags = ''.join('P' if w['passed'] else 'F' for w in m['on'])
         print('%-14s %-22s windows %s rest %s -> %s' % (name, case, flags, ' '.join('%.1e' % w['maximum_raw_joint_range_rad'] for w in m['off']), path.name), flush=True)
