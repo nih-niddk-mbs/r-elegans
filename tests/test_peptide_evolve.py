@@ -137,3 +137,17 @@ def test_island_mean_starts_at_the_designed_point_then_at_jittered_copies():
     assert np.allclose(base, ps.encode(pe.E190_START, sp.dims))
     other = pe.island_mean(a, 1, np.random.default_rng(1))
     assert other.shape == base.shape and not np.allclose(other, base) and other.min() >= 0. and other.max() <= 1.
+
+
+def test_e196_space_adds_seven_channel_scales_centred_on_one_and_reencodes_e193_values_at_the_middle():
+    space = pe.SPACES['e196']
+    names = [d[0] for d in space.dims]
+    knobs = ['s_' + k for k in pe.CHANNEL_KNOBS]
+    assert len(names) == len(set(names)) == len(pe.SPACES['e190'].dims) + 7 and names[-7:] == knobs
+    assert [w[0] for w in space.wired] == [d[0] for d in space.dims if d[0].startswith('s_')]
+    assert all(w[3] == ('channel', w[0][2:]) for w in space.wired[-7:])
+    from scripts import gait_sensitivity as gs
+    assert all(k in gs.CHANNEL_NAMES and k != 'EGL19' for k in pe.CHANNEL_KNOBS)
+    u = ps.encode({'tau_start': 2.}, space.dims)
+    assert all(abs(u[names.index(k)] - .5) < 1e-9 for k in knobs)
+    assert ps.decode([.5]*len(space.dims), space.dims)['s_NCA'] == pytest.approx(1., rel=1e-9)

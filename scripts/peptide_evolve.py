@@ -11,6 +11,7 @@ of a generation. Nothing here is biological evidence; the rest-window criterion 
 """
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -70,6 +71,15 @@ WIRED6 = (('s_riar_rmdr', .01, 3., WIRED3[0][3]), ('s_asel_out', 1e-4, 1., ('cel
 DIMS6 = GAIN_DIMS6 + (('neg_e_awa_rmdr', 5., 40.), ('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED6)
 SPACES['e190'] = Space(GROUPS6, GAIN_DIMS6, WIRED6, DIMS6, TAU_NAMES6, (None,)*5 + ('neg_e_awa_rmdr',))
 E190_START = dict(g_RIS=0., g_URXR=0., g_IL2L=0., g_RMFL=0., g_ASEL_RMDR=.5, g_AWA_RMDR=.1, neg_e_awa_rmdr=12., tau_start=2., tau_stop=2.4, s_riar_rmdr=.8, s_asel_out=1e-3, s_aser_out=1e-3)
+
+# E196 space: the E190 coordinates plus the global channel balances of E139/E140 (CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1; EGL19 abolished the gait in E139), each a density scale of that channel in every cell
+# searched log-uniformly within +-6 % (1 = the parent). E193/E195: the nominal post-restart frequency (1.97-1.98 Hz) and rest range (9.8e-5 rad) are identical in all candidates, i.e. properties of the base network that the
+# routing coordinates cannot move.
+CHANNEL_KNOBS = ('CCA1', 'EGL36', 'IRK', 'KCNL', 'NCA', 'SHK1', 'SHL1')
+KNOB_RANGE = math.exp(.06)
+WIRED7 = WIRED6 + tuple(('s_' + k, 1./KNOB_RANGE, KNOB_RANGE, ('channel', k)) for k in CHANNEL_KNOBS)
+DIMS7 = GAIN_DIMS6 + (('neg_e_awa_rmdr', 5., 40.), ('tau_start', 1., 10.), ('tau_stop', 1., 30.)) + tuple((n, lo, hi) for n, lo, hi, _ in WIRED7)
+SPACES['e196'] = Space(GROUPS6, GAIN_DIMS6, WIRED7, DIMS7, TAU_NAMES6, (None,)*5 + ('neg_e_awa_rmdr',))
 
 
 class CMA:
@@ -238,6 +248,11 @@ def make_runner(env, space):
     sizes = (int(np.asarray(env['masks']['channels']).sum()), chem_idx[0].size, gap_idx[0].size)
     offsets = []
     for name, _, _, spec in space.wired:
+        if isinstance(spec, tuple) and spec[0] == 'channel':
+            from scripts import gait_sensitivity as gs
+            offsets.append(gs.group_offsets(env['masks'], 'channel', spec[1], 1.))
+            print('wired coordinate %s: density of channel %s in every cell that has it' % (name, spec[1]), flush=True)
+            continue
         if isinstance(spec, tuple):
             offsets.append(cell_lesion_vector(chem_idx, gap_idx, sizes, ids.index(spec[1]), 1.))
             print('wired coordinate %s: all wired outputs of %s (%d chemical edges, %d gap pairs)' % (name, spec[1], int(np.sum(chem_idx[1] == ids.index(spec[1]))),
