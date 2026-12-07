@@ -264,6 +264,24 @@ def make_runner(env, space):
     return ps.Runner(env, bank, offsets, wired=[w[0] for w in space.wired], gain_dims=space.gain_dims, tau_names=space.tau_names, rev_names=space.rev_names or None)
 
 
+def spread(x):
+    """min, 10 %, median, 90 %, max of a list."""
+    return [float(v) for v in np.percentile(x, [0, 10, 50, 90, 100])] if len(x) else None
+
+
+def margin_report(rows):
+    """E196: spread of the nominal rest range and window 2 frequency over the candidates that pass the nominal case, how many have margin (rest below 7e-5 rad and window 2 at most 1.95 Hz), and the spread of the channel scales among them."""
+    nominal = [r for r in rows if r['cases'].get('nominal', {}).get('control')]
+    rest = [r['cases']['nominal']['rest_range'][0] for r in nominal]
+    freq2 = [r['cases']['nominal']['freq'][1][1] if len(r['cases']['nominal'].get('freq', [])) > 1 and r['cases']['nominal']['freq'][1] else float('nan') for r in nominal]
+    margin = [r for r, x, f in zip(nominal, rest, freq2) if x < 7e-5 and f <= 1.95]
+    knobs = {k: spread([r['values'][k] for r in nominal]) for k in ('s_' + n for n in CHANNEL_KNOBS) if nominal and k in nominal[0]['values']}
+    redundant = [r for r in rows if r['cases'].get('redundant') and not r['cases']['redundant'].get('error')]
+    return dict(n_nominal=len(nominal), rest=spread(rest), freq2=spread([f for f in freq2 if f == f]), n_margin=len(margin), margin_ids=[r['id'] for r in sorted(margin, key=lambda r: r['fitness'])[:5]], knobs=knobs,
+                redundant_all_active=sum(1 for r in redundant if all(r['cases']['redundant']['active'])),
+                redundant_rest=spread([min(r['cases']['redundant']['rest_range']) for r in redundant]))
+
+
 def print_summary(a):
     rows = ps.load_rows(a.out_dir, 'evo-s*-i*-g*.jsonl')
     full = [r for r in rows if r['full']]
@@ -282,6 +300,13 @@ def print_summary(a):
         print('%.3f full=%s %s | nominal rest %s | redundant rest %s active %s gap_loss %.2f | %s' % (r['fitness'], r['full'], r['id'], ['%.1e' % x for x in c.get('nominal', {}).get('rest_range', [])],
               ['%.1e' % x for x in c.get('redundant', {}).get('rest_range', [])], c.get('redundant', {}).get('active'), c.get('redundant', {}).get('gap_loss', float('nan')),
               json.dumps({k: round(v, 4) for k, v in r['values'].items()})))
+    m = margin_report(rows)
+    fmt = lambda s, f: 'none' if s is None else ' '.join(f % v for v in s)
+    print('nominal passers %d: rest range (min 10%% median 90%% max) %s | window 2 max frequency %s | with margin (rest < 7e-5, window 2 <= 1.95 Hz): %d %s' % (
+        m['n_nominal'], fmt(m['rest'], '%.1e'), fmt(m['freq2'], '%.3f'), m['n_margin'], m['margin_ids']))
+    print('redundant case: candidates with all three active windows passing %d; redundant rest range spread %s' % (m['redundant_all_active'], fmt(m['redundant_rest'], '%.1e')))
+    for k, s in m['knobs'].items():
+        print('  %s among nominal passers (min 10%% median 90%% max): %s' % (k, fmt(s, '%.3f')))
 
 
 def main():

@@ -151,3 +151,14 @@ def test_e196_space_adds_seven_channel_scales_centred_on_one_and_reencodes_e193_
     u = ps.encode({'tau_start': 2.}, space.dims)
     assert all(abs(u[names.index(k)] - .5) < 1e-9 for k in knobs)
     assert ps.decode([.5]*len(space.dims), space.dims)['s_NCA'] == pytest.approx(1., rel=1e-9)
+
+
+def test_margin_report_summarizes_nominal_passers_and_counts_those_with_rest_and_frequency_margin():
+    def r(i, control, rest, f2, active=(False, False, False), nca=1.):
+        nominal = dict(control=control, rest_range=[rest], freq=[[1.9, 1.92], [1.9, f2], [1.9, 1.92]])
+        return dict(id=i, fitness=11. + .01*len(i), values={'s_NCA': nca}, cases=dict(nominal=nominal, redundant=dict(active=list(active), rest_range=[2e-4])))
+    rows = [r('a', True, 9.8e-5, 1.98), r('b', True, 5e-5, 1.93, nca=.97), r('c', False, 1e-5, 1.5), r('d', True, 6e-5, 1.96, active=(True, True, True))]
+    m = pe.margin_report(rows)
+    assert m['n_nominal'] == 3 and m['rest'][0] == pytest.approx(5e-5) and m['rest'][4] == pytest.approx(9.8e-5)
+    assert m['n_margin'] == 1 and m['margin_ids'] == ['b'] and m['redundant_all_active'] == 1
+    assert m['knobs']['s_NCA'][0] == pytest.approx(.97) and set(m['knobs']) == {'s_NCA'}
