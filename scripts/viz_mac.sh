@@ -61,4 +61,7 @@ step "worm animation ($FORMAT)"
 
 step "done"
 ls -la "$D/figs"
-[ "${OPEN:-yes}" = no ] || open "$D/figs"
+if [ "${OPEN:-yes}" != no ]; then
+  if [ "$FORMAT" = mp4 ]; then open -a "QuickTime Player" "$D/figs/calcium-redundant.mp4"; else open -a Safari "$D/figs/calcium-redundant.gif"; fi
+  open "$D/figs"
+fi
