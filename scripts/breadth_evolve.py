@@ -131,10 +131,11 @@ def release_range(vmin, vmax, threshold, slope):
 
 
 def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH):
-    """Rows (gait flags, breadth measures, fitness) of the candidates, run in one batch padded to `size`."""
+    """Rows (gait flags, breadth measures, the most active cells, fitness) of the candidates, run in one batch padded to `size`."""
     import jax.numpy as jnp
     from scripts import benchmark_gpu_rollout as bg
     from scripts import gradient_fit as gf
+    ids = list(env['masks']['ids'])
     padded = list(values_list) + [values_list[-1]]*(size - len(values_list))
     params = bg.stack_trees([env['apply'](env['params0'], layout.vector(v), env['jspec']) for v in padded])
     state = bg.broadcast_tree(run.start_state(), size)
@@ -152,7 +153,8 @@ def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH):
     t = (np.arange(q.shape[1]) + 1)*gf.DT
     rows = []
     for i in range(len(values_list)):
-        row = dict(values=values_list[i], n_rel=int((rel[i] > .1).sum()), n_v5=int(((vmax[i] - vmin[i]) > 5).sum()), pr_v=bs.participation_ratio(vmax[i] - vmin[i]))
+        row = dict(values=values_list[i], n_rel=int((rel[i] > .1).sum()), n_v5=int(((vmax[i] - vmin[i]) > 5).sum()), pr_v=bs.participation_ratio(vmax[i] - vmin[i]),
+                   top_cells=[[ids[c], round(float(rel[i][c]), 3), round(float(vmax[i][c] - vmin[i][c]), 1)] for c in np.argsort(-rel[i])[:12] if rel[i][c] > .02])
         try:
             m = bc.metrics(dict(dense_time_s=t, dense_joints=q[i], dense_position=pos[i], dense_heading=head[i]), protocol)
             row.update(flags=[bool(w['passed']) for w in m['on']], total=float(m['total']), frequency_hz=[w['frequency_hz'] for w in m['on']], gap_s=[max(w['maximum_interpeak_gap_s']) for w in m['on']])
@@ -244,6 +246,23 @@ def final_validation(env, layout, a, count=32):
         a.shard, sum(1 for o in out if o['flags'] and all(o['flags'])), len(out), sorted([o['n_rel'] for o in out if o['flags'] and all(o['flags'])], reverse=True)[:10]), flush=True)
 
 
+def describe(env, layout, a):
+    """Re-run the parent and the listed candidate ids for 90 s without a cue and print which cells modulate their release (name, release range, voltage range in mV)."""
+    wanted = a.describe.split(',')
+    found = {r['id']: r['values'] for r in ps.load_rows(a.out_dir, 'evo-s*-g*.jsonl') if r['id'] in wanted}
+    missing = [w for w in wanted if w not in found]
+    if missing:
+        sys.exit('unknown candidate ids: %s' % missing)
+    protocol = GaitFull()
+    run, chunk = make_run(env, protocol)
+    names = ['parent'] + wanted
+    rows = evaluate(env, run, chunk, protocol, layout, [neutral()] + [found[w] for w in wanted], size=16)
+    for name, r in zip(names, rows):
+        print('== %s: gait windows %s, cells with release range above 0.1: %d, voltage range above 5 mV: %d, participation ratio %.1f' % (name, r['flags'], r['n_rel'], r['n_v5'], r['pr_v']))
+        print('   ' + ', '.join('%s %.2f/%.0f' % tuple(c) for c in r['top_cells']))
+    return 0
+
+
 def print_summary(out_dir):
     rows = []
     for path in sorted(Path(out_dir).glob('evo-s*-g*.jsonl')):
@@ -272,6 +291,7 @@ def main():
     p.add_argument('--seed', type=int, default=203)
     p.add_argument('--sigma0', type=float, default=.15)
     p.add_argument('--smoke', action='store_true')
+    p.add_argument('--describe', help='comma-separated candidate ids: re-run them (and the parent) for 90 s and print the cells that modulate their release')
     p.add_argument('--summary', action='store_true')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
@@ -285,6 +305,8 @@ def main():
         np.bincount(layout.group, minlength=5).tolist(), len(layout.block), len(layout.free), int(layout.free.sum()), layout.n_gap), flush=True)
     if a.smoke:
         return smoke(env, layout, a.seed)
+    if a.describe:
+        return describe(env, layout, a)
     evolve(env, layout, a)
     return 0
 
