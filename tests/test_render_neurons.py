@@ -30,6 +30,15 @@ def test_activity_is_scaled_to_the_unit_interval_and_release_is_a_sigmoid_of_vol
     assert r[0, 0] < .01 and r[0, 1] == pytest.approx(.5) and r[0, 2] > .99
 
 
+def test_cell_scale_brightens_small_signals_but_keeps_cells_below_the_floor_dim():
+    t = np.linspace(0, 1, 100)
+    ind = np.stack((.2*np.sin(6*t)**2, .02*np.sin(6*t)**2, 2e-4*np.sin(6*t)**2), axis=1)
+    tr = dict(indicator=ind)
+    common, cell = rn.activity(tr, 'calcium', gamma=1.), rn.activity(tr, 'calcium', gamma=1., scale='cell')
+    assert common[:, 1].max() < .15 and cell[:, 1].max() > .95
+    assert cell[:, 2].max() < .3 and common[:, 0].max() > .95
+
+
 def test_carpet_order_is_a_permutation_with_constant_rows_last():
     rng = np.random.default_rng(0)
     a = rng.random((200, 6))

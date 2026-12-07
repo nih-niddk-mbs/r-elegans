@@ -55,12 +55,14 @@ def cord_layout(ids):
     return out
 
 
-def activity(trace, signal='calcium', gamma=.6):
-    """Display brightness [steps, cells] in 0-1: indicator minus each cell's 10th percentile on one common scale, or voltage within each cell's 1-99 percent range."""
+def activity(trace, signal='calcium', gamma=.6, scale='common'):
+    """Display brightness [steps, cells] in 0-1: indicator minus each cell's 10th percentile, on one common scale (scale='common') or on each cell's own 99.5th percentile with a floor of 1e-3 indicator units
+    (scale='cell', shows small signals; cells below the floor stay dim), or voltage within each cell's 1-99 percent range (floor 1 mV)."""
     if signal == 'calcium':
         f = trace['indicator'].astype(float)
         d = f - np.percentile(f, 10, axis=0)
-        return np.clip(d/max(float(np.percentile(d, 99.5)), 1e-6), 0., 1.)**gamma
+        top = np.maximum(np.percentile(d, 99.5, axis=0), 1e-3) if scale == 'cell' else max(float(np.percentile(d, 99.5)), 1e-6)
+        return np.clip(d/top, 0., 1.)**gamma
     v = trace['voltage'].astype(float)
     lo, hi = np.percentile(v, 1, axis=0), np.percentile(v, 99, axis=0)
     return np.clip((v - lo)/np.maximum(hi - lo, 1.), 0., 1.)
@@ -147,7 +149,7 @@ def select_edges(trace, cells, n_chem=140, n_gap=40):
     return rows, gaps
 
 
-def network_movie(trace, out, signal='calcium', t0=0., t1=None, fps=20, speed=1., dpi=80):
+def network_movie(trace, out, signal='calcium', t0=0., t1=None, fps=20, speed=1., dpi=80, scale='common'):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -157,7 +159,7 @@ def network_movie(trace, out, signal='calcium', t0=0., t1=None, fps=20, speed=1.
     pos, titles = stage_layout(ids)
     cells = list(pos)
     chem_rows, gap_rows = select_edges(trace, cells)
-    a_sig, rel = activity(trace, signal), release(trace)
+    a_sig, rel = activity(trace, signal, scale=scale), release(trace)
     cmap = signal_cmap(signal)
     t1 = min(t1 if t1 is not None else 1e9, trace['t'][-1])
     frames = np.arange(t0, t1, speed/fps)
@@ -222,7 +224,7 @@ def network_movie(trace, out, signal='calcium', t0=0., t1=None, fps=20, speed=1.
     return out
 
 
-def calcium_movie(traces, atlas, out, signal='calcium', view='lateral', t0=0., t1=None, fps=20, speed=1., dpi=80, bend_gain=4.):
+def calcium_movie(traces, atlas, out, signal='calcium', view='lateral', t0=0., t1=None, fps=20, speed=1., dpi=80, bend_gain=4., scale='common'):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -235,7 +237,7 @@ def calcium_movie(traces, atlas, out, signal='calcium', view='lateral', t0=0., t
     fig = plt.figure(figsize=(max(4.6*n, 7.), 10.))
     gs = fig.add_gridspec(5, n, height_ratios=[3, 1.5, 1.5, .9, 1.1], hspace=.35, left=.1, right=.98, top=.965, bottom=.06)
     head_ax, cord_ax, worm_ax, arts = [], [], [], []
-    sig = [activity(tr, signal) for tr in traces]
+    sig = [activity(tr, signal, scale=scale) for tr in traces]
     for k, tr in enumerate(traces):
         ids = tr['ids']
         idx, xyz = place(ids, atlas)
@@ -331,6 +333,7 @@ def main():
     p.add_argument('--out-dir', type=Path, default=Path('.'))
     p.add_argument('--name', default='run')
     p.add_argument('--signal', choices=('calcium', 'voltage'), default='calcium')
+    p.add_argument('--scale', choices=('common', 'cell'), default='common', help='calcium brightness: one scale for all cells, or each cell on its own range (shows small signals)')
     p.add_argument('--view', choices=('lateral', 'dorsal'), default='lateral')
     p.add_argument('--t0', type=float, default=0.)
     p.add_argument('--t1', type=float)
@@ -348,10 +351,10 @@ def main():
             print(carpet(tr, a.out_dir/('carpet-%s-%s.png' % (tr['meta']['case'].split()[0].replace(':', '_'), tr['meta']['id']))))
     elif a.mode == 'network':
         for tr in traces:
-            print(network_movie(tr, a.out_dir/('network-%s-%s.%s' % (tr['meta']['case'].split()[0].replace(':', '_'), tr['meta']['id'], a.format)), a.signal, a.t0, a.t1, a.fps, a.speed, a.dpi))
+            print(network_movie(tr, a.out_dir/('network-%s-%s.%s' % (tr['meta']['case'].split()[0].replace(':', '_'), tr['meta']['id'], a.format)), a.signal, a.t0, a.t1, a.fps, a.speed, a.dpi, a.scale))
     else:
         atlas = demo_atlas(traces[0]['ids']) if a.demo else load_atlas(a.atlas)
-        print(calcium_movie(traces[:3], atlas, a.out_dir/('calcium-%s.%s' % (a.name, a.format)), a.signal, a.view, a.t0, a.t1, a.fps, a.speed, a.dpi, a.bend_gain))
+        print(calcium_movie(traces[:3], atlas, a.out_dir/('calcium-%s.%s' % (a.name, a.format)), a.signal, a.view, a.t0, a.t1, a.fps, a.speed, a.dpi, a.bend_gain, a.scale))
     return 0
 
 
