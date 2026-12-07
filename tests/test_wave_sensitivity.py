@@ -56,3 +56,12 @@ def test_coordinate_gradient_sums_over_the_coordinates_a_scale_moves_and_labels_
     assert cg['dens_CCA1'] == pytest.approx(g[:15][(ci[1] == 8) & ~rmd].sum())
     shares = ws.class_shares(lay, g)
     assert sum(shares.values()) == pytest.approx(1.) and shares['gaps'] == pytest.approx(g[-1]**2/np.sum(g**2))
+
+
+def test_spectral_summary_finds_the_gait_band_peak_under_a_larger_slow_mode_and_its_lag():
+    t = np.arange(10000)[:, None]*.002
+    j = np.arange(11)[None, :]
+    q = .05*np.cos(2*np.pi*1.8*t + .5*j) + .3*np.cos(2*np.pi*.1*t + 0*j)
+    s = ws.spectral_summary(q)
+    assert s["peak_hz"] == pytest.approx(.1, abs=.06) and s["band_hz"] == pytest.approx(1.8, abs=.06)
+    assert s["lag_proxy"] == pytest.approx(np.sin(.5), rel=.03) and s["band_power"] == pytest.approx(.05**2, rel=.03)

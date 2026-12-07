@@ -26,6 +26,8 @@ SKIP_S = 1.
 STEP_NORMS = (0., .5, 1., 2., 4., 8., 16., 32., 64., 128., 256., 512.)
 PROPRIO_MULTIPLIERS = (3., 10., 30., 100., 300., 1000.)
 BAND = (1.62, 1.98)
+SEARCH_BAND = (.5, 4.)
+PROPRIO_SETTLE = (1., 2., 3., 4., 5., 6., 8., 10., 12., 15., 20., 30., 50., 100., 300., 1000.)
 
 
 def wave_measures(angles):
@@ -49,6 +51,21 @@ def numpy_measures(q, dt=gf.DT):
     k = int(np.argmax(np.abs(spec[1:]).sum(axis=1))) + 1
     z = spec[k]*2./len(x)
     return float(np.imag(np.conj(z[:-1])*z[1:]).mean()), float(np.mean(np.abs(z)**2)), k/(len(x)*dt)
+
+
+def spectral_summary(q, dt=gf.DT, band=SEARCH_BAND):
+    """Dominant frequency overall and inside `band`, with the power, flux and flux/power (the mean sine of the phase lag between neighbouring joints; about 0.54 for one wavelength on the body) at the in-band peak."""
+    x = np.asarray(q, float)
+    x = x - x.mean(axis=0)
+    spec = np.fft.rfft(x, axis=0)
+    freq = np.fft.rfftfreq(len(x), dt)
+    magnitude = np.abs(spec).sum(axis=1)
+    magnitude[0] = 0.
+    k_all = int(np.argmax(magnitude))
+    k = int(np.argmax(np.where((freq >= band[0]) & (freq <= band[1]), magnitude, 0.)))
+    z = spec[k]*2./len(x)
+    flux, power = float(np.imag(np.conj(z[:-1])*z[1:]).mean()), float(np.mean(np.abs(z)**2))
+    return dict(peak_hz=float(freq[k_all]), band_hz=float(freq[k]), band_power=power, band_flux=flux, lag_proxy=flux/max(power, 1e-30), ptp_max=float(np.max(x.max(axis=0) - x.min(axis=0))))
 
 
 def coordinate_labels(masks):
@@ -122,6 +139,21 @@ def forward_probe(env, run, state0, n_chunks, vecs, log_gains):
     return np.asarray(angles)
 
 
+def settle_proprio(env, run, state0, seconds, n):
+    """The parent with only the B-bend gain changed (16 values, 1 to 1000), run for `seconds` from the same state; two 20 s windows at the end show whether a rhythm in the gait band persists after the transient."""
+    n_chunks = int(round(seconds/(gf.CHUNK*gf.DT)))
+    angles = forward_probe(env, run, state0, n_chunks, [np.zeros(n)]*len(PROPRIO_SETTLE), [math.log(m) for m in PROPRIO_SETTLE])
+    size = int(round(20./gf.DT))
+    rows = []
+    for i, m in enumerate(PROPRIO_SETTLE):
+        wins = [spectral_summary(angles[i][-2*size:-size]), spectral_summary(angles[i][-size:])]
+        rows.append(dict(multiplier=m, windows=wins))
+        for tag, w in zip(('A', 'B'), wins):
+            print('B-bend gain x%-5.0f window %s: overall peak %.2f Hz, in-band peak %.2f Hz, in-band power %.2e rad^2, flux %+.2e, flux/power %+.3f, largest peak-to-peak %.3f rad%s' % (
+                m, tag, w['peak_hz'], w['band_hz'], w['band_power'], w['band_flux'], w['lag_proxy'], w['ptp_max'], '  [gait band]' if BAND[0] <= w['band_hz'] <= BAND[1] else ''), flush=True)
+    return rows
+
+
 def main():
     import jax
     import jax.numpy as jnp
@@ -131,6 +163,7 @@ def main():
     p.add_argument('--world', default='no-cue')
     p.add_argument('--start', type=float, default=30., help='seconds of the world run before the differentiated segment')
     p.add_argument('--top', type=int, default=25)
+    p.add_argument('--settle-proprio', type=float, metavar='SECONDS', help='skip the gradient: run the B-bend gain probe for this many seconds (at least 60) and print band-limited measures of the last two 20 s windows')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
     env = bg.setup(a.run_dir)
@@ -139,6 +172,10 @@ def main():
     n = int(env['jspec'].size)
     assert len(names) == n, (len(names), n)
     run, state0 = segment_start(env, a.world, a.start)
+    if a.settle_proprio:
+        rows = settle_proprio(env, run, state0, a.settle_proprio, n)
+        (a.out_dir/'settle-proprio.json').write_text(json.dumps(rows))
+        return 0
     n_chunks = int(round(WINDOW_S/(gf.CHUNK*gf.DT)))
     theta0 = jnp.zeros(n + 1)
     result = dict(world=a.world, start_s=a.start, window_s=WINDOW_S, coordinates=n)
