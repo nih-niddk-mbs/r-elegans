@@ -13,6 +13,18 @@ def test_sample_tasks_start_with_the_parent_and_follow_the_e134_seed_convention(
     assert tasks[-1]['id'] == 'sample__1__0002' and tasks[-1]['seed'] == 100002 and tasks[-1]['sigma_dens'] == 0.
 
 
+def test_gain_tasks_cover_the_grid_once_and_the_gain_vector_scales_only_the_synapse_segments(capsys):
+    tasks = bs.gain_tasks([1., 4.], [1., 2.])
+    assert [t['id'] for t in tasks] == ['parent', 'gain__c1__g2', 'gain__c4__g1', 'gain__c4__g2']
+    masks = dict(channels=np.array([[True, False], [True, True]]), chemical=np.array([[0, 1], [1, 0]], bool), gap=np.array([[0, 1], [1, 0]], bool))
+    v = bs.gain_vector(masks, 4., 2.)
+    assert v.shape == (3 + 2 + 1,) and np.allclose(v[:3], 0.) and np.allclose(v[3:5], np.log(4.)) and v[5] == pytest.approx(np.log(2.))
+    assert bs.task_vector(dict(masks=masks), tasks[0]).size == 0
+    row = dict(chem_scale=4., gap_scale=2., gait=True, frequency_hz=[1.9, None, 1.8], gap_s=.5, n_v1=7, n_v5=3, n_v20=1, n_i001=1, n_i005=1, pr_v=4.7, pr_i=1.1, top_indicator=[['RMDR', .07]])
+    bs.print_gain_table([row])
+    assert '    4 x 2' in capsys.readouterr().out
+
+
 def test_participation_ratio_counts_equal_cells_and_one_dominant_cell():
     assert bs.participation_ratio([1., 1., 1., 1.]) == pytest.approx(4.) and bs.participation_ratio([10., 0., 0., 0.]) == pytest.approx(1.)
     assert 1. < bs.participation_ratio([10., 1., 1., 1.]) < 2.
