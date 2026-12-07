@@ -103,6 +103,20 @@ def fitness(flags, total, n_rel, n_v5):
     return 10. - 2.*passed + .05*min(total if total is not None else 20., 20.)
 
 
+def wave_lag(q, dt, active_fraction=.25):
+    """Mean phase difference (rad) between neighbouring active joints at the dominant body frequency, and the number of active joints; joint index 10 is the head end. Positive = the phase increases with the
+    joint index, i.e. the wave travels from the head towards the tail (forward locomotion); near zero = a standing wave."""
+    x = np.asarray(q, float)
+    x = x - x.mean(axis=0)
+    spec = np.fft.rfft(x, axis=0)
+    k = int(np.argmax(np.abs(spec[1:]).sum(axis=1))) + 1
+    amp, phase = np.abs(spec[k]), np.angle(spec[k])
+    idx = np.flatnonzero(amp > active_fraction*amp.max())
+    if len(idx) < 2:
+        return 0., len(idx)
+    return float(np.angle(np.exp(1j*np.diff(phase[idx]))).mean()), int(len(idx))
+
+
 def release_range(vmin, vmax, threshold, slope):
     """Range of release = sigmoid((V - threshold)/slope) between the voltage extremes (monotone in V)."""
     f = lambda v: 1./(1. + np.exp(-(v - threshold)/slope))
@@ -137,6 +151,9 @@ def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH):
         try:
             m = bc.metrics(dict(dense_time_s=t, dense_joints=q[i], dense_position=pos[i], dense_heading=head[i]), protocol)
             row.update(flags=[bool(w['passed']) for w in m['on']], total=float(m['total']), frequency_hz=[w['frequency_hz'] for w in m['on']], gap_s=[max(w['maximum_interpeak_gap_s']) for w in m['on']])
+            a, b = protocol.windows()[0][-1]
+            lag, n_joints = wave_lag(q[i][(t >= a) & (t < b)], gf.DT)
+            row.update(speed_bl_s=m['on'][-1]['propulsion'].get('speed_BL_s'), lag_rad=lag, n_wave_joints=n_joints)
         except ValueError as e:
             row.update(flags=None, total=None, error=str(e))
         row['fitness'] = fitness(row['flags'], row['total'], row['n_rel'], row['n_v5'])
@@ -238,6 +255,8 @@ def describe(env, layout, a):
     rows = evaluate(env, run, chunk, protocol, layout, [neutral()] + [found[w] for w in wanted], size=16)
     for name, r in zip(names, rows):
         print('== %s: gait windows %s, cells with release range above 0.1: %d, voltage range above 5 mV: %d, participation ratio %.1f' % (name, r['flags'], r['n_rel'], r['n_v5'], r['pr_v']))
+        print('   wave: mean phase difference between neighbouring active joints %+.2f rad over %d joints (positive = head-to-tail wave, near 0 = standing wave); forward speed %s BL/s' % (
+            r.get('lag_rad', float('nan')), r.get('n_wave_joints', 0), r.get('speed_bl_s')))
         print('   ' + ', '.join('%s %.2f/%.0f' % tuple(c) for c in r['top_cells']))
     return 0
 

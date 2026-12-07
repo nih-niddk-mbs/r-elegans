@@ -66,3 +66,17 @@ def test_fitness_orders_gait_failures_above_every_gait_passing_candidate_and_rew
 def test_release_range_follows_the_voltage_extremes_through_the_sigmoid():
     r = be.release_range(np.array([-80., -30.]), np.array([-20., -30.]), np.array([-40., -40.]), np.array([5., 5.]))
     assert r[0] > .95 and r[1] == 0.
+
+
+def test_wave_lag_is_positive_for_a_head_to_tail_wave_negative_for_the_reverse_and_zero_for_a_standing_wave():
+    t = np.arange(0, 10, .02)[:, None]
+    j = np.arange(11)[None, :]
+    forward = np.cos(2*np.pi*1.8*t + .4*j)          # phase increases with the joint index: travels from head (10) towards tail (0)
+    backward = np.cos(2*np.pi*1.8*t - .4*j)
+    standing = np.cos(2*np.pi*1.8*t) + 0*j
+    lag, n = be.wave_lag(forward, .02)
+    assert lag == pytest.approx(.4, abs=.02) and n == 11
+    assert be.wave_lag(backward, .02)[0] == pytest.approx(-.4, abs=.02)
+    assert abs(be.wave_lag(standing, .02)[0]) < .02
+    middle = np.where((j >= 4) & (j <= 8), standing, 0.01*standing)
+    assert be.wave_lag(middle, .02)[1] == 5
