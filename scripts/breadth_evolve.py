@@ -17,13 +17,13 @@ from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
-import re
 import sys
 import time
 
 import numpy as np
 
 from r_elegans import behavior_control as bc
+from r_elegans.neuron_groups import classify
 from scripts import breadth_survey as bs
 from scripts import peptide_evolve as pe
 from scripts import peptide_scan as ps
@@ -35,10 +35,6 @@ DIMS = (tuple(('blk_%s%s' % (post, pre), .25, 64.) for post in GROUPS for pre in
         + tuple(('dens_' + c, 1./KNOB, KNOB) for c in CHANNELS) + tuple(('exc_' + g, 1./KNOB, KNOB) for g in GROUPS))
 BATCH = 64
 WINDOW_START = 20.
-SENSORY = ('AWA', 'AWB', 'AWC', 'ASE', 'ASG', 'ASH', 'ASI', 'ASJ', 'ASK', 'ADF', 'ADL', 'AFD', 'BAG', 'URX', 'AQR', 'PQR', 'FLP', 'PVD', 'ALM', 'AVM', 'PLM', 'PVM', 'OLL', 'OLQ', 'IL1', 'IL2', 'CEP', 'ADE', 'PDE',
-           'PHA', 'PHB', 'PHC', 'AUA', 'URB', 'URY', 'SDQ', 'ALN', 'PLN')
-HEAD_MOTOR = ('RMD', 'SMD', 'SMB', 'RME', 'RMF', 'RMH', 'SIA', 'SIB', 'SAA', 'SAB', 'URA')
-PHARYNX = {'I1L', 'I1R', 'I2L', 'I2R', 'I3', 'I4', 'I5', 'I6', 'M1', 'M2L', 'M2R', 'M3L', 'M3R', 'M4', 'M5', 'MCL', 'MCR', 'MI', 'NSML', 'NSMR'}
 
 
 @dataclass(frozen=True)
@@ -67,23 +63,6 @@ class GaitTwo(bc.ControlProtocol):
 
     def windows(self):
         return [(30., 40.), (40., 50.)], [(30., 39.)]
-
-
-def classify(ids):
-    """Group code of every neuron: 0 sensory, 1 interneuron, 2 head motor, 3 body motor, 4 pharynx (no scaling)."""
-    out = []
-    for n in ids:
-        if re.fullmatch(r'(DA|DB|VA|VB|DD|VD|AS|VC)\d+', n):
-            out.append(3)
-        elif n in PHARYNX:
-            out.append(4)
-        elif n.startswith(HEAD_MOTOR):
-            out.append(2)
-        elif n.startswith(SENSORY):
-            out.append(0)
-        else:
-            out.append(1)
-    return np.array(out)
 
 
 class Layout:
