@@ -80,3 +80,19 @@ def test_wave_lag_is_positive_for_a_head_to_tail_wave_negative_for_the_reverse_a
     assert abs(be.wave_lag(standing, .02)[0]) < .02
     middle = np.where((j >= 4) & (j <= 8), standing, 0.01*standing)
     assert be.wave_lag(middle, .02)[1] == 5
+
+
+def test_wave_flux_is_positive_for_a_head_to_tail_wave_negative_for_the_reverse_and_zero_for_a_standing_wave():
+    t = np.arange(0, 10, .02)[:, None]
+    j = np.arange(11)[None, :]
+    step = 2*np.pi/11
+    forward, amp = be.wave_flux(.15*np.cos(2*np.pi*1.8*t + step*j), .02)
+    assert amp == pytest.approx(.15, rel=.01) and forward == pytest.approx(.15**2*np.sin(step), rel=.02)
+    assert be.wave_flux(.15*np.cos(2*np.pi*1.8*t - step*j), .02)[0] == pytest.approx(-forward, rel=.02)
+    assert abs(be.wave_flux(.15*np.cos(2*np.pi*1.8*t) + 0*j, .02)[0]) < 1e-6
+
+
+def test_wave_fitness_ranks_gait_passers_by_the_weaker_window_flux_and_keeps_failures_above_them():
+    good, weak, backward = (be.wave_fitness([True, True], 1., f) for f in ([.0125, .03], [.0125, .002], [-.01, -.02]))
+    assert good == -1. and good < weak < 0 < backward <= 1.
+    assert be.wave_fitness([True, False], 2., [.05, .05]) > 5 > backward

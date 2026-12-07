@@ -117,14 +117,35 @@ def wave_lag(q, dt, active_fraction=.25):
     return float(np.angle(np.exp(1j*np.diff(phase[idx]))).mean()), int(len(idx))
 
 
+FLUX_TARGET = .0125     # rad^2: amplitude 0.15 rad with a one-wavelength head-to-tail wave (about 0.57 rad per joint) gives 0.15^2 sin(0.57)
+
+
+def wave_flux(q, dt):
+    """Forward wave flux (rad^2) and mean amplitude (rad) of the joint oscillation at the dominant body frequency: the mean over neighbouring joint pairs of a_j a_(j+1) sin(phase_(j+1) - phase_j).
+    Positive = head-to-tail wave (as in `wave_lag`); a standing wave gives about 0; about 0.54 amplitude^2 for one wavelength on the body."""
+    x = np.asarray(q, float)
+    x = x - x.mean(axis=0)
+    spec = np.fft.rfft(x, axis=0)
+    k = int(np.argmax(np.abs(spec[1:]).sum(axis=1))) + 1
+    z = spec[k]*2./len(x)
+    return float(np.imag(np.conj(z[:-1])*z[1:]).mean()), float(np.abs(z).mean())
+
+
+def wave_fitness(flags, total, fluxes):
+    """Lower is better: among gait-passing candidates minus the weaker window's wave flux relative to FLUX_TARGET (clipped to -1..2); failures as in `fitness`."""
+    if flags is not None and all(flags):
+        return -float(np.clip(min(fluxes)/FLUX_TARGET, -1., 2.))
+    return fitness(flags, total, 0, 0)
+
+
 def release_range(vmin, vmax, threshold, slope):
     """Range of release = sigmoid((V - threshold)/slope) between the voltage extremes (monotone in V)."""
     f = lambda v: 1./(1. + np.exp(-(v - threshold)/slope))
     return f(vmax) - f(vmin)
 
 
-def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH):
-    """Rows (gait flags, breadth measures, the most active cells, fitness) of the candidates, run in one batch padded to `size`."""
+def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH, objective='breadth'):
+    """Rows (gait flags, breadth and wave measures, the most active cells, fitness) of the candidates, run in one batch padded to `size`; objective 'wave' ranks gait-passers by forward wave flux."""
     import jax.numpy as jnp
     from scripts import benchmark_gpu_rollout as bg
     from scripts import gradient_fit as gf
@@ -154,9 +175,12 @@ def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH):
             a, b = protocol.windows()[0][-1]
             lag, n_joints = wave_lag(q[i][(t >= a) & (t < b)], gf.DT)
             row.update(speed_bl_s=m['on'][-1]['propulsion'].get('speed_BL_s'), lag_rad=lag, n_wave_joints=n_joints)
+            flux = [wave_flux(q[i][(t >= a) & (t < b)], gf.DT) for a, b in protocol.windows()[0]]
+            row.update(flux=[f for f, _ in flux], amp_rad=[x for _, x in flux])
         except ValueError as e:
             row.update(flags=None, total=None, error=str(e))
-        row['fitness'] = fitness(row['flags'], row['total'], row['n_rel'], row['n_v5'])
+        row['fitness'] = (wave_fitness(row['flags'], row['total'], row.get('flux', [0.])) if objective == 'wave'
+                          else fitness(row['flags'], row['total'], row['n_rel'], row['n_v5']))
         rows.append(row)
     return rows
 
@@ -210,7 +234,7 @@ def evolve(env, layout, a):
         rng = np.random.default_rng([a.seed, a.shard, st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
         vals = [ps.decode(u, DIMS) for u in x]
-        rows = evaluate(env, run, chunk, protocol, layout, vals)
+        rows = evaluate(env, run, chunk, protocol, layout, vals, objective=a.objective)
         for i, r in enumerate(rows):
             r.update(id='e%dg%03di%02d' % (a.shard, st['gen'], i), shard=a.shard, gen=st['gen'])
         ps.write_lines(a.out_dir/('evo-s%d-g%04d.jsonl' % (a.shard, st['gen'])), rows)
@@ -218,8 +242,9 @@ def evolve(env, layout, a):
         cma.tell(x, f)
         passers = [r for r in rows if r['flags'] is not None and all(r['flags'])]
         st.update(best=float(min(st['best'], f.min())), gen=st['gen'] + 1, elapsed=st['elapsed'] + time.time() - t0)
-        print('shard %d gen %d %.0fs (elapsed %.2f h): best %.3f, gait passers %d, max n_rel among passers %s, sigma %.3f' % (
-            a.shard, st['gen'] - 1, time.time() - t0, st['elapsed']/3600., st['best'], len(passers), max([r['n_rel'] for r in passers]) if passers else '-', cma.sigma), flush=True)
+        print('shard %d gen %d %.0fs (elapsed %.2f h): best %.3f, gait passers %d, max n_rel among passers %s, max weaker-window flux %s rad^2 (target %.4f), sigma %.3f' % (
+            a.shard, st['gen'] - 1, time.time() - t0, st['elapsed']/3600., st['best'], len(passers), max([r['n_rel'] for r in passers]) if passers else '-',
+            '%.5f' % max(min(r['flux']) for r in passers) if passers else '-', FLUX_TARGET, cma.sigma), flush=True)
         st['cma'] = cma.to_dict()
         state_path.write_text(json.dumps(st))
     final_validation(env, layout, a)
@@ -234,7 +259,7 @@ def final_validation(env, layout, a, count=32):
         return
     protocol = GaitFull()
     run, chunk = make_run(env, protocol)
-    out = evaluate(env, run, chunk, protocol, layout, [r['values'] for r in top], size=count)
+    out = evaluate(env, run, chunk, protocol, layout, [r['values'] for r in top], size=count, objective=a.objective)
     for r, o in zip(top, out):
         o.update(id=r['id'], search_fitness=r['fitness'], search_n_rel=r['n_rel'])
     (a.out_dir/('final-s%d.json' % a.shard)).write_text(json.dumps(out))
@@ -255,8 +280,9 @@ def describe(env, layout, a):
     rows = evaluate(env, run, chunk, protocol, layout, [neutral()] + [found[w] for w in wanted], size=16)
     for name, r in zip(names, rows):
         print('== %s: gait windows %s, cells with release range above 0.1: %d, voltage range above 5 mV: %d, participation ratio %.1f' % (name, r['flags'], r['n_rel'], r['n_v5'], r['pr_v']))
-        print('   wave: mean phase difference between neighbouring active joints %+.2f rad over %d joints (positive = head-to-tail wave, near 0 = standing wave); forward speed %s BL/s' % (
-            r.get('lag_rad', float('nan')), r.get('n_wave_joints', 0), r.get('speed_bl_s')))
+        print('   wave: mean phase difference between neighbouring active joints %+.2f rad over %d joints (positive = head-to-tail wave, near 0 = standing wave); forward speed %s BL/s; wave flux %s rad^2, mean joint amplitude %s rad' % (
+            r.get('lag_rad', float('nan')), r.get('n_wave_joints', 0), r.get('speed_bl_s'),
+            ['%.5f' % f for f in r.get('flux', [])], ['%.3f' % x for x in r.get('amp_rad', [])]))
         print('   ' + ', '.join('%s %.2f/%.0f' % tuple(c) for c in r['top_cells']))
     return 0
 
@@ -273,7 +299,9 @@ def print_summary(out_dir):
         print('gait-passing candidates: n_rel (cells with release range above 0.1) min/median/90%%/max %d %d %d %d; n_v5 %d %d %d %d; with n_rel >= 10/20/40: %d/%d/%d' % (
             n.min(), np.median(n), np.percentile(n, 90), n.max(), v.min(), np.median(v), np.percentile(v, 90), v.max(), (n >= 10).sum(), (n >= 20).sum(), (n >= 40).sum()))
     for r in sorted(passers, key=lambda r: r['fitness'])[:10]:
-        print('%.3f %s n_rel %d n_v5 %d PR_v %.1f gaps %s | %s' % (r['fitness'], r['id'], r['n_rel'], r['n_v5'], r['pr_v'], ['%.2f' % g for g in r['gap_s']], json.dumps({k: round(x, 3) for k, x in r['values'].items()})))
+        print('%.3f %s n_rel %d n_v5 %d PR_v %.1f gaps %s flux %s amp %s lag %+.2f | %s' % (
+            r['fitness'], r['id'], r['n_rel'], r['n_v5'], r['pr_v'], ['%.2f' % g for g in r['gap_s']], ['%.5f' % f for f in r.get('flux', [])],
+            ['%.3f' % x for x in r.get('amp_rad', [])], r.get('lag_rad', float('nan')), json.dumps({k: round(x, 3) for k, x in r['values'].items()})))
     for path in sorted(Path(out_dir).glob('final-s*.json')):
         fin = json.loads(path.read_text())
         keep = [o for o in fin if o['flags'] and all(o['flags'])]
@@ -288,6 +316,7 @@ def main():
     p.add_argument('--shard', type=int, default=0)
     p.add_argument('--seed', type=int, default=203)
     p.add_argument('--sigma0', type=float, default=.15)
+    p.add_argument('--objective', choices=('breadth', 'wave'), default='breadth')
     p.add_argument('--smoke', action='store_true')
     p.add_argument('--describe', help='comma-separated candidate ids: re-run them (and the parent) for 90 s and print the cells that modulate their release')
     p.add_argument('--summary', action='store_true')
