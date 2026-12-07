@@ -33,6 +33,7 @@ CHANNELS = ('CCA1', 'EGL36', 'IRK', 'KCNL', 'NCA', 'SHK1', 'SHL1')
 KNOB = 1.43
 DIMS = (tuple(('blk_%s%s' % (post, pre), .25, 64.) for post in GROUPS for pre in GROUPS) + (('gap_gain', .5, 16.),)
         + tuple(('dens_' + c, 1./KNOB, KNOB) for c in CHANNELS) + tuple(('exc_' + g, 1./KNOB, KNOB) for g in GROUPS))
+PROPRIO_DIMS = (('prop_B', 1., 1000.),)      # multiplier of the body-bend input to the B-type motor neurons (sensory gain index 1); E209
 BATCH = 64
 WINDOW_START = 20.
 
@@ -153,7 +154,9 @@ def evaluate(env, run, chunk, protocol, layout, values_list, size=BATCH, objecti
     padded = list(values_list) + [values_list[-1]]*(size - len(values_list))
     params = bg.stack_trees([env['apply'](env['params0'], layout.vector(v), env['jspec']) for v in padded])
     state = bg.broadcast_tree(run.start_state(), size)
-    gains = jnp.broadcast_to(jnp.asarray(env['gains']), (size, 3))
+    gains = np.tile(np.asarray(env['gains'], dtype=float), (size, 1))
+    gains[:, 1] *= [v.get('prop_B', 1.) for v in padded]
+    gains = jnp.asarray(gains)
     parts = []
     for _ in range(int(round(protocol.duration/(gf.CHUNK*gf.DT)))):
         state, o = chunk(state, params, gains)
@@ -192,8 +195,8 @@ def make_run(env, protocol):
     return run, bs.survey_chunk(run.liquid_step)
 
 
-def neutral():
-    return {name: 1. for name, _, _ in DIMS}
+def neutral(dims=DIMS):
+    return {name: 1. for name, _, _ in dims}
 
 
 def smoke(env, layout, seed):
@@ -210,16 +213,19 @@ def smoke(env, layout, seed):
     return 0 if ok else 2
 
 
-def start_mean(shard):
-    """Unit-cube start: shard 0 at the parent, other shards at stronger coupling (block scales 8, gap gain 2)."""
-    vals = neutral()
+def start_mean(shard, dims=DIMS):
+    """Unit-cube start: shard 0 at the parent, other shards at stronger coupling (block scales 8, gap gain 2); with the proprioceptive coordinate every shard starts at multiplier 10."""
+    vals = neutral(dims)
     if shard % 2:
-        vals.update({n: 8. for n, _, _ in DIMS if n.startswith('blk_')}, gap_gain=2.)
-    return np.array(ps.encode(vals, DIMS))
+        vals.update({n: 8. for n, _, _ in dims if n.startswith('blk_')}, gap_gain=2.)
+    if 'prop_B' in vals:
+        vals['prop_B'] = 10.
+    return np.array(ps.encode(vals, dims))
 
 
 def evolve(env, layout, a):
     protocol = GaitTwo()
+    dims = DIMS + PROPRIO_DIMS if a.proprio else DIMS
     run, chunk = make_run(env, protocol)
     state_path = a.out_dir/('evo-s%d.json' % a.shard)
     if state_path.exists():
@@ -227,13 +233,13 @@ def evolve(env, layout, a):
         cma = pe.CMA.from_dict(st['cma'])
     else:
         st = dict(elapsed=0., gen=0, best=1e9)
-        cma = pe.CMA(start_mean(a.shard), a.sigma0, BATCH)
+        cma = pe.CMA(start_mean(a.shard, dims), a.sigma0, BATCH)
     budget = a.hours*3600.
     while st['elapsed'] < budget:
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
-        vals = [ps.decode(u, DIMS) for u in x]
+        vals = [ps.decode(u, dims) for u in x]
         rows = evaluate(env, run, chunk, protocol, layout, vals, objective=a.objective)
         for i, r in enumerate(rows):
             r.update(id='e%dg%03di%02d' % (a.shard, st['gen'], i), shard=a.shard, gen=st['gen'])
@@ -306,6 +312,10 @@ def print_summary(out_dir):
         fin = json.loads(path.read_text())
         keep = [o for o in fin if o['flags'] and all(o['flags'])]
         print('%s: %d of %d keep the gait for 90 s; n_rel of the kept: %s; ids %s' % (path.name, len(keep), len(fin), sorted([o['n_rel'] for o in keep], reverse=True)[:10], [o['id'] for o in keep[:5]]))
+        for o in sorted(keep, key=lambda o: o['fitness'])[:5]:
+            print('   validated %s: flux %s rad^2, amplitude %s rad, lag %+.2f rad, speed %s BL/s, prop_B %s' % (
+                o['id'], ['%.5f' % f for f in o.get('flux', [])], ['%.3f' % x for x in o.get('amp_rad', [])], o.get('lag_rad', float('nan')),
+                o.get('speed_bl_s'), o['values'].get('prop_B', 1.)))
 
 
 def main():
@@ -317,6 +327,7 @@ def main():
     p.add_argument('--seed', type=int, default=203)
     p.add_argument('--sigma0', type=float, default=.15)
     p.add_argument('--objective', choices=('breadth', 'wave'), default='breadth')
+    p.add_argument('--proprio', action='store_true', help='add the coordinate prop_B (1 to 1000): gain of the body-bend input to the B-type motor neurons')
     p.add_argument('--smoke', action='store_true')
     p.add_argument('--describe', help='comma-separated candidate ids: re-run them (and the parent) for 90 s and print the cells that modulate their release')
     p.add_argument('--summary', action='store_true')
@@ -328,6 +339,7 @@ def main():
     from scripts import benchmark_gpu_rollout as bg
     env = bg.setup(a.run_dir)
     layout = Layout(env['masks'])
+    print('sensory gain multipliers of the run (chemical, B bend, DVA): %s' % np.asarray(env['gains'], float).tolist(), flush=True)
     print('groups (sensory, interneuron, head motor, body motor, pharynx): %s; %d chemical edges, %d channel entries (%d free of RMD), %d gap pairs' % (
         np.bincount(layout.group, minlength=5).tolist(), len(layout.block), len(layout.free), int(layout.free.sum()), layout.n_gap), flush=True)
     if a.smoke:

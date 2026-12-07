@@ -96,3 +96,20 @@ def test_wave_fitness_ranks_gait_passers_by_the_weaker_window_flux_and_keeps_fai
     good, weak, backward = (be.wave_fitness([True, True], 1., f) for f in ([.0125, .03], [.0125, .002], [-.01, -.02]))
     assert good == -1. and good < weak < 0 < backward <= 1.
     assert be.wave_fitness([True, False], 2., [.05, .05]) > 5 > backward
+
+
+def test_proprioceptive_coordinate_extends_the_space_and_starts_at_multiplier_ten():
+    dims = be.DIMS + be.PROPRIO_DIMS
+    assert len(dims) == 29 and be.neutral(dims)["prop_B"] == 1.
+    start = be.start_mean(0, dims)
+    assert start.shape == (29,) and ps.decode(start, dims)["prop_B"] == pytest.approx(10., rel=1e-9)
+    assert np.allclose(start[:28], be.start_mean(0)) and be.start_mean(0).shape == (28,)
+
+
+def test_summary_prints_the_validated_wave_measures(tmp_path, capsys):
+    row = dict(id="e0g001i02", flags=[True, True, True], n_rel=3, n_v5=2, pr_v=5., fitness=-.4, flux=[.005, .006, .007], amp_rad=[.1, .1, .1],
+               lag_rad=.3, speed_bl_s=.02, values={"prop_B": 12.})
+    (tmp_path / "final-s0.json").write_text(__import__("json").dumps([row]))
+    be.print_summary(tmp_path)
+    out = capsys.readouterr().out
+    assert "flux [\x270.00500\x27, \x270.00600\x27, \x270.00700\x27]" in out and "prop_B 12.0" in out and "speed 0.02 BL/s" in out
