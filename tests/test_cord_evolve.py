@@ -50,3 +50,11 @@ def test_window_score_needs_a_rhythm_before_the_lag_counts_and_fitness_is_the_wo
     assert ce.window_score(s(2e-3, 0.)) == pytest.approx(-1.) and ce.window_score(s(2e-3, -.5)) == pytest.approx(0.)
     assert ce.window_score(s(1e-4, 0.)) > ce.window_score(s(2e-3, 0.)) and ce.window_score(None) == 2.
     assert ce.cord_fitness([s(2e-3, .5), s(2e-3, 0.)]) == pytest.approx(-1.) and ce.cord_fitness([s(2e-3, .5), None]) == 2.
+
+
+def test_b_cell_activity_gives_a_graded_score_before_any_body_rhythm():
+    dead = dict(band_power=1e-40, lag_proxy=0.)
+    assert ce.window_score(dead, 0.) == pytest.approx(0.)
+    assert ce.window_score(dead, 5.) == pytest.approx(-.5) and ce.window_score(dead, .5) < ce.window_score(dead, .01) < 0
+    assert ce.window_score(dict(band_power=2e-3, lag_proxy=.5), 5.) == pytest.approx(-2.5)
+    assert ce.cord_fitness([dead, dead], [5., .01]) == pytest.approx(ce.window_score(dead, .01))

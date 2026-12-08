@@ -3,11 +3,11 @@
 Target mechanism (user, 2026-11-14 and the literature): AVB drives the B-type motor neurons, whose coupling and proprioception make and propagate the bends along the body; the head oscillator of the E146 parent is not the generator.
 Preparation: the head circuit (group H: head motor neurons including RMDL/RMDR and SMD) is silenced by an imposed inhibitory conductance (1 nS, reversal -80 mV; `--no-silence` runs the intact network); everything else is the parent
 (E146 best on the E134 base, no cue) started from the saved gait state. Coordinates (17, log scale): chemical strength of the blocks B<-B, B<-I (includes AVB), B<-H, B<-S, I<-B, H<-B (x1/4 to x64); gap junctions between B cells and between B and
-interneurons (x1/2 to x16); the densities of the seven channels CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1 in B cells only and an overall B excitability scale (x1/2 to x2); and prop_B, the gain of the body-bend input to the B cells (x1 to x1000).
+interneurons (x1/2 to x16); the densities of the seven channels CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1 in B cells only and an overall B excitability scale (x1/4 to x4); and prop_B, the gain of the body-bend input to the B cells (x1 to x1000).
 Measures per 10 s window, in the body band 0.5-4 Hz: power P of the joints at the in-band peak, flux/power L (mean sine of the phase lag between neighbouring joints; positive = head-to-tail; about 0.54 for one wavelength on the body).
-Score of a window: s1 = clip((log10 P + 9)/(log10 2e-3 + 9), 0, 1) (rhythm and amplitude: P = 1e-9 gives 0, P = 2e-3 = amplitude 0.063 rad rms gives 1), s2 = clip(L/0.5, -1, 1); fitness = -(s1 + s1 s2), worst window of two (30-40 and 40-50 s);
-a non-finite window scores +2. Lower is better, range -2 to 2. The lag only counts when there is a rhythm. After the time allowance each shard re-runs its best 32 candidates for 90 s (windows 30-40, 60-70, 80-90 s); the allowance ends the search, not the validation.
-Modes: `--scan` (one batch of 56: prop_B x blk_BB x gap_BB, no search), the search (default; `--hours`, `--shard`), `--summary`. Nothing here qualifies a checkpoint; the H1.2 gait gate, start/stop and the body-wide claims are not tested.
+Score of a window: s0 = clip((log10 R + 3)/(log10 5 + 3), 0, 1) with R the largest voltage range of any B cell (mV; 1e-3 mV gives 0, 5 mV gives 1: any sustained B-cell dynamics), s1 = clip((log10 P + 9)/(log10 2e-3 + 9), 0, 1) (rhythm and amplitude: P = 1e-9 gives 0, P = 2e-3 = amplitude 0.063 rad rms gives 1), s2 = clip(L/0.5, -1, 1); fitness = -(0.5 s0 + s1 + s1 s2), worst window of two (30-40 and 40-50 s);
+a non-finite window scores +2. Lower is better, range -2.5 to 2. The lag only counts when there is a rhythm. After the time allowance each shard re-runs its best 32 candidates for 90 s (windows 30-40, 60-70, 80-90 s); the allowance ends the search, not the validation.
+Modes: `--scan` (one batch of 40: prop_B x blk_BI x exc_B, no search), the search (default; `--hours`, `--shard`), `--summary`. Nothing here qualifies a checkpoint; the H1.2 gait gate, start/stop and the body-wide claims are not tested.
 """
 import argparse
 import json
@@ -26,7 +26,7 @@ from scripts import peptide_evolve as pe
 from scripts import peptide_scan as ps
 from scripts import wave_sensitivity as ws
 
-KNOB = 2.
+KNOB = 4.
 BLOCKS = {'blk_BB': 15, 'blk_BI': 13, 'blk_BH': 14, 'blk_BS': 12, 'blk_IB': 7, 'blk_HB': 11}     # post*4 + pre with the group order S, I, H, B
 DIMS = (tuple((n, .25, 64.) for n in BLOCKS) + (('gap_BB', .5, 16.), ('gap_BI', .5, 16.)) + tuple(('bdens_' + c, 1./KNOB, KNOB) for c in be.CHANNELS)
         + (('exc_B', 1./KNOB, KNOB), ('prop_B', 1., 1000.)))
@@ -65,17 +65,19 @@ class CordLayout:
         return np.concatenate([dens, blocks[self.block], gaps])
 
 
-def window_score(s):
-    """-(s1 + s1 s2) of one window summary (`wave_sensitivity.spectral_summary`); +2 for a non-finite window."""
+def window_score(s, b_range=0.):
+    """-(0.5 s0 + s1 + s1 s2) of one window: s0 = any B-cell voltage swing (largest range, 1e-3 mV to 5 mV), s1 = body rhythm power, s2 = phase lag (see the module docstring); +2 for a non-finite window."""
     if s is None:
         return 2.
+    s0 = float(np.clip((math.log10(max(b_range, 1e-9)) + 3.)/(math.log10(5.) + 3.), 0., 1.))
     s1 = float(np.clip((math.log10(max(s['band_power'], 1e-30)) - math.log10(P_FLOOR))/(math.log10(P_TARGET) - math.log10(P_FLOOR)), 0., 1.))
     s2 = float(np.clip(s['lag_proxy']/.5, -1., 1.))
-    return -(s1 + s1*s2)
+    return -(.5*s0 + s1 + s1*s2)
 
 
-def cord_fitness(summaries):
-    return max(window_score(s) for s in summaries)
+def cord_fitness(summaries, b_ranges=None):
+    b_ranges = b_ranges if b_ranges is not None else [0.]*len(summaries)
+    return max(window_score(s, b) for s, b in zip(summaries, b_ranges))
 
 
 def neutral():
@@ -131,8 +133,9 @@ def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH)
             w = q[i][int(round(a/gf.DT)):int(round(b/gf.DT))]
             rng = vmax[i][int(round(a/length)):int(round(b/length))].max(axis=0) - vmin[i][int(round(a/length)):int(round(b/length))].min(axis=0)
             summary = ws.spectral_summary(w) if np.isfinite(w).all() else None
-            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum())))
-        rows.append(dict(values=values, windows=wins, fitness=cord_fitness([w['summary'] for w in wins])))
+            b_max = float(rng[layout.group == 3].max())
+            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max))
+        rows.append(dict(values=values, windows=wins, fitness=cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
     return rows
 
 
@@ -140,20 +143,21 @@ def describe_row(r):
     cells = []
     for w in r['windows']:
         s = w['summary']
-        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5']))
+        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan'))))
     return ' | '.join(cells)
 
 
 def scan(env, layout, a):
     run, chunk = make_run(env, layout, not a.no_silence)
-    grid = [dict(neutral(), prop_B=p, blk_BB=b, gap_BB=g) for p in (1., 3., 10., 30., 100., 300., 1000.) for b in (1., 4., 16., 64.) for g in (1., 4.)]
+    grid = [dict(neutral(), prop_B=p, blk_BI=b, exc_B=e) for p in (1., 100.) for b in (1., 4., 16., 64.) for e in (.25, .5, 1., 2., 4.)]
     rows = evaluate(env, run, chunk, layout, grid, 50., SEARCH_WINDOWS)
     for r in rows:
         v = r['values']
-        print('prop_B %6.0f blk_BB %3.0f gap_BB %2.0f: fitness %+.3f | %s' % (v['prop_B'], v['blk_BB'], v['gap_BB'], r['fitness'], describe_row(r)), flush=True)
+        print('prop_B %6.0f blk_BI %3.0f exc_B %5.2f: fitness %+.3f | %s' % (v['prop_B'], v['blk_BI'], v['exc_B'], r['fitness'], describe_row(r)), flush=True)
     best = min(rows, key=lambda r: r['fitness'])
-    print('SCAN: best fitness %+.3f at %s; %d of %d candidates have power above 1e-6 in both windows' % (
-        best['fitness'], {k: best['values'][k] for k in ('prop_B', 'blk_BB', 'gap_BB')}, sum(1 for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])), len(rows)))
+    print('SCAN: best fitness %+.3f at %s; %d of %d candidates have power above 1e-6 in both windows; largest B-cell voltage range %.3g mV' % (
+        best['fitness'], {k: best['values'][k] for k in ('prop_B', 'blk_BI', 'exc_B')}, sum(1 for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])), len(rows),
+        max(w['b_range_max'] for r in rows for w in r['windows'])))
     (a.out_dir/('scan%s.json' % ('-intact' if a.no_silence else ''))).write_text(json.dumps(rows))
     return 0
 
