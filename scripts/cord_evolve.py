@@ -1,0 +1,244 @@
+"""E215: cord-only search for a segmental rhythm with a head-to-tail phase lag.
+
+Target mechanism (user, 2026-11-14 and the literature): AVB drives the B-type motor neurons, whose coupling and proprioception make and propagate the bends along the body; the head oscillator of the E146 parent is not the generator.
+Preparation: the head circuit (group H: head motor neurons including RMDL/RMDR and SMD) is silenced by an imposed inhibitory conductance (1 nS, reversal -80 mV; `--no-silence` runs the intact network); everything else is the parent
+(E146 best on the E134 base, no cue) started from the saved gait state. Coordinates (17, log scale): chemical strength of the blocks B<-B, B<-I (includes AVB), B<-H, B<-S, I<-B, H<-B (x1/4 to x64); gap junctions between B cells and between B and
+interneurons (x1/2 to x16); the densities of the seven channels CCA1, EGL36, IRK, KCNL, NCA, SHK1, SHL1 in B cells only and an overall B excitability scale (x1/2 to x2); and prop_B, the gain of the body-bend input to the B cells (x1 to x1000).
+Measures per 10 s window, in the body band 0.5-4 Hz: power P of the joints at the in-band peak, flux/power L (mean sine of the phase lag between neighbouring joints; positive = head-to-tail; about 0.54 for one wavelength on the body).
+Score of a window: s1 = clip((log10 P + 9)/(log10 2e-3 + 9), 0, 1) (rhythm and amplitude: P = 1e-9 gives 0, P = 2e-3 = amplitude 0.063 rad rms gives 1), s2 = clip(L/0.5, -1, 1); fitness = -(s1 + s1 s2), worst window of two (30-40 and 40-50 s);
+a non-finite window scores +2. Lower is better, range -2 to 2. The lag only counts when there is a rhythm. After the time allowance each shard re-runs its best 32 candidates for 90 s (windows 30-40, 60-70, 80-90 s); the allowance ends the search, not the validation.
+Modes: `--scan` (one batch of 56: prop_B x blk_BB x gap_BB, no search), the search (default; `--hours`, `--shard`), `--summary`. Nothing here qualifies a checkpoint; the H1.2 gait gate, start/stop and the body-wide claims are not tested.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+from scripts import benchmark_gpu_rollout as bg
+from scripts import breadth_evolve as be
+from scripts import breadth_survey as bs
+from scripts import gradient_fit as gf
+from scripts import peptide_evolve as pe
+from scripts import peptide_scan as ps
+from scripts import wave_sensitivity as ws
+
+KNOB = 2.
+BLOCKS = {'blk_BB': 15, 'blk_BI': 13, 'blk_BH': 14, 'blk_BS': 12, 'blk_IB': 7, 'blk_HB': 11}     # post*4 + pre with the group order S, I, H, B
+DIMS = (tuple((n, .25, 64.) for n in BLOCKS) + (('gap_BB', .5, 16.), ('gap_BI', .5, 16.)) + tuple(('bdens_' + c, 1./KNOB, KNOB) for c in be.CHANNELS)
+        + (('exc_B', 1./KNOB, KNOB), ('prop_B', 1., 1000.)))
+BATCH = 64
+SEARCH_WINDOWS = ((30., 40.), (40., 50.))
+FINAL_WINDOWS = ((30., 40.), (60., 70.), (80., 90.))
+P_FLOOR, P_TARGET = 1e-9, 2e-3
+SILENCE_NS, SILENCE_MV = 1., -80.
+
+
+class CordLayout:
+    """Maps the 17 coordinates to the joint-fit offset vector [channel densities | chemical edges | gap junctions]; densities only in B cells, gaps only B-B and B-interneuron."""
+
+    def __init__(self, masks):
+        from scripts import gait_sensitivity as gs
+        ids = list(masks['ids'])
+        group = be.classify(ids)
+        ci, ei = np.nonzero(masks['channels']), np.nonzero(masks['chemical'])
+        gi = np.nonzero(np.triu(np.asarray(masks['gap']), 1))
+        names = np.array([gs.CHANNEL_NAMES[c] for c in ci[1]])
+        self.channel_index = np.array([be.CHANNELS.index(n) if n in be.CHANNELS else -1 for n in names])
+        self.is_b = group[ci[0]] == 3
+        post, pre = group[ei[0]], group[ei[1]]
+        self.block = np.where((post < 4) & (pre < 4), post*4 + pre, 16)
+        gp, gq = group[gi[0]], group[gi[1]]
+        self.gap_kind = np.where((gp == 3) & (gq == 3), 1, np.where(((gp == 3) & (gq == 1)) | ((gp == 1) & (gq == 3)), 2, 0))
+        self.group = group
+
+    def vector(self, v):
+        chan = np.array([math.log(v['bdens_' + c]) for c in be.CHANNELS] + [0.])
+        dens = np.where(self.is_b, chan[self.channel_index] + math.log(v['exc_B']), 0.)
+        blocks = np.zeros(17)
+        for name, k in BLOCKS.items():
+            blocks[k] = math.log(v[name])
+        gaps = np.array([0., math.log(v['gap_BB']), math.log(v['gap_BI'])])[self.gap_kind]
+        return np.concatenate([dens, blocks[self.block], gaps])
+
+
+def window_score(s):
+    """-(s1 + s1 s2) of one window summary (`wave_sensitivity.spectral_summary`); +2 for a non-finite window."""
+    if s is None:
+        return 2.
+    s1 = float(np.clip((math.log10(max(s['band_power'], 1e-30)) - math.log10(P_FLOOR))/(math.log10(P_TARGET) - math.log10(P_FLOOR)), 0., 1.))
+    s2 = float(np.clip(s['lag_proxy']/.5, -1., 1.))
+    return -(s1 + s1*s2)
+
+
+def cord_fitness(summaries):
+    return max(window_score(s) for s in summaries)
+
+
+def neutral():
+    return {name: 1. for name, _, _ in DIMS}
+
+
+def start_mean(shard):
+    """Unit-cube start: shard 0 at the parent with the bend gain 10; odd shards with stronger coupling (B<-B x4, gap B-B x2) and bend gain 30."""
+    vals = dict(neutral(), prop_B=10.)
+    if shard % 2:
+        vals.update(blk_BB=4., gap_BB=2., prop_B=30.)
+    return np.array(ps.encode(vals, DIMS))
+
+
+def silence_probe(mask, g=SILENCE_NS, e=SILENCE_MV):
+    import jax.numpy as jnp
+    from r_elegans.brain.conductance_network import MembraneConductanceInput
+    m = jnp.asarray(mask, float)
+
+    def probe(t):
+        return MembraneConductanceInput(g*m, g*e*m)
+    return probe
+
+
+def make_run(env, layout, silence=True):
+    from r_elegans import behavior_control
+    from scripts import behavior_scoreboard as sb
+    probe = silence_probe(layout.group == 2) if silence else None
+    run = sb.make_run(dict(env['run_ctx'], world=behavior_control.bath_schedule(be.GaitFull())), .002, .1, 0., False, diagnostic_membrane=probe)
+    return run, bs.survey_chunk(run.liquid_step)
+
+
+def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH):
+    """Rows (per-window rhythm summary, B-cell activity, fitness) of the candidates, run in one batch padded to `size`."""
+    import jax.numpy as jnp
+    padded = list(values_list) + [values_list[-1]]*(size - len(values_list))
+    params = bg.stack_trees([env['apply'](env['params0'], layout.vector(v), env['jspec']) for v in padded])
+    gains = np.tile(np.asarray(env['gains'], float), (size, 1))
+    gains[:, 1] *= [v['prop_B'] for v in padded]
+    gains = jnp.asarray(gains)
+    state = bg.broadcast_tree(run.start_state(), size)
+    parts = []
+    for _ in range(int(round(seconds/(gf.CHUNK*gf.DT)))):
+        state, o = chunk(state, params, gains)
+        parts.append([np.asarray(x) for x in o])
+    q = np.concatenate([p[0] for p in parts], axis=1)
+    vmin, vmax = (np.stack([p[i] for p in parts], axis=1) for i in (3, 4))
+    length = gf.CHUNK*gf.DT
+    rows = []
+    for i, values in enumerate(values_list):
+        wins = []
+        for a, b in windows:
+            w = q[i][int(round(a/gf.DT)):int(round(b/gf.DT))]
+            rng = vmax[i][int(round(a/length)):int(round(b/length))].max(axis=0) - vmin[i][int(round(a/length)):int(round(b/length))].min(axis=0)
+            summary = ws.spectral_summary(w) if np.isfinite(w).all() else None
+            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum())))
+        rows.append(dict(values=values, windows=wins, fitness=cord_fitness([w['summary'] for w in wins])))
+    return rows
+
+
+def describe_row(r):
+    cells = []
+    for w in r['windows']:
+        s = w['summary']
+        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5']))
+    return ' | '.join(cells)
+
+
+def scan(env, layout, a):
+    run, chunk = make_run(env, layout, not a.no_silence)
+    grid = [dict(neutral(), prop_B=p, blk_BB=b, gap_BB=g) for p in (1., 3., 10., 30., 100., 300., 1000.) for b in (1., 4., 16., 64.) for g in (1., 4.)]
+    rows = evaluate(env, run, chunk, layout, grid, 50., SEARCH_WINDOWS)
+    for r in rows:
+        v = r['values']
+        print('prop_B %6.0f blk_BB %3.0f gap_BB %2.0f: fitness %+.3f | %s' % (v['prop_B'], v['blk_BB'], v['gap_BB'], r['fitness'], describe_row(r)), flush=True)
+    best = min(rows, key=lambda r: r['fitness'])
+    print('SCAN: best fitness %+.3f at %s; %d of %d candidates have power above 1e-6 in both windows' % (
+        best['fitness'], {k: best['values'][k] for k in ('prop_B', 'blk_BB', 'gap_BB')}, sum(1 for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])), len(rows)))
+    (a.out_dir/('scan%s.json' % ('-intact' if a.no_silence else ''))).write_text(json.dumps(rows))
+    return 0
+
+
+def evolve(env, layout, a):
+    run, chunk = make_run(env, layout, not a.no_silence)
+    state_path = a.out_dir/('evo-s%d.json' % a.shard)
+    if state_path.exists():
+        st = json.loads(state_path.read_text())
+        cma = pe.CMA.from_dict(st['cma'])
+    else:
+        st = dict(elapsed=0., gen=0, best=1e9)
+        cma = pe.CMA(start_mean(a.shard), a.sigma0, BATCH)
+    while st['elapsed'] < a.hours*3600.:
+        t0 = time.time()
+        rng = np.random.default_rng([a.seed, a.shard, st['gen']])
+        x = np.clip(cma.ask(rng), 0., 1.)
+        rows = evaluate(env, run, chunk, layout, [ps.decode(u, DIMS) for u in x], 50., SEARCH_WINDOWS)
+        for i, r in enumerate(rows):
+            r.update(id='c%dg%03di%02d' % (a.shard, st['gen'], i), shard=a.shard, gen=st['gen'])
+        ps.write_lines(a.out_dir/('evo-s%d-g%04d.jsonl' % (a.shard, st['gen'])), rows)
+        f = np.array([r['fitness'] for r in rows])
+        cma.tell(x, f)
+        ok = [r for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])]
+        st.update(best=float(min(st['best'], f.min())), gen=st['gen'] + 1, elapsed=st['elapsed'] + time.time() - t0)
+        print('shard %d gen %d %.0fs (elapsed %.2f h): best %.3f, rhythm (power above 1e-6 in both windows) in %d, max lag among them %s, sigma %.3f' % (
+            a.shard, st['gen'] - 1, time.time() - t0, st['elapsed']/3600., st['best'], len(ok),
+            '%+.3f' % max(min(w['summary']['lag_proxy'] for w in r['windows']) for r in ok) if ok else '-', cma.sigma), flush=True)
+        st['cma'] = cma.to_dict()
+        state_path.write_text(json.dumps(st))
+    final_validation(env, layout, a)
+
+
+def final_validation(env, layout, a, count=32):
+    rows = ps.load_rows(a.out_dir, 'evo-s%d-g*.jsonl' % a.shard)
+    top = sorted(rows, key=lambda r: r['fitness'])[:count]
+    run, chunk = make_run(env, layout, not a.no_silence)
+    out = evaluate(env, run, chunk, layout, [r['values'] for r in top], 90., FINAL_WINDOWS, size=count)
+    for r, o in zip(top, out):
+        o.update(id=r['id'], search_fitness=r['fitness'])
+    (a.out_dir/('final-s%d.json' % a.shard)).write_text(json.dumps(out))
+    print('shard %d final validation (90 s, 3 windows): best fitness %+.3f; %d of %d keep power above 1e-6 in all windows' % (
+        a.shard, min(o['fitness'] for o in out), sum(1 for o in out if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in o['windows'])), len(out)), flush=True)
+
+
+def print_summary(out_dir):
+    rows = []
+    for path in sorted(Path(out_dir).glob('evo-s*-g*.jsonl')):
+        rows.extend(json.loads(line) for line in path.read_text().splitlines() if line.strip())
+    ok = [r for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])]
+    print('%d candidates in %d generations; rhythm (power above 1e-6 in both windows) in %d' % (len(rows), len({(r['shard'], r['gen']) for r in rows}), len(ok)))
+    for r in sorted(rows, key=lambda r: r['fitness'])[:10]:
+        print('%+.3f %s | %s | %s' % (r['fitness'], r['id'], describe_row(r), json.dumps({k: round(x, 3) for k, x in r['values'].items()})))
+    for path in sorted(Path(out_dir).glob('final-s*.json')):
+        fin = json.loads(path.read_text())
+        print('%s: best validated fitness %+.3f' % (path.name, min(o['fitness'] for o in fin)))
+        for o in sorted(fin, key=lambda o: o['fitness'])[:5]:
+            print('   %s %+.3f | %s' % (o['id'], o['fitness'], describe_row(o)))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--run-dir', type=Path, required=True)
+    p.add_argument('--out-dir', type=Path, required=True)
+    p.add_argument('--hours', type=float, default=2.)
+    p.add_argument('--shard', type=int, default=0)
+    p.add_argument('--seed', type=int, default=215)
+    p.add_argument('--sigma0', type=float, default=.25)
+    p.add_argument('--scan', action='store_true')
+    p.add_argument('--summary', action='store_true')
+    p.add_argument('--no-silence', action='store_true', help='leave the head circuit intact (control)')
+    a = p.parse_args()
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    if a.summary:
+        print_summary(a.out_dir)
+        return 0
+    env = bg.setup(a.run_dir)
+    layout = CordLayout(env['masks'])
+    print('groups (sensory, interneuron, head motor, body motor, pharynx): %s; sensory gain multipliers %s; head cells silenced: %d' % (
+        np.bincount(layout.group, minlength=5).tolist(), np.asarray(env['gains'], float).tolist(), 0 if a.no_silence else int((layout.group == 2).sum())), flush=True)
+    if a.scan:
+        return scan(env, layout, a)
+    evolve(env, layout, a)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

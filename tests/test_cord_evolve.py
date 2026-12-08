@@ -1,0 +1,52 @@
+import numpy as np
+import pytest
+
+from scripts import cord_evolve as ce
+from scripts import peptide_scan as ps
+
+
+def masks():
+    ids = ['RMDR', 'AVBL', 'DB01', 'DB02', 'AWAL']          # H, I, B, B, S
+    channels = np.zeros((5, 17), bool)
+    channels[:, [8, 13, 15]] = True                         # CCA1, KCNL, IRK
+    chem = np.zeros((5, 5), bool)
+    chem[2, 1] = chem[1, 2] = chem[2, 3] = chem[4, 1] = True  # post, pre: B<-I, I<-B, B<-B, S<-I
+    gap = np.zeros((5, 5), bool)
+    for i, j in ((1, 2), (2, 3), (0, 2)):                   # I-B, B-B, H-B
+        gap[i, j] = gap[j, i] = True
+    return dict(ids=ids, channels=channels, chemical=chem, gap=gap)
+
+
+def test_space_has_17_coordinates_and_the_start_points_differ():
+    assert len(ce.DIMS) == 17 and len({d[0] for d in ce.DIMS}) == 17
+    a, b = ce.start_mean(0), ce.start_mean(1)
+    assert a.shape == (17,) and not np.allclose(a, b)
+    assert ps.decode(a, ce.DIMS)['prop_B'] == pytest.approx(10., rel=1e-9) and ps.decode(b, ce.DIMS)['blk_BB'] == pytest.approx(4., rel=1e-9)
+
+
+def test_layout_scales_only_the_named_blocks_gaps_and_b_cell_densities():
+    lay = ce.CordLayout(masks())
+    vals = ce.neutral()
+    assert np.allclose(lay.vector(vals), 0.)
+    vals.update(blk_BI=4., blk_IB=2., gap_BB=3., gap_BI=5., bdens_CCA1=1.2, exc_B=1.1)
+    v = lay.vector(vals)
+    n_dens = 15
+    dens, chem, gap = v[:n_dens], v[n_dens:n_dens + 4], v[n_dens + 4:]
+    ci = np.nonzero(masks()["chemical"])
+    expected = {(2, 1): np.log(4.), (1, 2): np.log(2.), (2, 3): 0., (4, 1): 0.}
+    assert np.allclose(chem, [expected[(p, q)] for p, q in zip(*ci)])
+    cols = np.nonzero(masks()['channels'])
+    is_cca1 = cols[1] == 8
+    b_cells = np.isin(cols[0], [2, 3])
+    assert np.allclose(dens[~b_cells], 0.) and np.allclose(dens[b_cells & is_cca1], np.log(1.2) + np.log(1.1)) and np.allclose(dens[b_cells & ~is_cca1], np.log(1.1))
+    assert sorted(np.round(gap, 6).tolist()) == sorted([0., round(np.log(3.), 6), round(np.log(5.), 6)])
+
+
+def test_window_score_needs_a_rhythm_before_the_lag_counts_and_fitness_is_the_worst_window():
+    def s(power, lag):
+        return dict(band_power=power, lag_proxy=lag)
+    assert ce.window_score(s(1e-12, .5)) == pytest.approx(0.)                    # no rhythm: the lag is ignored
+    assert ce.window_score(s(2e-3, .5)) == pytest.approx(-2.)                    # full amplitude and a full lag
+    assert ce.window_score(s(2e-3, 0.)) == pytest.approx(-1.) and ce.window_score(s(2e-3, -.5)) == pytest.approx(0.)
+    assert ce.window_score(s(1e-4, 0.)) > ce.window_score(s(2e-3, 0.)) and ce.window_score(None) == 2.
+    assert ce.cord_fitness([s(2e-3, .5), s(2e-3, 0.)]) == pytest.approx(-1.) and ce.cord_fitness([s(2e-3, .5), None]) == 2.
