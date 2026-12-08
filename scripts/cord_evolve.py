@@ -149,16 +149,21 @@ def describe_row(r):
 
 def scan(env, layout, a):
     run, chunk = make_run(env, layout, not a.no_silence)
-    grid = [dict(neutral(), prop_B=p, blk_BI=b, exc_B=e) for p in (1., 100.) for b in (1., 4., 16., 64.) for e in (.25, .5, 1., 2., 4.)]
+    if a.scan_gap:
+        keys, name = ('prop_B', 'gap_BI', 'exc_B'), 'scan-gap'
+        grid = [dict(neutral(), prop_B=p, gap_BI=g, exc_B=e) for p in (1., 100.) for g in (1., 2., 4., 8., 16.) for e in (1., 2., 4.)]
+    else:
+        keys, name = ('prop_B', 'blk_BI', 'exc_B'), 'scan'
+        grid = [dict(neutral(), prop_B=p, blk_BI=b, exc_B=e) for p in (1., 100.) for b in (1., 4., 16., 64.) for e in (.25, .5, 1., 2., 4.)]
     rows = evaluate(env, run, chunk, layout, grid, 50., SEARCH_WINDOWS)
     for r in rows:
         v = r['values']
-        print('prop_B %6.0f blk_BI %3.0f exc_B %5.2f: fitness %+.3f | %s' % (v['prop_B'], v['blk_BI'], v['exc_B'], r['fitness'], describe_row(r)), flush=True)
+        print('%s: fitness %+.3f | %s' % (' '.join('%s %g' % (k, v[k]) for k in keys), r['fitness'], describe_row(r)), flush=True)
     best = min(rows, key=lambda r: r['fitness'])
     print('SCAN: best fitness %+.3f at %s; %d of %d candidates have power above 1e-6 in both windows; largest B-cell voltage range %.3g mV' % (
-        best['fitness'], {k: best['values'][k] for k in ('prop_B', 'blk_BI', 'exc_B')}, sum(1 for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])), len(rows),
+        best['fitness'], {k: best['values'][k] for k in keys}, sum(1 for r in rows if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in r['windows'])), len(rows),
         max(w['b_range_max'] for r in rows for w in r['windows'])))
-    (a.out_dir/('scan%s.json' % ('-intact' if a.no_silence else ''))).write_text(json.dumps(rows))
+    (a.out_dir/('%s%s.json' % (name, '-intact' if a.no_silence else ''))).write_text(json.dumps(rows))
     return 0
 
 
@@ -227,6 +232,7 @@ def main():
     p.add_argument('--seed', type=int, default=215)
     p.add_argument('--sigma0', type=float, default=.25)
     p.add_argument('--scan', action='store_true')
+    p.add_argument('--scan-gap', action='store_true', help='scan the AVB/interneuron-to-B gap junctions (gap_BI) with B excitability and bend gain')
     p.add_argument('--summary', action='store_true')
     p.add_argument('--no-silence', action='store_true', help='leave the head circuit intact (control)')
     a = p.parse_args()
@@ -238,7 +244,7 @@ def main():
     layout = CordLayout(env['masks'])
     print('groups (sensory, interneuron, head motor, body motor, pharynx): %s; sensory gain multipliers %s; head cells silenced: %d' % (
         np.bincount(layout.group, minlength=5).tolist(), np.asarray(env['gains'], float).tolist(), 0 if a.no_silence else int((layout.group == 2).sum())), flush=True)
-    if a.scan:
+    if a.scan or a.scan_gap:
         return scan(env, layout, a)
     evolve(env, layout, a)
     return 0
