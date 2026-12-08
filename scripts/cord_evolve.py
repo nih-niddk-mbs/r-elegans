@@ -80,6 +80,37 @@ def cord_fitness(summaries, b_ranges=None):
     return max(window_score(s, b) for s, b in zip(summaries, b_ranges))
 
 
+def window_profile(q, axial_BL, seconds):
+    """Body-wide measures of one window of joint angles q [steps, joints]: dominant frequency in 0.3-4 Hz, the fraction of joints with at least a quarter of the largest amplitude (coverage), the mean amplitude over all joints, the lag proxy and the net axial displacement per cycle (body lengths)."""
+    from scripts import wave_diagnose as wd
+    x = np.asarray(q, float)[::5]
+    peaks = wd.spectrum_peaks(x, gf.DT*5, fmin=.3, fmax=4., count=1)
+    if not peaks:
+        return None
+    f0 = peaks[0][0]
+    prof = wd.joint_profile(x, gf.DT*5, f0)
+    amp = prof['amplitude']
+    return dict(frequency=f0, coverage=float((amp >= .25*amp.max()).mean()) if amp.max() > 0 else 0., amp_mean=float(amp.mean()), lag=float(prof['lag']), axial_per_cycle=float(axial_BL/max(f0*seconds, 1e-9)))
+
+
+def window_score2(s, b_range, n_cells, prof):
+    """E226 score of one window (lower is better, -4.3 at best): -(0.3 s0 + 0.5 s_cells + s_amp + s_wave + 1.5 s_speed) with s0 any B-cell swing (as before), s_cells = clip(cells above 5 mV/30, 0, 1), s_amp = clip(mean joint amplitude/0.06 rad, 0, 1),
+    s_wave = clip(lag/0.5, -1, 1) times the joint coverage (a lag only counts when most joints move) and s_speed = clip(net axial displacement per cycle/0.004 body lengths, -1, 1); +2 for a non-finite window or no spectral peak."""
+    if s is None or prof is None:
+        return 2.
+    s0 = float(np.clip((math.log10(max(b_range, 1e-9)) + 3.)/(math.log10(5.) + 3.), 0., 1.))
+    s_cells = float(np.clip(n_cells/30., 0., 1.))
+    s_amp = float(np.clip(prof['amp_mean']/.06, 0., 1.))
+    s_wave = float(np.clip(prof['lag']/.5, -1., 1.))*prof['coverage']
+    s_speed = float(np.clip(prof['axial_per_cycle']/.004, -1., 1.))
+    return -(.3*s0 + .5*s_cells + s_amp + s_wave + 1.5*s_speed)
+
+
+def cord_fitness2(wins):
+    """Worst window of `window_score2` over the window records of `evaluate`."""
+    return max(window_score2(w['summary'], w['b_range_max'], w['n_b_v5'], w.get('profile')) for w in wins)
+
+
 def neutral():
     return {name: 1. for name, _, _ in DIMS}
 
@@ -123,8 +154,8 @@ def axial_displacement(pos, head, body_length):
     return float((d[0]*np.cos(h) + d[1]*np.sin(h))/body_length), float((-d[0]*np.sin(h) + d[1]*np.cos(h))/body_length)
 
 
-def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH):
-    """Rows (per-window rhythm summary, B-cell activity, fitness) of the candidates, run in one batch padded to `size`."""
+def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH, objective='wave'):
+    """Rows (per-window rhythm summary, B-cell activity, fitness) of the candidates, run in one batch padded to `size`; objective 'wave2' scores body-wide coverage, amplitude, active cells and propulsion (E226)."""
     import jax.numpy as jnp
     padded = list(values_list) + [values_list[-1]]*(size - len(values_list))
     params = bg.stack_trees([env['apply'](env['params0'], layout.vector(v), env['jspec']) for v in padded])
@@ -151,8 +182,9 @@ def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH)
             summary = ws.spectral_summary(w) if np.isfinite(w).all() else None
             b_max = float(rng[layout.group == 3].max())
             axial, lateral = axial_displacement(pos[i][int(round(a/gf.DT)):int(round(b/gf.DT))], head[i][int(round(a/gf.DT)):int(round(b/gf.DT))], body_length)
-            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max, speed_BL_s=axial/(b - a), lateral_BL_s=lateral/(b - a)))
-        rows.append(dict(values=values, windows=wins, fitness=cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
+            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max, speed_BL_s=axial/(b - a), lateral_BL_s=lateral/(b - a),
+                             profile=window_profile(w, axial, b - a) if summary is not None else None))
+        rows.append(dict(values=values, windows=wins, fitness=cord_fitness2(wins) if objective == 'wave2' else cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
     return rows
 
 
@@ -160,7 +192,8 @@ def describe_row(r):
     cells = []
     for w in r['windows']:
         s = w['summary']
-        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV v %+.4f BL/s' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan')), w.get('speed_BL_s', float('nan'))))
+        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV v %+.4f BL/s%s' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan')), w.get('speed_BL_s', float('nan')),
+                                                                                                                      '' if not w.get('profile') else ' cov %.2f amp %.3f f %.2f Hz %+.5f BL/cycle' % (w['profile']['coverage'], w['profile']['amp_mean'], w['profile']['frequency'], w['profile']['axial_per_cycle'])))
     return ' | '.join(cells)
 
 
@@ -197,7 +230,7 @@ def evolve(env, layout, a):
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
-        rows = evaluate(env, run, chunk, layout, [ps.decode(u, DIMS) for u in x], 50., SEARCH_WINDOWS)
+        rows = evaluate(env, run, chunk, layout, [ps.decode(u, DIMS) for u in x], 50., SEARCH_WINDOWS, objective=a.objective)
         for i, r in enumerate(rows):
             r.update(id='c%dg%03di%02d' % (a.shard, st['gen'], i), shard=a.shard, gen=st['gen'])
         ps.write_lines(a.out_dir/('evo-s%d-g%04d.jsonl' % (a.shard, st['gen'])), rows)
@@ -217,7 +250,7 @@ def final_validation(env, layout, a, count=32):
     rows = ps.load_rows(a.out_dir, 'evo-s%d-g*.jsonl' % a.shard)
     top = sorted(rows, key=lambda r: r['fitness'])[:count]
     run, chunk = make_run(env, layout, not a.no_silence)
-    out = evaluate(env, run, chunk, layout, [r['values'] for r in top], 90., FINAL_WINDOWS, size=count)
+    out = evaluate(env, run, chunk, layout, [r['values'] for r in top], 90., FINAL_WINDOWS, size=count, objective=a.objective)
     for r, o in zip(top, out):
         o.update(id=r['id'], search_fitness=r['fitness'])
     (a.out_dir/('final-s%d.json' % a.shard)).write_text(json.dumps(out))
@@ -253,6 +286,7 @@ def main():
     p.add_argument('--scan-gap', action='store_true', help='scan the AVB/interneuron-to-B gap junctions (gap_BI) with B excitability and bend gain')
     p.add_argument('--summary', action='store_true')
     p.add_argument('--no-silence', action='store_true', help='leave the head circuit intact (control)')
+    p.add_argument('--objective', choices=('wave', 'wave2'), default='wave', help='wave: E215/E224 power and lag; wave2: E226 body-wide coverage, amplitude, active cells and propulsion')
     p.add_argument('--titration-dir', type=Path, default=None, help='directory with the E222 titration-s*.json: the search starts from the titrated cord cells (E224)')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)

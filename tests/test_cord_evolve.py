@@ -69,3 +69,28 @@ def test_axial_displacement_projects_the_net_movement_on_the_mean_heading():
     assert back == pytest.approx(-2.) and side == pytest.approx(0., abs=1e-9)
     ax2, lat2 = ce.axial_displacement(np.array([[0., 0.], [.001, 0.]]), np.zeros(2), .001)
     assert ax2 == pytest.approx(1.) and lat2 == pytest.approx(0., abs=1e-9)
+
+
+def _profile(coverage=1., amp=.06, lag=.5, per_cycle=.004):
+    return dict(coverage=coverage, amp_mean=amp, lag=lag, axial_per_cycle=per_cycle, frequency=.5)
+
+
+def test_window_score2_rewards_breadth_coverage_amplitude_and_propulsion():
+    s = dict(band_power=1e-3, lag_proxy=.5)
+    best = ce.window_score2(s, 5., 30, _profile())
+    assert best == pytest.approx(-4.3)
+    assert ce.window_score2(s, 5., 6, _profile()) > best                       # few active cells
+    assert ce.window_score2(s, 5., 30, _profile(coverage=.27)) > best          # a localised wave: the lag counts less
+    assert ce.window_score2(s, 5., 30, _profile(per_cycle=.0001)) > best + 1.4  # no propulsion
+    assert ce.window_score2(s, 5., 30, _profile(per_cycle=-.004)) > ce.window_score2(s, 5., 30, _profile(per_cycle=0.))   # backward is worse than none
+    assert ce.window_score2(None, 5., 30, _profile()) == 2. and ce.window_score2(s, 5., 30, None) == 2.
+
+
+def test_window_profile_of_a_body_wide_wave_has_full_coverage_and_a_localised_one_does_not():
+    t = np.arange(30000)[:, None]*.002
+    j = np.arange(11)[None, :]
+    wide = .08*np.cos(2*np.pi*.5*t + .5*j)
+    prof = ce.window_profile(wide, .002, 60.)
+    assert prof['coverage'] == 1. and prof['amp_mean'] == pytest.approx(.08, abs=.004) and prof['frequency'] == pytest.approx(.5, abs=.02) and prof['lag'] == pytest.approx(np.sin(.5), abs=.03)
+    local = wide*np.exp(-((j - 2)/1.0)**2)
+    assert ce.window_profile(local, .002, 60.)['coverage'] < .5
