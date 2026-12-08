@@ -22,6 +22,8 @@ STEP_S = 10.
 MEASURE_S = 5.
 SWING_MV = 1.
 SCALES = (4., .25)
+FACTORS = (3., 10., 30., 100., 300.)
+CORD_CLASSES = ('DB', 'VB', 'DA', 'VA', 'AS', 'DD', 'VD')
 OFF = -30.
 
 
@@ -39,6 +41,14 @@ def isolation_vector(masks, scales=None):
     for c, s in (scales or {}).items():
         dens[ci[1] == c] = np.log(s)
     return np.concatenate([dens, np.full(n_chem, OFF), np.full(n_gap, OFF)])
+
+
+def class_scale_vector(masks, cells, factor):
+    """Isolation vector in which every free channel entry of the listed cells is scaled by `factor` (the leak is not a free entry)."""
+    ci = np.nonzero(masks['channels'])
+    v = isolation_vector(masks)
+    v[:len(ci[0])][np.isin(ci[0], np.asarray(cells, int))] = np.log(factor)
+    return v
 
 
 def oscillating(vmin, vmax, threshold=SWING_MV):
@@ -60,6 +70,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--out-dir', type=Path, required=True)
+    p.add_argument('--class-scale', action='store_true', help='instead of single channels, scale all free channels of the cord classes (DB, VB, DA, VA, AS, DD, VD) together by 3 ... 300')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
     env = bg.setup(a.run_dir)
@@ -69,13 +80,17 @@ def main():
     ci = np.nonzero(masks['channels'])
     channels = sorted(set(int(c) for c in ci[1]))
     names = {c: gs.CHANNEL_NAMES[c] for c in channels}
-    cands = [('unmodified', None, None)] + [(names[c], c, s) for c in channels for s in SCALES]
+    cord = np.concatenate([members[k] for k in CORD_CLASSES if len(members[k])])
+    if a.class_scale:
+        cands = [('unmodified', None, None)] + [('cord x%g' % f, 'cls', f) for f in FACTORS]
+    else:
+        cands = [('unmodified', None, None)] + [(names[c], c, s) for c in channels for s in SCALES]
     rows = staircase()
     reversal = float(env['run_ctx']['sc'].excitatory_reversal_mV)
     run = sb.make_run(dict(env['run_ctx'], world=bc.bath_schedule(be.GaitFull())), .002, .1, 0., False, diagnostic_membrane=jm.make_probe(rows, np.ones(len(ids)), reversal))
     chunk = op.mean_chunk(run.liquid_step)
     n = len(cands)
-    params = bg.stack_trees([env['apply'](env['params0'], isolation_vector(masks, None if c is None else {c: s}), env['jspec']) for _, c, s in cands])
+    params = bg.stack_trees([env['apply'](env['params0'], class_scale_vector(masks, cord, s) if c == 'cls' else isolation_vector(masks, None if c is None else {c: s}), env['jspec']) for _, c, s in cands])
     gains = jnp.broadcast_to(jnp.asarray(env['gains']), (n, 3))
     state = bg.broadcast_tree(run.start_state(), n)
     parts = []
@@ -97,6 +112,14 @@ def main():
                          for name, idx in members.items() if len(idx)}
             per_step.append(dict(drive_nS=g, classes=per_class, n_osc_total=int(osc.sum())))
         result['candidates'].append(dict(label=label, channel=names.get(c), scale=s, steps=per_step))
+    if a.class_scale:
+        for cand in result['candidates'][1:]:
+            print('== %s: oscillating cells per cord class (largest swing mV) by drive step' % cand['label'], flush=True)
+            for st in cand['steps']:
+                hits = ['%s %d/%d (%.1f)' % (name, d['n_osc'], d['n'], d['max_swing']) for name, d in st['classes'].items() if name in CORD_CLASSES and d['n_osc']]
+                print('   %.3f nS: %s' % (st['drive_nS'], '; '.join(hits) if hits else '-'), flush=True)
+        (a.out_dir/'isolated-cells-class.json').write_text(json.dumps(result))
+        return 0
     base = result['candidates'][0]
     print('== unmodified cells: oscillating cells per class (largest swing, mV) at each drive step', flush=True)
     for st in base['steps']:

@@ -30,3 +30,15 @@ def test_oscillating_uses_the_voltage_range_and_windows_are_the_last_seconds_of_
     assert ic.oscillating(np.array([-60., -60.]), np.array([-58.5, -59.5])).tolist() == [True, False]
     rows = ic.staircase((0., .01), 10.)
     assert ic.step_windows(rows, 5.) == [(25, 50), (75, 100)]
+
+
+def test_class_scale_vector_scales_every_free_channel_of_the_listed_cells_only():
+    channels = np.zeros((3, 17), bool)
+    channels[:, [8, 13]] = True
+    chem = np.zeros((3, 3), bool)
+    chem[1, 0] = True
+    gap = np.zeros((3, 3), bool)
+    masks = dict(channels=channels, chemical=chem, gap=gap)
+    v = ic.class_scale_vector(masks, [1, 2], 10.)
+    rows = np.nonzero(channels)[0]
+    assert np.allclose(v[:6][np.isin(rows, [1, 2])], np.log(10.)) and np.allclose(v[:6][rows == 0], 0.) and np.allclose(v[6:], ic.OFF)
