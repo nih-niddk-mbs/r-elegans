@@ -23,7 +23,9 @@ CONDITIONS = (('intact parent', False, {}),
               ('head silenced', True, {}),
               ('silenced, B<-I x16', True, dict(blk_BI=16.)),
               ('silenced, B<-I x64, B excitability x4', True, dict(blk_BI=64., exc_B=4.)),
-              ('silenced, B<-I x64, B excitability x4, bend gain x100', True, dict(blk_BI=64., exc_B=4., prop_B=100.)))
+              ('silenced, B<-I x64, B excitability x4, bend gain x100', True, dict(blk_BI=64., exc_B=4., prop_B=100.)),
+              ('silenced, B-interneuron gap junctions x16', True, dict(gap_BI=16.)),
+              ('silenced, B-interneuron gap junctions x16, B excitability x4', True, dict(gap_BI=16., exc_B=4.)))
 WINDOW = (30., 50.)
 
 
@@ -45,6 +47,18 @@ def class_row(members, vmean, vmin, vmax, threshold, slope):
     swing = np.asarray(vmax)[members] - np.asarray(vmin)[members]
     return dict(n=int(len(members)), v_min=float(m.min()), v_median=float(np.median(m)), v_max=float(m.max()), threshold_median=float(np.median(t)), release_at_mean=float(np.median(release(m, t, s))),
                 release_at_max=float(np.median(release(np.asarray(vmax)[members], t, s))), swing_max=float(swing.max()), swing_median=float(np.median(swing)))
+
+
+def gap_report(env, layout, ids, limit=14):
+    """Counts of electrical pairs by kind and the raw parameter of the AVB-to-B pairs (the model's own value, before the network's transform)."""
+    gi = np.nonzero(np.triu(np.asarray(env['masks']['gap']), 1))
+    kinds = layout.gap_kind
+    print('gap junction pairs: %d in total, B-B %d, B-interneuron %d' % (len(kinds), int((kinds == 1).sum()), int((kinds == 2).sum())), flush=True)
+    raw = np.asarray(env['params0'].raw_gap)
+    avb = [k for k, (p, q) in enumerate(zip(*gi)) if kinds[k] == 2 and ('AVB' in ids[p] or 'AVB' in ids[q])]
+    print('AVB-B gap pairs: %d; raw parameter of the first %d: %s' % (len(avb), min(limit, len(avb)), ', '.join('%s~%s %.3g' % (ids[gi[0][k]], ids[gi[1][k]], raw[gi[0][k], gi[1][k]]) for k in avb[:limit])), flush=True)
+    others = [k for k, (p, q) in enumerate(zip(*gi)) if kinds[k] == 1][:6]
+    print('first B-B pairs: %s' % ', '.join('%s~%s %.3g' % (ids[gi[0][k]], ids[gi[1][k]], raw[gi[0][k], gi[1][k]]) for k in others), flush=True)
 
 
 def mean_chunk(step):
@@ -95,6 +109,7 @@ def main():
     fixed = env['run_ctx']['fixed']
     threshold, slope = np.asarray(fixed.release_threshold_mV), np.asarray(fixed.release_slope_mV)
     results = []
+    gap_report(env, layout, ids)
     for silence in (False, True):
         conds = [c for c in CONDITIONS if c[1] == silence]
         vmean, vmin, vmax, ptp = run_conditions(env, layout, conds, silence)
