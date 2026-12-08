@@ -193,7 +193,7 @@ def describe_row(r):
     for w in r['windows']:
         s = w['summary']
         cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV v %+.4f BL/s%s' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan')), w.get('speed_BL_s', float('nan')),
-                                                                                                                      '' if not w.get('profile') else ' cov %.2f amp %.3f f %.2f Hz %+.5f BL/cycle' % (w['profile']['coverage'], w['profile']['amp_mean'], w['profile']['frequency'], w['profile']['axial_per_cycle'])))
+                                                                                                                      '' if not w.get('profile') else ' cov %.2f amp %.3f f %.2f Hz plag %+.3f %+.5f BL/cycle' % (w['profile']['coverage'], w['profile']['amp_mean'], w['profile']['frequency'], w['profile']['lag'], w['profile']['axial_per_cycle'])))
     return ' | '.join(cells)
 
 
@@ -258,6 +258,15 @@ def final_validation(env, layout, a, count=32):
         a.shard, min(o['fitness'] for o in out), sum(1 for o in out if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in o['windows'])), len(out)), flush=True)
 
 
+def wave2_success(row):
+    """E226 success in every window of a validated row: at least 20 body motor cells above 5 mV, joint coverage at least 0.7, mean joint amplitude at least 0.03 rad, lag proxy at the dominant frequency at least 0.3 and a forward displacement of at least 0.001 body lengths per cycle."""
+    for w in row['windows']:
+        p = w.get('profile')
+        if p is None or w['n_b_v5'] < 20 or p['coverage'] < .7 or p['amp_mean'] < .03 or p['lag'] < .3 or p['axial_per_cycle'] < .001:
+            return False
+    return True
+
+
 def print_summary(out_dir):
     rows = []
     for path in sorted(Path(out_dir).glob('evo-s*-g*.jsonl')):
@@ -268,7 +277,8 @@ def print_summary(out_dir):
         print('%+.3f %s | %s | %s' % (r['fitness'], r['id'], describe_row(r), json.dumps({k: round(x, 3) for k, x in r['values'].items()})))
     for path in sorted(Path(out_dir).glob('final-s*.json')):
         fin = json.loads(path.read_text())
-        print('%s: best validated fitness %+.3f' % (path.name, min(o['fitness'] for o in fin)))
+        print('%s: best validated fitness %+.3f; %d of %d validated candidates meet the E226 success criteria (all three windows; profile lag at the dominant frequency)' % (
+            path.name, min(o['fitness'] for o in fin), sum(1 for o in fin if wave2_success(o)), len(fin)))
         for o in sorted(fin, key=lambda o: o['fitness'])[:5]:
             print('   %s %+.3f | %s' % (o['id'], o['fitness'], describe_row(o)))
 

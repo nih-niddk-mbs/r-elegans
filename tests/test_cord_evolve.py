@@ -94,3 +94,13 @@ def test_window_profile_of_a_body_wide_wave_has_full_coverage_and_a_localised_on
     assert prof['coverage'] == 1. and prof['amp_mean'] == pytest.approx(.08, abs=.004) and prof['frequency'] == pytest.approx(.5, abs=.02) and prof['lag'] == pytest.approx(np.sin(.5), abs=.03)
     local = wide*np.exp(-((j - 2)/1.0)**2)
     assert ce.window_profile(local, .002, 60.)['coverage'] < .5
+
+
+def test_wave2_success_needs_every_window_to_meet_every_level():
+    def window(cells=36, cov=.73, amp=.05, lag=.35, per_cycle=.004):
+        return dict(n_b_v5=cells, profile=dict(coverage=cov, amp_mean=amp, lag=lag, axial_per_cycle=per_cycle, frequency=.4))
+    good = dict(windows=[window(), window(), window()])
+    assert ce.wave2_success(good)
+    for bad in (dict(cells=19), dict(cov=.64), dict(amp=.02), dict(lag=.29), dict(per_cycle=.0009)):
+        assert not ce.wave2_success(dict(windows=[window(), window(**bad), window()]))
+    assert not ce.wave2_success(dict(windows=[window(), dict(n_b_v5=40, profile=None)]))
