@@ -110,6 +110,19 @@ def make_run(env, layout, silence=True):
     return run, bs.survey_chunk(run.liquid_step)
 
 
+def body_length_m():
+    """Body length (m) of the liquid body model used by the rollout (12 segments)."""
+    from r_elegans.body.calibration import physical_muscle_body_params
+    return float(physical_muscle_body_params(12, medium='liquid').mechanics.segment_length)*12
+
+
+def axial_displacement(pos, head, body_length):
+    """Net displacement over a window along and across the mean heading, in body lengths (positive axial = toward the head end of the body axis); pos is [steps, 2], head [steps]."""
+    d = np.asarray(pos[-1], float) - np.asarray(pos[0], float)
+    h = float(np.arctan2(np.mean(np.sin(head)), np.mean(np.cos(head))))
+    return float((d[0]*np.cos(h) + d[1]*np.sin(h))/body_length), float((-d[0]*np.sin(h) + d[1]*np.cos(h))/body_length)
+
+
 def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH):
     """Rows (per-window rhythm summary, B-cell activity, fitness) of the candidates, run in one batch padded to `size`."""
     import jax.numpy as jnp
@@ -124,6 +137,9 @@ def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH)
         state, o = chunk(state, params, gains)
         parts.append([np.asarray(x) for x in o])
     q = np.concatenate([p[0] for p in parts], axis=1)
+    pos = np.concatenate([p[1] for p in parts], axis=1)
+    head = np.concatenate([p[2] for p in parts], axis=1)
+    body_length = body_length_m()
     vmin, vmax = (np.stack([p[i] for p in parts], axis=1) for i in (3, 4))
     length = gf.CHUNK*gf.DT
     rows = []
@@ -134,7 +150,8 @@ def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH)
             rng = vmax[i][int(round(a/length)):int(round(b/length))].max(axis=0) - vmin[i][int(round(a/length)):int(round(b/length))].min(axis=0)
             summary = ws.spectral_summary(w) if np.isfinite(w).all() else None
             b_max = float(rng[layout.group == 3].max())
-            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max))
+            axial, lateral = axial_displacement(pos[i][int(round(a/gf.DT)):int(round(b/gf.DT))], head[i][int(round(a/gf.DT)):int(round(b/gf.DT))], body_length)
+            wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max, speed_BL_s=axial/(b - a), lateral_BL_s=lateral/(b - a)))
         rows.append(dict(values=values, windows=wins, fitness=cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
     return rows
 
@@ -143,7 +160,7 @@ def describe_row(r):
     cells = []
     for w in r['windows']:
         s = w['summary']
-        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan'))))
+        cells.append('non-finite' if s is None else '%.2f Hz P %.1e L %+.3f ptp %.3f B>5mV %d Bmax %.3g mV v %+.4f BL/s' % (s['band_hz'], s['band_power'], s['lag_proxy'], s['ptp_max'], w['n_b_v5'], w.get('b_range_max', float('nan')), w.get('speed_BL_s', float('nan'))))
     return ' | '.join(cells)
 
 

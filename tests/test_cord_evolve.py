@@ -58,3 +58,14 @@ def test_b_cell_activity_gives_a_graded_score_before_any_body_rhythm():
     assert ce.window_score(dead, 5.) == pytest.approx(-.5) and ce.window_score(dead, .5) < ce.window_score(dead, .01) < 0
     assert ce.window_score(dict(band_power=2e-3, lag_proxy=.5), 5.) == pytest.approx(-2.5)
     assert ce.cord_fitness([dead, dead], [5., .01]) == pytest.approx(ce.window_score(dead, .01))
+
+
+def test_axial_displacement_projects_the_net_movement_on_the_mean_heading():
+    h = np.full(5, np.pi/2)
+    pos = np.stack([np.zeros(5), np.linspace(0., .002, 5)], axis=1)
+    axial, lateral = ce.axial_displacement(pos, h, .001)
+    assert axial == pytest.approx(2.) and lateral == pytest.approx(0., abs=1e-9)
+    back, side = ce.axial_displacement(pos[::-1], h, .001)
+    assert back == pytest.approx(-2.) and side == pytest.approx(0., abs=1e-9)
+    ax2, lat2 = ce.axial_displacement(np.array([[0., 0.], [.001, 0.]]), np.zeros(2), .001)
+    assert ax2 == pytest.approx(1.) and lat2 == pytest.approx(0., abs=1e-9)
