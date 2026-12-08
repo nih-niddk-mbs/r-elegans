@@ -176,7 +176,7 @@ def evolve(env, layout, a):
     else:
         st = dict(elapsed=0., gen=0, best=1e9)
         cma = pe.CMA(start_mean(a.shard), a.sigma0, BATCH)
-    while st['elapsed'] < a.hours*3600.:
+    while st['elapsed'] < a.hours*3600. and (a.max_gen is None or st['gen'] < a.max_gen):
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
@@ -231,17 +231,27 @@ def main():
     p.add_argument('--shard', type=int, default=0)
     p.add_argument('--seed', type=int, default=215)
     p.add_argument('--sigma0', type=float, default=.25)
+    p.add_argument('--max-gen', type=int, default=None, help='stop the search after this many generations (smoke test); the final validation still runs')
     p.add_argument('--scan', action='store_true')
     p.add_argument('--scan-gap', action='store_true', help='scan the AVB/interneuron-to-B gap junctions (gap_BI) with B excitability and bend gain')
     p.add_argument('--summary', action='store_true')
     p.add_argument('--no-silence', action='store_true', help='leave the head circuit intact (control)')
+    p.add_argument('--titration-dir', type=Path, default=None, help='directory with the E222 titration-s*.json: the search starts from the titrated cord cells (E224)')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
     if a.summary:
         print_summary(a.out_dir)
         return 0
     env = bg.setup(a.run_dir)
-    layout = CordLayout(env['masks'])
+    if a.titration_dir is not None:
+        from scripts import cord_coupled as cc
+        tables = [json.loads(path.read_text()) for path in sorted(a.titration_dir.glob('titration-s*.json'))]
+        used = {n: v for n, v in cc.select_best(tables).items() if v[1] >= 3}
+        layout = cc.TitratedLayout(env['masks'], used)
+        (a.out_dir/'titrated-cells.json').write_text(json.dumps({n: dict(run=v[1], steps=v[2]) for n, v in used.items()}))
+        print('titrated cord cells used: %d (validated run of at least 3 steps in E222)' % len(used), flush=True)
+    else:
+        layout = CordLayout(env['masks'])
     print('groups (sensory, interneuron, head motor, body motor, pharynx): %s; sensory gain multipliers %s; head cells silenced: %d' % (
         np.bincount(layout.group, minlength=5).tolist(), np.asarray(env['gains'], float).tolist(), 0 if a.no_silence else int((layout.group == 2).sum())), flush=True)
     if a.scan or a.scan_gap:
