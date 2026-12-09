@@ -119,3 +119,25 @@ def test_gate_drops_the_wave_and_speed_terms_below_0_3_hz_and_the_profile_finds_
     assert ce.window_profile(q, .002, 60., fmin=.05)['frequency'] == pytest.approx(.18, abs=.02)
     row = dict(windows=[dict(n_b_v5=36, profile=dict(coverage=.73, amp_mean=.05, lag=.35, axial_per_cycle=.004, frequency=.18))]*3)
     assert not ce.wave2_success(row)
+
+
+def test_band_objective_rewards_the_gait_band_and_a_rise_toward_it():
+    s = dict(band_power=1e-3, lag_proxy=.5)
+
+    def score(f):
+        return ce.window_score2(s, 5., 30, dict(_profile(), frequency=f), band=True)
+    assert score(1.8) == pytest.approx(-5.3) and score(1.5) == pytest.approx(-5.3) and score(2.1) == pytest.approx(-5.3)
+    assert score(.12) == pytest.approx(-1.8)                                              # slow: only the cell, amplitude and B-swing terms
+    assert score(.12) > score(.3) > score(.8) > score(1.5)                                # a log ramp, then the gated wave and speed terms
+    assert score(2.6) > score(2.1) and score(4.) == pytest.approx(-1.8)                   # too fast is not rewarded
+    wins = [dict(summary=s, b_range_max=5., n_b_v5=30, profile=dict(_profile(), frequency=1.8))]*2
+    assert ce.cord_fitness2(wins, band=True) == pytest.approx(-5.3)
+
+
+def test_wave2_success_accepts_a_frequency_band_and_wave4_uses_20_s_windows():
+    win = dict(n_b_v5=36, profile=dict(coverage=.73, amp_mean=.05, lag=.35, axial_per_cycle=.004, frequency=1.8))
+    row = dict(windows=[win]*3)
+    assert ce.wave2_success(row) and ce.wave2_success(row, (1.5, 2.1)) and not ce.wave2_success(row, (.3, 1.0))
+    seconds, search, final = ce.windows_for('wave4')
+    assert seconds == 60. and all(b - a == 20. for a, b in search + final) and max(b for _, b in search) <= seconds
+    assert ce.windows_for('wave3')[0] == 50.

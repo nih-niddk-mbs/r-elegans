@@ -93,7 +93,7 @@ def window_profile(q, axial_BL, seconds, fmin=.3):
     return dict(frequency=f0, coverage=float((amp >= .25*amp.max()).mean()) if amp.max() > 0 else 0., amp_mean=float(amp.mean()), lag=float(prof['lag']), axial_per_cycle=float(axial_BL/max(f0*seconds, 1e-9)))
 
 
-def window_score2(s, b_range, n_cells, prof, gate=False):
+def window_score2(s, b_range, n_cells, prof, gate=False, band=False):
     """E226 score of one window (lower is better, -4.3 at best): -(0.3 s0 + 0.5 s_cells + s_amp + s_wave + 1.5 s_speed) with s0 any B-cell swing (as before), s_cells = clip(cells above 5 mV/30, 0, 1), s_amp = clip(mean joint amplitude/0.06 rad, 0, 1),
     s_wave = clip(lag/0.5, -1, 1) times the joint coverage (a lag only counts when most joints move) and s_speed = clip(net axial displacement per cycle/0.004 body lengths, -1, 1); +2 for a non-finite window or no spectral peak."""
     if s is None or prof is None:
@@ -106,12 +106,18 @@ def window_score2(s, b_range, n_cells, prof, gate=False):
     if gate:     # E228: a dominant frequency under 0.3 Hz (ramp from 0.15 Hz) leaves only the cell and amplitude terms
         g = float(np.clip((prof['frequency'] - .15)/.15, 0., 1.))
         s_wave, s_speed = s_wave*g, s_speed*g
-    return -(.3*s0 + .5*s_cells + s_amp + s_wave + 1.5*s_speed)
+    s_freq = 0.
+    if band:     # E232: the wave and speed terms need a dominant frequency of 1.5-2.1 Hz (ramp from 0.5 Hz, zero at 2.6 Hz) and s_freq (log ramp 0.15-1.5 Hz, weight 1) rewards moving up toward it
+        top = float(np.clip((2.6 - prof['frequency'])/.5, 0., 1.))
+        g = float(np.clip((prof['frequency'] - .5)/1., 0., 1.))*top
+        s_wave, s_speed = s_wave*g, s_speed*g
+        s_freq = float(np.clip(math.log10(max(prof['frequency'], 1e-9)/.15), 0., 1.))*top
+    return -(.3*s0 + .5*s_cells + s_amp + s_wave + 1.5*s_speed + s_freq)
 
 
-def cord_fitness2(wins, gate=False):
+def cord_fitness2(wins, gate=False, band=False):
     """Worst window of `window_score2` over the window records of `evaluate`."""
-    return max(window_score2(w['summary'], w['b_range_max'], w['n_b_v5'], w.get('profile'), gate) for w in wins)
+    return max(window_score2(w['summary'], w['b_range_max'], w['n_b_v5'], w.get('profile'), gate, band) for w in wins)
 
 
 def neutral():
@@ -124,6 +130,24 @@ def start_mean(shard):
     if shard % 2:
         vals.update(blk_BB=4., gap_BB=2., prop_B=30.)
     return np.array(ps.encode(vals, DIMS))
+
+
+def start_point(a):
+    """Unit-cube starting mean: the coordinates of `--start-id` from the final tables of `--start-dir`, otherwise `start_mean` of the shard."""
+    if a.start_id is None:
+        return start_mean(a.shard)
+    for path in sorted(a.start_dir.glob('final-s*.json')):
+        for r in json.loads(path.read_text()):
+            if r['id'] == a.start_id:
+                return np.array(ps.encode(r['values'], DIMS))
+    sys.exit('start id %s not in the final tables of %s' % (a.start_id, a.start_dir))
+
+
+def windows_for(objective):
+    """(search seconds, search windows, final windows); wave4 uses 20 s windows (0.05 Hz resolution) and a 60 s search."""
+    if objective == 'wave4':
+        return 60., ((30., 50.), (40., 60.)), ((30., 50.), (50., 70.), (70., 90.))
+    return 50., SEARCH_WINDOWS, FINAL_WINDOWS
 
 
 def silence_probe(mask, g=SILENCE_NS, e=SILENCE_MV):
@@ -186,8 +210,8 @@ def evaluate(env, run, chunk, layout, values_list, seconds, windows, size=BATCH,
             b_max = float(rng[layout.group == 3].max())
             axial, lateral = axial_displacement(pos[i][int(round(a/gf.DT)):int(round(b/gf.DT))], head[i][int(round(a/gf.DT)):int(round(b/gf.DT))], body_length)
             wins.append(dict(summary=summary, n_b_v5=int(((rng > 5.) & (layout.group == 3)).sum()), n_v5=int((rng > 5.).sum()), b_range_max=b_max, speed_BL_s=axial/(b - a), lateral_BL_s=lateral/(b - a),
-                             profile=window_profile(w, axial, b - a, .05 if objective == 'wave3' else .3) if summary is not None else None))
-        rows.append(dict(values=values, windows=wins, fitness=cord_fitness2(wins, objective == 'wave3') if objective in ('wave2', 'wave3') else cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
+                             profile=window_profile(w, axial, b - a, .05 if objective in ('wave3', 'wave4') else .3) if summary is not None else None))
+        rows.append(dict(values=values, windows=wins, fitness=cord_fitness2(wins, objective == 'wave3', objective == 'wave4') if objective in ('wave2', 'wave3', 'wave4') else cord_fitness([w['summary'] for w in wins], [w['b_range_max'] for w in wins])))
     return rows
 
 
@@ -228,12 +252,13 @@ def evolve(env, layout, a):
         cma = pe.CMA.from_dict(st['cma'])
     else:
         st = dict(elapsed=0., gen=0, best=1e9)
-        cma = pe.CMA(start_mean(a.shard), a.sigma0, BATCH)
+        cma = pe.CMA(start_point(a), a.sigma0, BATCH)
+    seconds, search_windows, _ = windows_for(a.objective)
     while st['elapsed'] < a.hours*3600. and (a.max_gen is None or st['gen'] < a.max_gen):
         t0 = time.time()
         rng = np.random.default_rng([a.seed, a.shard, st['gen']])
         x = np.clip(cma.ask(rng), 0., 1.)
-        rows = evaluate(env, run, chunk, layout, [ps.decode(u, DIMS) for u in x], 50., SEARCH_WINDOWS, objective=a.objective)
+        rows = evaluate(env, run, chunk, layout, [ps.decode(u, DIMS) for u in x], seconds, search_windows, objective=a.objective)
         for i, r in enumerate(rows):
             r.update(id='c%dg%03di%02d' % (a.shard, st['gen'], i), shard=a.shard, gen=st['gen'])
         ps.write_lines(a.out_dir/('evo-s%d-g%04d.jsonl' % (a.shard, st['gen'])), rows)
@@ -253,7 +278,7 @@ def final_validation(env, layout, a, count=32):
     rows = ps.load_rows(a.out_dir, 'evo-s%d-g*.jsonl' % a.shard)
     top = sorted(rows, key=lambda r: r['fitness'])[:count]
     run, chunk = make_run(env, layout, not a.no_silence)
-    out = evaluate(env, run, chunk, layout, [r['values'] for r in top], 90., FINAL_WINDOWS, size=count, objective=a.objective)
+    out = evaluate(env, run, chunk, layout, [r['values'] for r in top], 90., windows_for(a.objective)[2], size=count, objective=a.objective)
     for r, o in zip(top, out):
         o.update(id=r['id'], search_fitness=r['fitness'])
     (a.out_dir/('final-s%d.json' % a.shard)).write_text(json.dumps(out))
@@ -261,11 +286,12 @@ def final_validation(env, layout, a, count=32):
         a.shard, min(o['fitness'] for o in out), sum(1 for o in out if all(w['summary'] and w['summary']['band_power'] > 1e-6 for w in o['windows'])), len(out)), flush=True)
 
 
-def wave2_success(row):
-    """E226 success in every window of a validated row: at least 20 body motor cells above 5 mV, joint coverage at least 0.7, mean joint amplitude at least 0.03 rad, lag proxy at the dominant frequency at least 0.3 and a forward displacement of at least 0.001 body lengths per cycle."""
+def wave2_success(row, band=None):
+    """E226 success in every window of a validated row: at least 20 body motor cells above 5 mV, a dominant frequency of at least 0.3 Hz (or inside `band`, Hz), joint coverage at least 0.7, mean joint amplitude at least 0.03 rad, lag proxy at the dominant frequency at least 0.3 and a forward displacement of at least 0.001 body lengths per cycle."""
+    lo, hi = band or (.3, float('inf'))
     for w in row['windows']:
         p = w.get('profile')
-        if p is None or w['n_b_v5'] < 20 or p['frequency'] < .3 or p['coverage'] < .7 or p['amp_mean'] < .03 or p['lag'] < .3 or p['axial_per_cycle'] < .001:
+        if p is None or w['n_b_v5'] < 20 or not lo <= p['frequency'] <= hi or p['coverage'] < .7 or p['amp_mean'] < .03 or p['lag'] < .3 or p['axial_per_cycle'] < .001:
             return False
     return True
 
@@ -280,8 +306,8 @@ def print_summary(out_dir):
         print('%+.3f %s | %s | %s' % (r['fitness'], r['id'], describe_row(r), json.dumps({k: round(x, 3) for k, x in r['values'].items()})))
     for path in sorted(Path(out_dir).glob('final-s*.json')):
         fin = json.loads(path.read_text())
-        print('%s: best validated fitness %+.3f; %d of %d validated candidates meet the E226 success criteria (all three windows; profile lag at the dominant frequency)' % (
-            path.name, min(o['fitness'] for o in fin), sum(1 for o in fin if wave2_success(o)), len(fin)))
+        print('%s: best validated fitness %+.3f; %d of %d validated candidates meet the E226 success criteria (all three windows; profile lag at the dominant frequency); %d of them with the dominant frequency in the gait band 1.5-2.1 Hz' % (
+            path.name, min(o['fitness'] for o in fin), sum(1 for o in fin if wave2_success(o)), len(fin), sum(1 for o in fin if wave2_success(o, (1.5, 2.1)))))
         for o in sorted(fin, key=lambda o: o['fitness'])[:5]:
             print('   %s %+.3f | %s' % (o['id'], o['fitness'], describe_row(o)))
 
@@ -299,7 +325,9 @@ def main():
     p.add_argument('--scan-gap', action='store_true', help='scan the AVB/interneuron-to-B gap junctions (gap_BI) with B excitability and bend gain')
     p.add_argument('--summary', action='store_true')
     p.add_argument('--no-silence', action='store_true', help='leave the head circuit intact (control)')
-    p.add_argument('--objective', choices=('wave', 'wave2', 'wave3'), default='wave', help='wave: E215/E224 power and lag; wave2: E226 body-wide coverage, amplitude, active cells and propulsion; wave3: wave2 with the dominant frequency searched from 0.05 Hz and the wave and speed terms gated to 0.3 Hz and above')
+    p.add_argument('--objective', choices=('wave', 'wave2', 'wave3', 'wave4'), default='wave', help='wave: E215/E224 power and lag; wave2: E226 body-wide coverage, amplitude, active cells and propulsion; wave3: wave2 with the dominant frequency searched from 0.05 Hz and the wave and speed terms gated to 0.3 Hz and above; wave4 (E232): wave2 with the dominant frequency searched from 0.05 Hz, 20 s windows, the wave and speed terms gated to the gait band 1.5-2.1 Hz and a frequency term')
+    p.add_argument('--start-dir', type=Path, default=None, help='with --start-id: directory with the final-s*.json holding the candidate whose coordinates are the starting mean')
+    p.add_argument('--start-id', default=None)
     p.add_argument('--titration-dir', type=Path, default=None, help='directory with the E222 titration-s*.json: the search starts from the titrated cord cells (E224)')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
