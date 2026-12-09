@@ -17771,3 +17771,13 @@ Acceptance (set before results): a candidate with |rest + 73| < 5 mV, up-state a
 - Acceptance: a candidate is persistent for a pulse if V(5 s) > -25 mV and reset returns V below -55 mV. A candidate is bistable if the strong pulses are persistent and the weak/no-pulse state stays near rest (threshold behavior); report the count and which parameters separate bistable from non-bistable candidates.
 - Command: `PYTHONPATH=. JAX_PLATFORMS=cpu .venv/bin/python scripts/check_rmd_stability.py --fit ~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json --out ~/OneDrive/r-elegans/fits/H3-RMD/stability_RMD_kin.json --workers 10`
 - Status: planned; results not yet evidenced.
+
+## 2026-12-09 H3.0 RMD up-state stability and pulse check: outcome (local run; supersedes the PLANNED status above)
+
+- Executed as planned: `scripts/check_rmd_stability.py` on the 139 passing candidates of `fit_RMD_kin.json`, 10 workers, 608 s. Output `~/OneDrive/r-elegans/fits/H3-RMD/stability_RMD_kin.json`, log `log_stability.txt` (file hashes not recorded).
+- Persistence: the up-state held for 5 s with no decay. Median drift between 1.5 s and 5 s after a 10 pA, 200 ms pulse was +0.02 mV (95th percentile 3.3 mV). Up-state median -15.8 mV.
+- Pulse dependence: 10 pA (50 and 200 ms) switched 139/139 to the up-state (138 reset below -55 mV by -10 pA, 200 ms). 3 pA switched only 2-3 of 139 (threshold between 3 and 10 pA). 30 pA switched 134/139 (50 ms) and 119/139 (200 ms); the 20 candidates that failed at 30 pA/200 ms returned to about -70 to -77 mV (cause not examined; possible overshoot recruiting Ca-activated K).
+- Threshold bistability (10 pA switches and resets, 3 pA does not switch): 135/139. So the RMD result is a persistent, resettable, threshold-dependent up-state in the model, not a transient.
+- Separation of bistable from non-bistable candidates by median z was weak and based on small groups (largest differences under 0.4 sd), so no parameter is identified as the switch.
+- Limits: single seed of the fit; the same candidate family (one CMA run, correlated candidates), not 139 independent solutions; protocol is my construction; the model has one compartment and no noise; the 54-of-98 action-potential statistic and real RMD up-state voltage distribution were not tested. Down-state equals rest, so the hyperpolarizing reset only confirms return to rest.
+- Decision: RMD is the first class with a bistable parameter set under the priors. Next: second seed to test whether the same regime is found independently; then AVL (spike height and width) and AVA under the same priors.
