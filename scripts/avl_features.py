@@ -25,11 +25,11 @@ TARGET = {"rest": (-45.75, 4.56), "peak": (9.81, 3.44), "width": (394.25, 164.81
 NOSPIKE_PENALTY = 16.0
 
 
-def sweep_features(t, V):
+def sweep_features(t, V, step_on=STEP_ON, step_off=STEP_OFF, with_rin=True):
     t, V = np.asarray(t, float), np.asarray(V, float)
     rest = float(np.mean(V[(t > 5) & (t < 250)]))
-    rin = float((np.mean(V[(t > 440) & (t < 500)]) - rest) / -10.0)
-    m = (t >= STEP_ON) & (t < STEP_OFF)
+    rin = float((np.mean(V[(t > 440) & (t < 500)]) - rest) / -10.0) if with_rin else None
+    m = (t >= step_on) & (t < step_off)
     tt, vv = t[m], V[m]
     k = int(np.argmax(vv))
     out = {"rest": rest, "rin": rin, "peak": float(vv[k]), "spike": bool(vv[k] >= 0.0), "width": None, "ahp": None, "t_peak": float(tt[k])}
@@ -44,9 +44,10 @@ def sweep_features(t, V):
     return out
 
 
-def chi2(f, scale=1.0):
-    """Squared z over rest, peak, width, ahp; sd multiplied by scale."""
-    z = lambda key, x: ((x - TARGET[key][0]) / (TARGET[key][1] * scale)) ** 2
+def chi2(f, scale=1.0, target=None):
+    """Squared z over rest, peak, width, ahp; sd multiplied by scale; target defaults to the AVL wild-type table."""
+    tgt = TARGET if target is None else target
+    z = lambda key, x: ((x - tgt[key][0]) / (tgt[key][1] * scale)) ** 2
     s = z("rest", f["rest"]) + z("peak", f["peak"])
     if not f["spike"] or f["width"] is None or f["ahp"] is None:
         return s + NOSPIKE_PENALTY

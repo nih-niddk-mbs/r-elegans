@@ -33,5 +33,13 @@
     "midpoint_shift_sd_mV": {"SHL1": 12, "SHK1": 12, "EGL36": 15, "EGL2": 15, "EGL19": 15, "UNC2": 20, "CCA1": 20, "KVS1": 20, "KQT3": 20, "SLO1": 20, "SLO2": 20, "KCNL": 20, "IRK": 20},
     "wired_into_model": true,
     "note": "wired 2026-12-09 through the optional KineticTweaks argument of single_compartment (midpoint shift and slope scale act on a gate's voltage argument, the slope scale stretching the axis about the family's nominal activation midpoint; tau_scale multiplies the family's time constants). Default None leaves all existing behavior and checkpoints unchanged. BK gates follow SLO1/SLO2 and their CaV gates follow EGL19/UNC2; the BK Ca2+-nanodomain calculation inside a family evaluation uses that family's shifted voltage for its CaV input, an approximation."
+  },
+  "exp2_rules": {
+    "conductance_center_nS": 3.1,
+    "sd_ln_conductance": 1.0,
+    "midpoint_shift_sd_mV": 20,
+    "tau_scale_sd_ln": 0.35,
+    "wired_into_model": "single_compartment_exp2.py (separate wrapper; the base model has no EXP-2)",
+    "note": "center is the Jiang 2022 AVL wild-type value, the only quantitative EXP-2 source in the catalog (g_EXP2 3.1 nS; exp-2 loss-of-function in that model also raised SHL-1 and EGL-36 conductance by 1.35x). Used only for classes where EXP-2 is expected (AVL, DVB). Kinetic tweaks: shift moves the voltage argument of the voltage-dependent rates, tau_scale divides every rate; no slope scale."
   }
 }
