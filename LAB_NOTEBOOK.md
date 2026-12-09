@@ -17752,3 +17752,13 @@ Acceptance (set before results): a candidate with |rest + 73| < 5 mV, up-state a
 - Output: `~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json`, log `log_kin.txt`.
 - Acceptance (unchanged): rest within 5 mV of -73; up-state between -25 and 0 mV; down-state within 8 mV of -73; prior penalty under 20.
 - Status: planned; results not yet evidenced.
+
+## 2026-12-09 H3.0 RMD fit with kinetic tweaks: outcome (local run; supersedes the PLANNED status above)
+
+- Executed as planned: `fit_neuron_class.py --cls RMD --kinetics --popsize 30 --gens 30 --workers 10 --seed 1`, 665 s. Output `~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json` (62 z-parameters: 22 scalar/conductance plus 40 kinetic; best 200 candidates; file hash not recorded). Log `log_kin.txt`.
+- Best loss 7.65 (no-kinetics run: 13.83). Candidates: rest -78.3 to -66.7 mV (median -73.0), up-state -36.3 to +5.7 mV (median -19.2), down-state within 8 mV of -73: 200/200.
+- Acceptance: all criteria met (rest within 5 mV, up-state in [-25, 0] mV, down within 8 mV, prior penalty < 20): 139/200. Rest 192/200, up-state 147/200, penalty 200/200 (best 7.5, median 8.8). The best candidate reaches rest -72.2 mV and up-state -9.1 mV.
+- Parameters moved: only 2 of 62 have a median |z| > 1: CCA-1 midpoint shift (+1.30 sd, toward depolarized) and leak conductance (-1.18 sd, lower). Next: NCA conductance (-0.96), free calcium fraction (-0.74), SHL-1 conductance (-0.67), SLO-1 slope scale (-0.66). Everything else stayed under 0.65 sd. These parameter movements are the only candidate data-constrained directions; with one seed and one target they are not established constraints.
+- Interpretation: with kinetics free, the model reaches a bistable up-state near -10 mV without leaving the priors. The no-kinetics failure was therefore a kinetics-prior-center issue, not a missing channel. The mechanism appears to be a depolarized CCA-1 activation midpoint with lower leak and NCA, i.e. a regenerative low-voltage Ca current against a weaker clamp. Not yet checked: that the up-state is stable beyond 1.5 s, that it survives other pulse sizes and durations, and that CCA-1 shift is plausible (Zang 2017 oocyte V0.5a -37 mV vs repo -57.7 mV, so a positive shift moves toward that measurement).
+- Limits: single seed, the +10 pA / 200 ms up-state protocol is my assumption about Mellem 2008, down-state equals rest in all candidates, and only RMD (rest, up, down) is targeted. Not demonstrated: a real RMD match, the 54-of-98 action-potential statistics, or any behavior.
+- Next: stability and pulse-protocol checks on the 139 candidates; second seed; then the same procedure for AVL (spike height and width) and AVA.
