@@ -17781,3 +17781,22 @@ Acceptance (set before results): a candidate with |rest + 73| < 5 mV, up-state a
 - Separation of bistable from non-bistable candidates by median z was weak and based on small groups (largest differences under 0.4 sd), so no parameter is identified as the switch.
 - Limits: single seed of the fit; the same candidate family (one CMA run, correlated candidates), not 139 independent solutions; protocol is my construction; the model has one compartment and no noise; the 54-of-98 action-potential statistic and real RMD up-state voltage distribution were not tested. Down-state equals rest, so the hyperpolarizing reset only confirms return to rest.
 - Decision: RMD is the first class with a bistable parameter set under the priors. Next: second seed to test whether the same regime is found independently; then AVL (spike height and width) and AVA under the same priors.
+
+## 2026-12-09 H3.0 RMD second seed and AVL fit under priors (PLANNED)
+
+Two runs launched together on the Mac (5 workers each, 10 total).
+
+**A. RMD seed 2**
+- Question: does an independent CMA run find the same bistable regime (CCA-1 shift up, lower leak and NCA)?
+- Command: `fit_neuron_class.py --cls RMD --kinetics --popsize 30 --gens 30 --workers 5 --seed 2 --out ~/OneDrive/r-elegans/fits/H3-RMD-seed2` (separate folder so the seed-1 file is not overwritten).
+- Fixed, trainable and acceptance: identical to the seed-1 kinetics run.
+
+**B. AVL fit**
+- Question: can the repo channel set (no EXP-2; zero-conductance channels fixed at zero), with kinetics free under the priors, reproduce AVL rest, spike peak, threshold and width?
+- Script: `scripts/fit_avl.py`. Conductance prior centers are Jiang 2022 values for the channels the repo has: SHL1 4.0, EGL36 1.35, EGL19 0.75, UNC2 1.0, CCA1 0.25, NCA 0.02, LEAK 0.27 nS (lognormal sd 1.0, leak 0.8). Scalar centers and sds come from `ephys_priors_v1.json` (including its E_Ca center override of +40 mV, sd 25), not from Jiang's E_Ca +100 mV; capacitance center 5 pF. Trainable: those scalars, the seven conductances and the kinetic tweaks of the 13 families (tweaks of absent channels have no effect). Fixed: all zero-conductance channels.
+- Protocol: 4 s at 0 pA, then +10 pA for 3 s. The 10 pA amplitude is the value at which the published model spikes; it was not verified against the recorded stimuli. Features via `avl_hh_model.spike_features`.
+- Loss: ((rest+45.75)/3)^2 + ((peak-9.81)/5)^2 + ((thr+23.34)/3)^2 + ((width-394)/100)^2 + 0.5 sum z^2; a run without a spike adds 50.
+- Command: `fit_avl.py --popsize 30 --gens 30 --workers 5 --seed 1 --out ~/OneDrive/r-elegans/fits/H3-AVL`.
+- Acceptance: rest within 3 mV, peak within 10 mV of +9.8, threshold within 6 mV of -23.3, width within 200 ms of 394, prior penalty under 20.
+- Expected difficulty: the earlier diagnosis showed E_Ca sets the peak and that shortening it collapses the width; missing EXP-2 may block the width target. A failure is informative about model structure.
+- Status: planned; results not yet evidenced.
