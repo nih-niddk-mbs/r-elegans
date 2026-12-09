@@ -17838,3 +17838,28 @@ Revision of the diagnosis entry above. The AVL fit failure was caused first by m
 
 - Consequence: the "AVL not constrained" conclusion stands only as "this fit was invalid", not as a result about the neuron or the model.
 - Decision: before any new AVL fit: (1) define features by one rule applied identically to the raw traces and to simulations, (2) use a prepulse and 5 s step and a current chosen near rheobase (scan the amplitude per candidate), (3) replace the cliff penalty with a smooth one, (4) put E_Ca on Jiang's center for AVL, (5) drop dead kinetic dimensions, (6) add EXP-2, (7) more generations.
+
+## 2026-12-09 H3.0 full audit of the session's work (local checks; corrections to earlier entries)
+
+Scope: code, targets, RMD fits, AVL fit, notebook claims. Each item is marked verified or an error.
+
+**Verified correct**
+- Kinetic tweak semantics: gates are evaluated at V_eff = ref + (V - shift - ref)/slope_scale, so a positive shift moves midpoints to more depolarized voltages. The RMD CCA-1 shift of +1.3 to +1.4 sd (sd 20 mV, about +26 mV) therefore moves both CCA-1 activation and inactivation midpoints from -57.7/-73.0 to about -32/-47 mV, in the direction of Zang 2017 (-37/-58, oocytes).
+- Tests: `test_ephys_priors.py` and `test_kinetic_tweaks.py` 11 passed (74 s).
+- Mellem 2008 text re-read: "On cessation of the current step, the voltage relaxed to a new steady-state value of approximately -10 mV, in marked contrast to the initial resting potential of approximately -73 mV"; bistable potentials with 54 of 98 action potentials. So the RMD up-state target is a steady state after a small depolarizing step, as used. Also: ramp response linear from -80 to -60 mV then regenerative with a solitary action potential in 14/16 cells.
+- AVL table: wild type n=17, rest -45.75 (sd 4.56), peak +9.81 (sd 3.44, range 4.6 to 17.7), threshold -23.34 (sd 3.14), width 394 (sd 165), AHP -64.83. Example cell 2 (Fig 1b left): baseline -45 to -50, rheobase sweep peak +9.8 mV, width about 667 ms, undershoot to -55 mV about 0.7 s after the peak; all in the table's range. Example cell 1 (Fig 1a left) is outside it (baseline about -60, peaks +31 mV). So the +9.8 mV peak target is real, but cells differ widely.
+- RMD ablation on the best seed-1 candidate (rest -72.2, up -9.5): no CCA-1 -> no up-state; no EGL-19 -> no up-state; CCA-1 shift reset to 0 -> rest -42.4, no up-state; leak reset to prior center -> rest -75.5, no up-state. Not required: UNC-2, SHL-1, IRK (up-state stays -9.5/-9.1/-8.7); no NCA -> rest -80.4, up -10.4; NCA reset to prior center -> rest -64.6, up -8.7. So bistability needs CCA-1 and EGL-19 inward current, a depolarized CCA-1 window and reduced leak. This agrees with Nicoletti 2019, which attributes RMD bistability to CCA-1 and leak.
+
+**Errors and overstatements found**
+1. RMD mechanism wording: I wrote the regime as a weaker leak and NCA clamp. The ablations show NCA reduction is not needed for bistability (only moves rest from -64.6 to -72). The "lower free calcium fraction" role is untested.
+2. AVL outcome entry: I called two of the three spiking candidates "depolarized plateaus". They rest at -34.9 and -40.8 mV (resting depolarized, outside the 3 mV rest tolerance for the first), with the detector's threshold equal to rest; "plateau" was my unverified wording.
+3. AVL audit entry: I called the pre-step pulse a "hyperpolarizing prepulse". Jiang Methods: a -10 pA test pulse before each step to measure input resistance. It hyperpolarizes to about -100 mV; whether that conditions inactivation before the first spike was not tested.
+4. Missing AVL data: input resistance from that test pulse is about 4.1 GΩ (cell 1) and 5.1 GΩ (cell 2), n=2 only; the repo AVL-like model gave 2.7 GΩ. Not in the fit loss.
+5. Intracellular calcium buffer: Jiang pipette solution has 1 mM BAPTA and 0.1 mM CaCl2. The model's calcium dynamics are unbuffered, so Ca-activated currents and Ca-dependent gating in the model do not correspond to this preparation. Mellem and other pipette solutions were not checked in this audit.
+6. Measurement definition: Jiang features were measured by hand on the largest-amplitude spike per preparation, threshold by hand; the example sweeps are a current series where spike peak is roughly constant above rheobase and the plateau rises with current. A single +10 pA, 3 s step is not the dataset's protocol, and stimulus amplitudes are not in the files.
+7. Cell identity: Mellem 2008 states the recorded neuron was believed to be RMD on position and glr-1 GFP. This uncertainty was not carried into the targets file; it is now (`ephys_targets_v1.json`).
+8. Untested RMD target: the ramp response (linear -80 to -60 mV, then regenerative, solitary action potential) has not been simulated for any fitted candidate; only rest, up-state, reset and stability were tested.
+9. Process: I launched the AVL fit without a positive control (the published model should score near zero on its own targets under my loss; it scored badly because of the threshold term), and I wrote two conclusions into the notebook before testing them (EXP-2 as primary cause; "plateau"). Both are corrected here and above. A positive-control check is now required before any fit launch.
+
+**File changes:** `experiments/ephys_targets_v1.json` AVL row gains input resistance, pipette buffer and measurement notes; RMD row gains the ramp response, the up-state definition and the identity uncertainty. No other source changed.
+**Status:** RMD: bistable regime reproduced across two seeds and stable; mechanism established by ablation (CCA-1, EGL-19, depolarized CCA-1 window, reduced leak). The ramp response and cell identity remain open. AVL: no valid fit exists yet.
