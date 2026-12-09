@@ -104,3 +104,18 @@ def test_wave2_success_needs_every_window_to_meet_every_level():
     for bad in (dict(cells=19), dict(cov=.64), dict(amp=.02), dict(lag=.29), dict(per_cycle=.0009)):
         assert not ce.wave2_success(dict(windows=[window(), window(**bad), window()]))
     assert not ce.wave2_success(dict(windows=[window(), dict(n_b_v5=40, profile=None)]))
+
+
+def test_gate_drops_the_wave_and_speed_terms_below_0_3_hz_and_the_profile_finds_a_slow_fundamental():
+    s = dict(band_power=1e-3, lag_proxy=.5)
+    slow = dict(_profile(), frequency=.18)
+    assert ce.window_score2(s, 5., 30, slow, gate=True) == pytest.approx(-2.3)                              # ramp: 20 percent of the wave and speed terms at 0.18 Hz
+    assert ce.window_score2(s, 5., 30, dict(slow, frequency=.15), gate=True) == pytest.approx(-1.8)       # only the B-swing, cell and amplitude terms
+    assert ce.window_score2(s, 5., 30, slow) == pytest.approx(-4.3)
+    assert ce.window_score2(s, 5., 30, dict(_profile(), frequency=.3), gate=True) == pytest.approx(-4.3)
+    t = np.arange(30000)[:, None]*.002
+    q = .1*np.cos(2*np.pi*.18*t + .5*np.arange(11)[None, :]) + .04*np.cos(2*np.pi*.4*t)
+    assert ce.window_profile(q, .002, 60.)['frequency'] > .3
+    assert ce.window_profile(q, .002, 60., fmin=.05)['frequency'] == pytest.approx(.18, abs=.02)
+    row = dict(windows=[dict(n_b_v5=36, profile=dict(coverage=.73, amp_mean=.05, lag=.35, axial_per_cycle=.004, frequency=.18))]*3)
+    assert not ce.wave2_success(row)
