@@ -51,6 +51,17 @@ def joint_profile(q, dt, frequency):
     return dict(amplitude=amp, phase=phase, phase_diff=diff, lag=flux/max(power, 1e-30))
 
 
+def cell_spectra(vmin, vmax, chunk_s, fmin=.05):
+    """Per cell of [chunks, cells] voltage minima and maxima: dominant frequency (Hz) of the chunk midpoints (limit 1/(2 chunk_s)), their 5-95 percentile swing (mV) and the mean range inside a chunk (mV; large only for oscillations faster than about 1 Hz)."""
+    vmin, vmax = np.asarray(vmin, float), np.asarray(vmax, float)
+    mid = (vmax + vmin)/2.
+    spec = np.abs(np.fft.rfft(mid - mid.mean(axis=0), axis=0))**2
+    freq = np.fft.rfftfreq(len(mid), chunk_s)
+    sel = freq >= fmin
+    dominant = freq[sel][np.argmax(spec[sel], axis=0)]
+    return dominant, np.percentile(mid, 95, axis=0) - np.percentile(mid, 5, axis=0), (vmax - vmin).mean(axis=0)
+
+
 def kinematic_displacement(q, dt, params):
     """Net (axial, lateral) displacement in body lengths of the shape sequence q [steps, joints] in the kinematic resistive-force model (rigid-body velocity solved from the shape rates)."""
     import jax
@@ -130,16 +141,23 @@ def main():
             cycles = f0*(a.seconds - SKIP_S)
             rng = vmax[k][c0:c1].max(axis=0) - vmin[k][c0:c1].min(axis=0)
             active = [(ids[i], float(rng[i])) for i in np.argsort(-rng) if rng[i] > 5. and layout.group[i] == 3]
+            act = [i for i in np.argsort(-rng) if rng[i] > 5. and layout.group[i] == 3]
+            cf, cslow, cfast = cell_spectra(vmin[k][c0:c1][:, act], vmax[k][c0:c1][:, act], gf.CHUNK*gf.DT) if act else (np.zeros(0),)*3
             head_active = int(((rng > 5.) & (layout.group == 2)).sum())
             print('== %s (%s)' % (name, 'head silenced' if silence else 'head intact'))
             print('   spectrum peaks (Hz, share of power): %s' % ', '.join('%.3f Hz %.2f' % pk for pk in peaks))
             print('   at %.3f Hz: amplitude per joint (tail 0 ... head 10, rad): %s' % (f0, ' '.join('%.3f' % x for x in prof['amplitude'])))
             print('   phase difference between neighbours (rad): %s; lag proxy %+.3f' % (' '.join('%+.2f' % x for x in prof['phase_diff']), prof['lag']))
             print('   body motor cells above 5 mV: %d (%s); head cells above 5 mV: %d' % (len(active), ', '.join('%s %.0f' % c for c in active[:12]), head_active))
+            if act:
+                print('   cell voltage (0.2 s chunk midpoints, limit 2.5 Hz): dominant frequency of the active cells, quartiles %.3f / %.3f / %.3f Hz; slow swing (5-95 percent) median %.0f mV; mean range inside a 0.2 s chunk, median %.1f mV (above about 10 mV: fast activity)' % (
+                    *np.percentile(cf, [25, 50, 75]), np.median(cslow), np.median(cfast)))
+                print('   per cell (dominant Hz, slow swing mV, in-chunk range mV): %s' % ', '.join('%s %.2f %.0f %.1f' % (active[j][0], cf[j], cslow[j], cfast[j]) for j in range(min(12, len(act)))))
             print('   net displacement over %.0f s (%.1f cycles): simulation axial %+.5f BL (%+.6f per cycle), lateral %+.5f; kinematic same shapes axial %+.5f BL (%+.6f per cycle), lateral %+.5f' % (
                 a.seconds - SKIP_S, cycles, axial, axial/cycles, lateral, kin_axial, kin_axial/cycles, kin_lateral), flush=True)
             result[name] = dict(peaks=peaks, frequency=f0, amplitude=prof['amplitude'].tolist(), phase_diff=prof['phase_diff'].tolist(), lag=prof['lag'], active=active, head_active=head_active,
-                                axial_BL=axial, lateral_BL=lateral, kinematic_axial_BL=kin_axial, cycles=cycles)
+                                axial_BL=axial, lateral_BL=lateral, kinematic_axial_BL=kin_axial, cycles=cycles,
+                                cell_frequency=cf.tolist(), cell_slow_swing=cslow.tolist(), cell_inner_range=cfast.tolist())
     (a.out_dir/'wave-diagnosis.json').write_text(json.dumps(result))
     return 0
 

@@ -37,3 +37,12 @@ def test_kinematic_displacement_of_a_head_to_tail_wave_is_forward_and_matches_th
     assert axial/cycles == pytest.approx(.0132, rel=.25) and axial > 0
     backward = np.stack([np.asarray(prescribed_traveling_wave(jnp.asarray(tt), 11, amplitude=.15, frequency=freq, waves_along_body=1.0)[0]) for tt in t])
     assert wd.kinematic_displacement(backward, dt, body)[0] < 0
+
+
+def test_cell_spectra_separate_a_slow_swing_from_fast_activity_inside_a_chunk():
+    t = np.arange(30000)*.002
+    v = np.stack([30.*np.sin(2*np.pi*.15*t), 30.*np.sin(2*np.pi*2.*t + .3)], axis=1)
+    c = v.reshape(300, 100, 2)
+    f, slow, inner = wd.cell_spectra(c.min(axis=1), c.max(axis=1), .2)
+    assert f[0] == pytest.approx(.15, abs=.02) and slow[0] > 50. and inner[0] < 10.
+    assert inner[1] > 20.
