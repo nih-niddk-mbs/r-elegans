@@ -17762,3 +17762,12 @@ Acceptance (set before results): a candidate with |rest + 73| < 5 mV, up-state a
 - Interpretation: with kinetics free, the model reaches a bistable up-state near -10 mV without leaving the priors. The no-kinetics failure was therefore a kinetics-prior-center issue, not a missing channel. The mechanism appears to be a depolarized CCA-1 activation midpoint with lower leak and NCA, i.e. a regenerative low-voltage Ca current against a weaker clamp. Not yet checked: that the up-state is stable beyond 1.5 s, that it survives other pulse sizes and durations, and that CCA-1 shift is plausible (Zang 2017 oocyte V0.5a -37 mV vs repo -57.7 mV, so a positive shift moves toward that measurement).
 - Limits: single seed, the +10 pA / 200 ms up-state protocol is my assumption about Mellem 2008, down-state equals rest in all candidates, and only RMD (rest, up, down) is targeted. Not demonstrated: a real RMD match, the 54-of-98 action-potential statistics, or any behavior.
 - Next: stability and pulse-protocol checks on the 139 candidates; second seed; then the same procedure for AVL (spike height and width) and AVA.
+
+## 2026-12-09 H3.0 RMD up-state stability and pulse check (PLANNED)
+
+- Question: are the 139 passing candidates of `fit_RMD_kin.json` genuinely bistable (persistent up-state, pulse-dependent, resettable) or does the up-state only look depolarized at 1.5 s?
+- Parent: `fit_RMD_kin.json` candidates meeting rest/up/down criteria. No parameters are refit; this is a read-only evaluation.
+- Method: `scripts/check_rmd_stability.py`. After 3 s rest, pulses of 3/10/30 pA for 50/200 ms, hold at 0 pA for 5 s (V at 1.5 s and 5 s), then a -10 pA 200 ms reset and V after 1.5 s.
+- Acceptance: a candidate is persistent for a pulse if V(5 s) > -25 mV and reset returns V below -55 mV. A candidate is bistable if the strong pulses are persistent and the weak/no-pulse state stays near rest (threshold behavior); report the count and which parameters separate bistable from non-bistable candidates.
+- Command: `PYTHONPATH=. JAX_PLATFORMS=cpu .venv/bin/python scripts/check_rmd_stability.py --fit ~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json --out ~/OneDrive/r-elegans/fits/H3-RMD/stability_RMD_kin.json --workers 10`
+- Status: planned; results not yet evidenced.
