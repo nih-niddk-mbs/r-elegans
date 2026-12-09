@@ -17800,3 +17800,18 @@ Two runs launched together on the Mac (5 workers each, 10 total).
 - Acceptance: rest within 3 mV, peak within 10 mV of +9.8, threshold within 6 mV of -23.3, width within 200 ms of 394, prior penalty under 20.
 - Expected difficulty: the earlier diagnosis showed E_Ca sets the peak and that shortening it collapses the width; missing EXP-2 may block the width target. A failure is informative about model structure.
 - Status: planned; results not yet evidenced.
+
+## 2026-12-09 H3.0 RMD seed 2 and AVL fit: outcomes (local runs; supersede the PLANNED status above)
+
+**A. RMD seed 2** (30 generations, 1259 s, 5 workers; `~/OneDrive/r-elegans/fits/H3-RMD-seed2/fit_RMD_kin.json`, `log.txt`; file hashes not recorded)
+- Best loss 9.85 (seed 1: 7.65). All criteria met: 146/200 (seed 1: 139/200). Rest 195/200, up-state 151/200, prior penalty under 20 in all (best 8.7, median 11.8).
+- Replicated: the CCA-1 midpoint shift (+1.38 sd vs +1.30 in seed 1), lower leak (-1.01 vs -1.18), lower NCA (-1.41 vs -0.96), lower free calcium fraction (-0.72 vs -0.74), SLO-1 slope scale (-0.69 vs -0.66). Correlation of the median z-vectors across seeds 0.49. Seed 2 also moved K reversal (-0.74, seed 1 +0.09), UNC-2 tau (+0.71) and SHK-1 shift (+0.68), which are not replicated.
+- Interpretation: an independent run reaches the same bistable regime through the same main levers (depolarized CCA-1 activation, weaker leak and NCA, lower free Ca fraction). Seed 2 up-state stability and pulse behavior were not re-run.
+
+**B. AVL fit** (30 generations, 1717 s, 5 workers; `~/OneDrive/r-elegans/fits/H3-AVL/fit_AVL_kin_seed1.json`, `log.txt`; file hashes not recorded)
+- Best loss 45.96. Acceptance NOT MET: 0/200 candidates meet all criteria. Per criterion: rest within 3 mV of -45.75: 112/200; peak within 10 mV of +9.81: 3/200; threshold within 6 mV: 0/200; width within 200 ms of 394: 1/200. Only 3 of 200 candidates spiked at all.
+- The 3 spiking candidates: rest -34.9, -40.8, -62.3 mV; peaks +8.6, +2.3, +13.8 mV; widths 645, 195, 95 ms. In the two with rest at -35 and -41 mV, the "threshold" equals rest (the detector found no distinct onset; these are depolarized plateaus on a +10 pA step, not verified spikes). The third rests at -62 mV with a 76 mV upstroke, threshold -30 mV.
+- Parameters moved more than 1 sd: calcium removal time (-1.14), EGL-2 slope scale (+1.06; irrelevant, EGL-2 conductance is fixed at zero), UNC-2 conductance (+1.05) and slope scale (-1.01). Tweaks of absent channels are unconstrained by the data and are noise dimensions.
+- Interpretation: with the repo channel set (no EXP-2, no Ca-activated K or inward rectifier in the AVL center) and priors, the model does not reproduce the AVL spike (rest, peak, threshold and width together). This is consistent with the earlier diagnosis (E_Ca sets the peak; width collapses when it is lowered) but does not isolate EXP-2 as the cause; EXP-2 was not added and tested. The spike-detector classified plateaus as spikes in 2 of 3 candidates, so the 3/200 spike count is itself an upper bound.
+- Limits: single seed; zero-conductance channels fixed at zero by rule (so Ca-activated K could not appear); +10 pA step amplitude not verified against the recordings; 5-ms output chunking; targets weighted by my chosen sds.
+- Decision: AVL is NOT constrained by this fit. RMD has an independently replicated bistable regime. Next options: (1) add a 5-state EXP-2 channel (Jiang 2022 gating from the original model) to the single-compartment model and refit AVL; (2) allow the zero-center channels (SLO/KCNL) to vary under their priors with a small nonzero center; (3) move on to AVA and AWA targets. 
