@@ -79,16 +79,16 @@ def main():
     p.add_argument('--out-dir', type=Path, required=True)
     p.add_argument('--ids', required=True, help='comma-separated candidate ids, e.g. c1g111i43,c0g109i20 (c0 = head silenced, c1 = head intact)')
     p.add_argument('--seconds', type=float, default=90.)
+    p.add_argument('--intact', action='store_true', help='run every candidate with the head intact (E228 shards; in E224/E226 shard 0 was head silenced)')
     a = p.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
     wanted = a.ids.split(',')
     found = {}
-    for shard in (0, 1):
-        path = a.cord_dir/('final-s%d.json' % shard)
-        if path.exists():
-            for r in json.loads(path.read_text()):
-                if r['id'] in wanted:
-                    found[r['id']] = (shard, r['values'])
+    for path in sorted(a.cord_dir.glob('final-s*.json')):
+        shard = int(path.stem.split('-s')[1])
+        for r in json.loads(path.read_text()):
+            if r['id'] in wanted:
+                found[r['id']] = (shard, r['values'])
     missing = [w for w in wanted if w not in found]
     if missing:
         sys.exit('ids not in the final tables: %s' % missing)
@@ -100,7 +100,7 @@ def main():
     body_length = ce.body_length_m()
     result = {}
     for silence in (True, False):
-        cands = [w for w in wanted if (found[w][0] == 0) == silence]
+        cands = [w for w in wanted if (found[w][0] == 0 and not a.intact) == silence]
         if not cands:
             continue
         run, chunk = ce.make_run(env, layout, silence)
