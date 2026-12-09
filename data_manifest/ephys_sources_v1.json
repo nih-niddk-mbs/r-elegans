@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-09",
+  "status": "located via Europe PMC title lookup (DOI, title, year returned by the service); no file downloaded, no parameter extracted yet. Cell types recorded in each paper are NOT yet verified from the text.",
+  "goal": "H3.0: set as many ion-channel parameters as possible from electrophysiology data of comparable neurons",
+  "model_channels": ["SHL1", "SHK1", "KVS1", "EGL2", "EGL36", "KQT3", "EGL19", "UNC2", "CCA1", "SLO1", "SLO2", "KCNL", "NCA", "IRK", "LEAK"],
+  "papers": [
+    {"channels": ["EGL36", "EGL2"], "species": "C. elegans", "doi": "10.1016/s0896-6273(00)80355-4", "ref": "Johnstone 1997 Neuron, egl-36 Shaw channel voltage dependence", "oa": false},
+    {"channels": ["EGL2"], "species": "C. elegans", "doi": "10.1523/jneurosci.19-22-09831.1999", "ref": "Weinshenker 1999 J Neurosci, EGL-2 EAG-like channel", "oa": false},
+    {"channels": ["EGL36"], "species": "C. elegans", "doi": "10.1016/s0896-6273(00)80356-6", "ref": "Elkes 1997 Neuron, EGL-36 egg-laying muscle", "oa": false},
+    {"channels": ["SHL1"], "species": "C. elegans", "doi": "10.1074/jbc.m605814200", "ref": "Fawcett 2006 J Biol Chem, Shal (Kv4) mutant analysis", "oa": false},
+    {"channels": ["SHL1", "SHK1"], "species": "Drosophila", "doi": "10.1152/jn.00693.2009", "ref": "Ryglewski and Duch 2009 J Neurophysiol, Shaker and Shal currents in a flight motoneuron", "oa": false},
+    {"channels": ["SLO1"], "species": "C. elegans", "doi": "10.1016/s0896-6273(01)00522-0", "ref": "Wang 2001 Neuron, SLO-1 and release", "oa": false},
+    {"channels": ["SLO1"], "species": "C. elegans", "doi": "10.1016/j.jmb.2006.02.037", "ref": "Carre-Pierrat 2006 J Mol Biol, SLO-1 muscle function", "oa": false},
+    {"channels": ["SLO2"], "species": "C. elegans", "doi": "10.1038/ncomms6155", "ref": "Liu 2014 Nat Commun, SLO-2 and neurotransmitter release", "oa": true},
+    {"channels": ["NCA"], "species": "C. elegans", "doi": "10.1371/journal.pbio.0060055", "ref": "Yeh 2008 PLoS Biol, NCA-1 and UNC-80", "oa": true},
+    {"channels": ["NCA"], "species": "C. elegans", "doi": "10.1016/j.neuron.2013.01.018", "ref": "Xie 2013 Neuron, NLF-1 sodium leak channel and rhythmic locomotion", "oa": false},
+    {"channels": ["NCA"], "species": "mouse/human", "doi": "10.1016/j.neuron.2010.09.014", "ref": "Lu 2010 Neuron, NALCN background current and excitability", "oa": false},
+    {"channels": ["IRK", "CCA1"], "species": "C. elegans", "doi": "10.1523/jneurosci.2667-12.2012", "ref": "Emtage 2012 J Neurosci, IRK-1 in serotonin neurons", "oa": false},
+    {"channels": ["IRK", "CCA1"], "species": "C. elegans", "doi": "10.7554/elife.22771", "ref": "Zang 2017 eLife, peptidergic modulation of serotonin neurons gated by T-type calcium channels", "oa": true},
+    {"channels": ["CCA1", "EGL19"], "species": "C. elegans", "doi": "10.1242/jeb.01615", "ref": "Shtonda and Avery 2005 J Exp Biol, CCA-1, EGL-19, EXP-2 currents in pharynx", "oa": false},
+    {"channels": ["CCA1"], "species": "C. elegans", "doi": "10.1242/jeb.01616", "ref": "Steger 2005 J Exp Biol, CCA-1 T-type channel and neuromuscular transmission", "oa": false},
+    {"channels": ["UNC2"], "species": "C. elegans", "doi": "10.1523/jneurosci.23-16-06537.2003", "ref": "Mathews 2003 J Neurosci, UNC-2 residues", "oa": false},
+    {"channels": ["UNC2"], "species": "Drosophila", "doi": "10.1523/jneurosci.4746-06.2007", "ref": "Peng and Wu 2007 J Neurosci, cacophony Ca2+ currents and K+ trigger", "oa": false},
+    {"channels": ["KQT3"], "species": "any Kv7", "doi": "10.1038/s42003-025-08302-6", "ref": "Eguchi 2025 Commun Biol, Kcnq (Kv7) frequency-dependent gating", "oa": true},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.1016/s0896-6273(00)81014-4", "ref": "Goodman 1998 Neuron, active currents in C. elegans neurons (whole-cell)", "oa": false},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.1038/nn.2131", "ref": "Mellem 2008 Nat Neurosci, action potentials in C. elegans neurons", "oa": false},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.1016/j.cell.2018.08.018", "ref": "Liu 2018 Cell, AWA all-or-none calcium action potentials", "oa": false},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.7554/elife.29915", "ref": "Gao 2018 eLife, excitatory motor neurons as local oscillators", "oa": true},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.1038/s41467-022-30452-y", "ref": "Jiang 2022 Nat Commun, enteric motor neuron action potentials", "oa": true},
+    {"channels": ["all neuronal"], "species": "C. elegans", "doi": "10.1038/nature11081", "ref": "Hendricks 2012 Nature, RIA compartmentalized calcium", "oa": true},
+    {"channels": ["method"], "species": "C. elegans", "doi": "10.1016/s0076-6879(98)93016-6", "ref": "Lockery and Goodman 1998 Methods Enzymol, whole-cell patch clamping", "oa": false},
+    {"channels": ["SHL1", "SHK1", "KVS1", "EGL19", "UNC2", "SLO1", "SLO2", "KCNL", "LEAK", "IRK"], "species": "C. elegans", "doi": "10.1371/journal.pone.0218738", "ref": "Nicoletti 2019 PLoS One, AWCon and RMD; already used for the single-compartment parameters", "oa": true, "in_repo": true}
+  ],
+  "local_copies_root": "~/OneDrive/r-elegans/raw/physiology",
+  "read_2026_12_09": [
+    {"doi": "10.1038/s41467-022-30452-y", "file": "ephys_papers_v1/10_1038_s41467_022_30452_y.txt", "finding": "Whole-cell current clamp of DVB and AVL (wild type and egl-19, unc-2 lf/gf, exp-2 lf/gf): Vrest DVB -49.0 +/- 3.6 mV, AVL -45.7 +/- 1.1 mV; threshold about -23 mV; AVL peak amplitude 9.8 mV; half-width spike about 360-394 ms. Hodgkin-Huxley AVL model with UNC-2, EGL-19, CCA-1, SHL-1, EXP-2, NCA, EGL-36 and leak (see code below). Data on Mendeley Data 10.17632/33mnszcbh8.1 (not downloaded; API path not found)."},
+    {"doi": "10.1016/j.cell.2018.08.018", "note": "not available in Europe PMC; user to download"},
+    {"doi": "10.7554/elife.22771", "file": "ephys_papers_v1/10_7554_elife_22771.txt", "finding": "CCA-1 in Xenopus oocytes (Ba2+ carrier, two-electrode clamp): wild-type half-activation -37.14 +/- 2.4 mV, half-inactivation -58.18 +/- 0.7 mV, peak conductance at -20 mV; n5209 shifts activation by -7 mV and inactivation to -63.11 mV; slope factor unchanged."},
+    {"doi": "10.7554/elife.29915", "file": "ephys_papers_v1/10_7554_elife_29915.txt", "finding": "Gao 2018: A-type motor neurons oscillate without premotor interneurons; UNC-2 P/Q/N channel underlies the oscillation. The electrophysiology in the text is of body-wall muscle (mPSC about 25 Hz; rPSC bursts 3-10 Hz, 2-3 s, every about 90 s); no A-neuron voltage-clamp kinetics found by keyword scan. Not exhaustively read."},
+    {"doi": "10.1371/journal.pbio.0060055", "file": "ephys_papers_v1/10_1371_journal_pbio_0060055.txt", "finding": "NCA-1: muscle recordings of evoked PSCs (1234 pA wild type, reduced 60 percent in nca lf); no neuron channel kinetics."},
+    {"doi": "10.1038/s42003-025-08302-6", "file": "ephys_papers_v1/10_1038_s42003_025_08302_6.txt", "finding": "Kv7 frequency-dependent gating; not yet read for values."}
+  ],
+  "pdfs_received_2026_12_09": {
+    "folder": "~/OneDrive/r-elegans/raw/physiology/ephys_papers_v1 (PDF and extracted .txt named by DOI with underscores)",
+    "text_caveat": "pypdf text extraction drops or garbles minus signs and symbols in the older papers; every value marked 'verify' must be checked against the PDF before use",
+    "missing": [],
+    "received_from_user_desktop_2026_12_09": ["10_1016_j_neuron_2013_01_018_paper.pdf (Xie 2013, journal paper; not yet read)", "10_1016_j_cell_2018_08_018_suppl_mmc1.pdf (Liu 2018 Tables S1-S3, read)", "jiang2022_mendeley/data (Mendeley 10.17632/33mnszcbh8.1: 327 txt and 3 xlsx source-data files for Figs 1-7 and S1-S6, about 830 MB, not yet analyzed)"],
+    "liu2018_table_S3": "AWA action-potential features by genotype, mean +/- SEM (threshold mV, amplitude mV, width ms, AHP mV): wild type n=149 -34.65 +/- 0.27, 26.19 +/- 0.40, 35.93 +/- 0.81, 1.56 +/- 0.26; shk-1 (n=41) -33.30, 36.17, 139.24, 6.82; slo-1 (13) -28.50, 23.27, 36.17, 6.83; slo-2 (22) -33.63, 26.02, 33.80, 3.32; shl-1 (59) -33.47, 28.17, 39.33, 3.61; unc-2 (13) -30.39, 23.75, 45.89, 3.58; cca-1 (18) -33.89, 24.77, 41.34, 2.35; egl-19(gf) (24) -36.52, 24.24, 34.02, 5.77; nca-1;nca-2 (24) -31.73, 23.32, 38.33, 3.13; kcnl-2 (32) -29.47, 23.79, 35.79, 3.75; wild type + 4-AP (13) -28.67, 37.10, 81.65, 7.29; also osm-9, shw-1, exp-3(gf), unc-13, and wild type at 5 and 8 mM Ca2+. Table S2: spikes in 44 of 49 wild-type recordings at 2 mM Ca2+, none at 0 or 1 mM, egl-19(n582lf) 0 of 4.",
+    "added_from_zotero_2026_12_09": ["10.1074/jbc.m605814200 Fawcett 2006", "10.1038/ncomms6155 Liu 2014", "10.1016/j.neuron.2013.01.018 (thesis, see missing)"],
+    "findings": [
+      {"doi": "10.1016/j.neuron.2013.01.018", "channel": "NCA/NLF-1 in AVA", "system": "AVA premotor interneuron, in situ whole cell", "value": "AVA carries a voltage-independent, Gd3+-sensitive Na+ leak current that depends on NLF-1 and NCA and maintains its resting potential; reduced in nlf-1 and nca(lf), no further reduction in the double mutant; healthy-preparation criteria used: capacitance 1-2.2 pF, leak -40 to 0 pA at -60 mV, resting potential -40 to -15 mV at 150 mM Na+. Numerical leak conductance is in figures only (not extracted); consistent with Mellem 2008 AVA rest of -20 to -30 mV"},
+      {"doi": "10.1152/jn.00693.2009", "channel": "SHAKER/SHAL-like and Ca currents", "system": "Drosophila flight motoneuron MN5, whole cell, room-temperature-or-warmer (see paper)", "value": "half-maximal activation -12.1 +/- 1.4 mV for fast transient IA and -22.3 +/- 2.0 mV for the fast component; sustained IK activates near -50 mV, calcium-sensitive IK near -20 mV; whole-cell capacitance 127 +/- 16 pF (about 13000 um2); fast kinetics are temperature dependent"},
+      {"doi": "10.1523/jneurosci.4746-06.2007", "channel": "cacophony and IA", "system": "Drosophila cultured neurons", "value": "cac mutants upregulate IA without changing its half-inactivation, decay or recovery; no usable absolute constants extracted"},
+      {"doi": "10.1016/j.neuron.2010.09.014", "channel": "NALCN", "system": "mouse neurons", "value": "NALCN/UNC79/UNC80 complex carries a Na+ leak that sets rest and excitability; qualitative in the parts read"},
+      {"doi": "10.1038/nature11081", "channel": "RIA", "system": "calcium imaging", "value": "no electrophysiology constants (imaging paper)"},
+      {"doi": "10.1038/ncomms6155", "channel": "SLO2, SHK1, SHL1 in cord motor neurons", "system": "VA5 (A-type), VB6 (B-type), VD5 (D-type) motor neurons, whole-cell, wild type and K+ channel mutants", "value": "wild-type resting potential VA5 -71.7 +/- 2.4, VB6 -53.2 +/- 2.5, VD5 -45.8 +/- 1.9 mV; in slo-2 loss of function -46.5, -24.0, -25.2 mV; other K+ channel mutants did not change rest; SLO-2 single-channel conductance 117 +/- 2, 120 +/- 2, 111 +/- 2 pS; delayed outward current results almost completely from SHK-1 and SLO-2; motor neurons show up and down states"},
+      {"doi": "10.1074/jbc.m605814200", "channel": "SHL1 vs SHK1", "system": "Xenopus oocyte macropatch and cultured C. elegans myocytes", "value": "VERIFIED against PDF page 5. Oocytes: SHL-1 V0.5a +25.0 +/- 1.6 mV, ka 14.0 +/- 1.2, V0.5i -36.7 +/- 0.7, ki 7.3 +/- 0.6; SHK-1 V0.5a +2.4 +/- 0.8, ka 7.4 +/- 0.7, V0.5i -19.5 +/- 2.8, ki 3.7 +/- 0.3 (E_K -96 mV, Cl- 120 mM, Ca2+ 10 nM internal). Native myocytes: SHL-1 V0.5a +11.2 +/- 1.5, ka 14.1 +/- 1.0 (n=5); SHK-1 V0.5a +20.4 +/- 2, ka 7.7 +/- 1.1 (n=3); SHL-1 V0.5i -33.1 +/- 1.2, ki 8.3 (n=2); SHK-1 V0.5i -6.95 +/- 1.7, ki 5.8 +/- 0.5 (n=3). The Jiang 2022 constants v_3 -33.1, v_4 8.3 and slope 14.1 match the myocyte values, RETRACTED 2026-12-09: the earlier suspicion about v_1 -6.8 mV was wrong; the AVL model raises activation to the third power, so the effective half-activation of the conductance is -6.8 + 14.1 x ln(0.794/0.206) = +12.2 mV, matching the +11.2 mV myocyte value"},
+      {"doi": "10.1016/s0896-6273(00)80355-4", "channel": "EGL36", "system": "Xenopus oocyte", "value": "VERIFIED against PDF page 5: wild-type V1/2 +63 mV, slope 28 mV per e-fold of conductance (Table 3 lists 28.5), about 4 percent of channels open at 0 mV, maximal conductance not reached until +150 mV; activation needs up to 1 s, sum of three exponentials tau about 355, 63 and 13 ms; P439S shifts V1/2 by -51 mV to +12 mV, E142K to +28 mV; the Jiang 2022 AVL model uses exactly these numbers (e_1 63, e_2 28.5, t_f 13, t_m 63, t_s 355)"},
+      {"doi": "10.1523/jneurosci.19-22-09831.1999", "channel": "EGL2", "system": "Xenopus oocyte", "value": "VERIFIED against PDF page 5: wild-type V50 -7 mV, voltage-operating range about 80 mV, non-inactivating, slow activation (5 s steps); A478V gain-of-function V50 -40 mV (shift of -33 mV)"},
+      {"doi": "10.1016/s0896-6273(01)00522-0", "channel": "SLO1", "system": "SLO-1a in Xenopus oocytes, inside-out patches", "value": "VERIFIED against PDF page 4: V50 +58 +/- 5 mV at 1 mM internal Ca2+ (n=12, extrapolated from four points), +71 +/- 3 at 100 uM (n=16), +111 +/- 1 at 10 uM (n=16), +201 +/- 2 at 1 uM (n=8)"},
+      {"doi": "10.1523/jneurosci.23-16-06537.2003", "channel": "UNC2", "system": "rat brain alpha1A (Cav2.1) in HEK cells with Ba2+, not the worm channel", "value": "VERIFIED against PDF page 7: activation V0.5 -12.27 +/- 0.17 mV, k 3.97 (n=5) for alpha1A; alpha1A-612 (the ra612 mutation) -4.64 +/- 0.22, k 4.03; steady-state inactivation V0.5 -52.47 +/- 0.18 mV, Ki 5.6 +/- 0.1 (n=4) for alpha1A; -73.64 +/- 0.37, Ki 7.6 +/- 0.3 (n=6) for alpha1A-612"},
+      {"doi": "10.1523/jneurosci.2667-12.2012", "channel": "IRK", "system": "Xenopus oocyte", "value": "IRK-1 inward rectifier, reverses near EK; qualitative only, no gating constants found"},
+      {"doi": "10.1242/jeb.01615", "channel": "CCA1/EGL19/EXP2", "system": "pharyngeal muscle (not neuron)", "value": "input resistance 22.8 +/- 5.2 MOhm, capacitance 362.6 +/- 36.8 pF, leak equilibrium potential -53.6 +/- 4.1 mV; EGL-19 activates at high voltage and inactivates slowly"},
+      {"doi": "10.1242/jeb.01616", "channel": "CCA1", "system": "pharyngeal muscle (not neuron)", "value": "resting potential about -73 mV; cca-1 loss slows the early rise of the action potential"},
+      {"doi": "10.1016/s0896-6273(00)81014-4", "channel": "ASER whole cell", "system": "ASER neuron, whole-cell", "value": "VERIFIED against PDF page 4: outward K current chord conductance rises e-fold per 30 mV and is half-maximal at +12 mV (n=3); peak IK at +46 mV decays exponentially with tau 18.4 +/- 5 ms (n=22); inactivation e-fold per 12 mV with half-inactivation -48 mV, removed by prepulses positive to about -80 mV; blocked by 20 mM 4-AP; Ca2+ reversal about +70 mV, input resistance about 5 GOhm, capacitance about 0.6 pF"},
+      {"doi": "10.1038/nn.2131", "channel": "RMD and AVA whole cell", "system": "RMD and AVA neurons, whole-cell", "value": "RMD resting about -73 mV with bistable switching to about -10 mV (54 of 98 action potentials) and a negative-slope I-V region; AVA resting -20 to -30 mV without action potentials; TTX ineffective"},
+      {"doi": "10.1016/j.cell.2018.08.018", "channel": "AWA whole cell", "system": "AWA neuron, whole-cell", "value": "Ca2+-dependent action potentials (EGL-19, SHK-1, inward rectifier setting rest at about -75 mV, slowly inactivating K channel); model equations in the paper; values in Tables S2 and S3 of the supplement, not yet obtained"}
+    ]
+  },
+  "code_and_data": [
+    {"name": "AVL Hodgkin-Huxley model (Jiang 2022)", "local": "raw/physiology/jiang2022_avl_modeling", "url": "https://github.com/taolab302/AVL-Modeling", "content": "MATLAB; base/AVLParameters.m holds gating and conductance parameters fitted to AVL recordings for UNC-2, EGL-19, CCA-1, SHL-1, EGL-36 (slow, medium, fast inactivation), EXP-2, NCA and leak; C 5 pF, g_L 0.27 nS, reversal Ca 100, K -84, Na 30, leak -60 mV; gains UNC2 1, EGL19 0.75, CCA1 0.25, SHL1 4, EGL36 1.35, EXP2 3.1, NCA 0.02 nS. Cell class: AVL (enteric motor neuron), not a model neuron class of the gait circuit", "licence_not_checked": true}
+  ],
+  "to_download_by_user": [
+    "10.1016/s0896-6273(00)81014-4 Goodman 1998", "10.1038/nn.2131 Mellem 2008", "10.1016/j.cell.2018.08.018 Liu 2018", "10.1074/jbc.m605814200 Fawcett 2006",
+    "10.1152/jn.00693.2009 Ryglewski 2009", "10.1242/jeb.01615 Shtonda 2005", "10.1242/jeb.01616 Steger 2005", "10.1523/jneurosci.23-16-06537.2003 Mathews 2003",
+    "10.1523/jneurosci.4746-06.2007 Peng 2007", "10.1523/jneurosci.2667-12.2012 Emtage 2012", "10.1523/jneurosci.19-22-09831.1999 Weinshenker 1999",
+    "10.1016/s0896-6273(00)80355-4 Johnstone 1997", "10.1016/s0896-6273(00)80356-6 Elkes 1997", "10.1016/s0896-6273(01)00522-0 Wang 2001",
+    "10.1016/j.jmb.2006.02.037 Carre-Pierrat 2006", "10.1016/j.neuron.2013.01.018 Xie 2013", "10.1016/j.neuron.2010.09.014 Lu 2010",
+    "10.1038/ncomms6155 Liu 2014 (open access; Europe PMC served no full text)", "10.1038/nature11081 Hendricks 2012 (open access; same)",
+    "10.1016/s0076-6879(98)93016-6 Lockery and Goodman 1998"
+  ],
+  "databases": [
+    {"name": "Channelpedia", "url": "https://channelpedia.epfl.ch", "content": "per-gene channel kinetics, mostly mammalian", "reachable": true},
+    {"name": "ModelDB", "url": "https://modeldb.science", "content": "channel and neuron models with code; API query for channel models returned 0 records, so a different query is needed", "reachable": true},
+    {"name": "ICGenealogy", "url": "https://icg.neurotheory.ox.ac.uk", "content": "channel model genealogy with kinetics", "reachable": true},
+    {"name": "NeuroElectro", "url": "https://www.neuroelectro.org", "content": "cell-level properties (resting voltage, input resistance) by neuron type, vertebrate", "reachable": true},
+    {"name": "Allen Cell Types", "url": "https://api.brain-map.org", "content": "mouse/human patch-clamp traces", "reachable": true},
+    {"name": "CeNGEN", "url": "https://www.cengen.org", "content": "single-cell expression of channel genes in C. elegans neuron classes, for the class mapping", "reachable": true},
+    {"name": "NeuroML-DB", "url": "https://neuroml-db.org", "reachable": false}
+  ],
+  "known_gaps": [
+    "No identified C. elegans AIY/AVA/RIM/RME/ventral-cord whole-cell kinetics located yet; BAAIWorm digitized traces already in raw/physiology/baaiworm2024",
+    "Ascaris hits found are muscle ligand-gated single-channel studies, not neuronal voltage-gated data",
+    "Title-only search misses many papers; abstract-level search and reference mining are needed"
+  ]
+}

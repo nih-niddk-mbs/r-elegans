@@ -41,6 +41,36 @@ CHANNEL_NAMES = (
 CHANNEL_INDEX = {name: index for index, name in enumerate(CHANNEL_NAMES)}
 GATE_COUNT = 35
 
+# Channel families that carry optional kinetic tweaks (ephys priors); BK gates follow SLO1/SLO2, their CaV gates EGL19/UNC2.
+KINETIC_FAMILIES = ("SHL1", "SHK1", "KVS1", "EGL2", "EGL36", "KQT3", "EGL19", "UNC2", "CCA1", "SLO1", "SLO2", "KCNL", "IRK")
+_FAMILY_GATES = {
+    "SHL1": (0, 1, 2), "SHK1": (3, 4), "KVS1": (5, 6), "EGL2": (7,), "EGL36": (8, 9, 10), "KQT3": (11, 12, 13, 14),
+    "EGL19": (15, 16, 22, 23, 28, 29), "UNC2": (17, 18, 25, 26, 31, 32), "CCA1": (19, 20),
+    "SLO1": (21, 24), "SLO2": (27, 30), "KCNL": (33,), "IRK": (34,),
+}
+# Nominal activation midpoints (mV) about which a slope scale stretches the voltage axis.
+_FAMILY_REFERENCE_MV = {
+    "SHL1": -6.8, "SHK1": 20.4, "KVS1": 27.1, "EGL2": 6.9, "EGL36": 63.0, "KQT3": 7.7, "EGL19": -4.4,
+    "UNC2": -37.2, "CCA1": -57.7, "SLO1": 0.0, "SLO2": 0.0, "KCNL": 0.0, "IRK": -86.5,
+}
+
+
+class KineticTweaks(NamedTuple):
+    """Per-family gating adjustments, each array ordered as KINETIC_FAMILIES.
+
+    A gate of family f is evaluated at V_eff = ref_f + (V - shift_f - ref_f) / slope_scale_f and its time constant is
+    multiplied by tau_scale_f. Neutral values (0, 1, 1) reproduce the untouched kinetics.
+    """
+
+    shift_mV: Array
+    slope_scale: Array
+    tau_scale: Array
+
+
+def neutral_kinetics(dtype=None) -> KineticTweaks:
+    n = len(KINETIC_FAMILIES)
+    return KineticTweaks(jnp.zeros((n,), dtype), jnp.ones((n,), dtype), jnp.ones((n,), dtype))
+
 
 class SingleCompartmentParams(NamedTuple):
     """Biophysical parameters for one isopotential neuron."""
@@ -73,7 +103,7 @@ def _inactivation(voltage: Array, half: float, slope: float) -> Array:
     return jax.nn.sigmoid(-(voltage - half) / slope)
 
 
-def _gate_targets_and_taus(
+def _gate_core(
     voltage: Array, calcium: Array, gates: Array
 ) -> tuple[Array, Array]:
     """Return steady-state values and time constants for all dynamic gates."""
@@ -179,6 +209,24 @@ def _gate_targets_and_taus(
     return target, jnp.maximum(tau, 1e-4)
 
 
+def _gate_targets_and_taus(
+    voltage: Array, calcium: Array, gates: Array, kinetics: KineticTweaks | None = None
+) -> tuple[Array, Array]:
+    """Gate targets and time constants, optionally with per-family kinetic tweaks."""
+
+    target, tau = _gate_core(voltage, calcium, gates)
+    if kinetics is None:
+        return target, tau
+    for i, family in enumerate(KINETIC_FAMILIES):
+        ref = _FAMILY_REFERENCE_MV[family]
+        v_eff = ref + (voltage - kinetics.shift_mV[i] - ref) / kinetics.slope_scale[i]
+        t_f, tau_f = _gate_core(v_eff, calcium, gates)
+        idx = jnp.asarray(_FAMILY_GATES[family])
+        target = target.at[idx].set(t_f[idx])
+        tau = tau.at[idx].set(tau_f[idx] * kinetics.tau_scale[i])
+    return target, tau
+
+
 def _egl19_kinetics(voltage: Array) -> tuple[Array, Array, Array, Array]:
     m = _activation(voltage, -4.4, 7.5)
     h = (1.43 / (1.0 + jnp.exp(-(voltage - 14.9) / 12.0)) + 0.14) * (
@@ -246,6 +294,7 @@ def _bk_kinetics(
 def initial_single_compartment_state(
     voltage_mV: float | Array,
     params: SingleCompartmentParams,
+    kinetics: KineticTweaks | None = None,
 ) -> SingleCompartmentState:
     """Initialize every gate at equilibrium at the requested voltage."""
 
@@ -254,8 +303,8 @@ def initial_single_compartment_state(
     gates = jnp.zeros((GATE_COUNT,), dtype=voltage.dtype)
     # The BK equilibrium depends weakly on its associated CaV gate; iterating
     # once after filling all other equilibrium gates resolves that dependency.
-    target, _ = _gate_targets_and_taus(voltage, calcium, gates)
-    target, _ = _gate_targets_and_taus(voltage, calcium, target)
+    target, _ = _gate_targets_and_taus(voltage, calcium, gates, kinetics)
+    target, _ = _gate_targets_and_taus(voltage, calcium, target, kinetics)
     return SingleCompartmentState(voltage, target, calcium)
 
 
@@ -298,9 +347,10 @@ def single_compartment_rhs(
     """Evaluate the current-clamp ODE with outward-positive ionic currents."""
 
     del time
-    params, injected_current_pA = args
+    params, injected_current_pA, *rest = args
+    kinetics = rest[0] if rest else None
     currents = ionic_currents(state, params)
-    target, tau = _gate_targets_and_taus(state.voltage_mV, state.calcium_uM, state.gates)
+    target, tau = _gate_targets_and_taus(state.voltage_mV, state.calcium_uM, state.gates, kinetics)
     calcium_current = currents[6] + currents[7] + currents[8]
     calcium_influx = jnp.where(
         state.voltage_mV <= params.calcium_reversal_mV,
@@ -326,9 +376,11 @@ def integrate_single_compartment(
     duration_ms: float | Array,
     *,
     initial_step_ms: float = 0.01,
+    kinetics: KineticTweaks | None = None,
 ) -> SingleCompartmentState:
     """Integrate a constant-current interval and return the final state."""
 
+    args = (params, jnp.asarray(injected_current_pA)) if kinetics is None else (params, jnp.asarray(injected_current_pA), kinetics)
     solution = diffrax.diffeqsolve(
         diffrax.ODETerm(single_compartment_rhs),
         diffrax.Kvaerno5(),
@@ -336,7 +388,7 @@ def integrate_single_compartment(
         t1=duration_ms,
         dt0=initial_step_ms,
         y0=state,
-        args=(params, jnp.asarray(injected_current_pA)),
+        args=args,
         saveat=diffrax.SaveAt(t1=True),
         stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-7),
         adjoint=diffrax.RecursiveCheckpointAdjoint(),

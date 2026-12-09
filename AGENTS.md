@@ -2,6 +2,14 @@
 
 Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
 
+- User instruction 2026-12-09 (H3.0): a month of behavior-first work (E138-E235) did not produce a
+  gait or start/stop that passes. New goal: get the electrophysiology of the individual neurons correct
+  first, using data from all organisms with comparable neurons (not only C. elegans). Behavior gates
+  (H1.2, gait) are deferred until per-neuron electrophysiology is validated against data. This
+  supersedes the H2.0 ordering (behavior first, imaging as selector). Record the data source, species,
+  cell-type mapping and its uncertainty for every neuron class; report which classes are data-constrained
+  and which remain priors.
+
 - User instruction 2026-11-29 (H2.0): the goal is a fully functioning, behaving worm that is constrained
   somewhat by imaging data. Imaging (Randi atlas, paired calcium) is not a fit target; use it only to select or
   pin down parameter regimes among behavior-valid candidates, and report whether it discriminates. Behavior

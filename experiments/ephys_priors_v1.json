@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-09",
+  "purpose": "H3.0 priors for single-compartment neuron parameters. Width follows how conserved each quantity is across the verified data (data_manifest/ephys_sources_v1.json, LAB_NOTEBOOK 2026-12-09). Priors are truncated at +/-3 sd. They describe uncertainty about a cell class, not fit targets.",
+  "ranking_basis": {
+    "tier_1_most_fixed": "K+ reversal (-80 to -96 mV across sources), gating slopes (SHL-1 14.0 vs 14.1 mV, SHK-1 7.4 vs 7.7 mV between oocytes and native myocytes), single-channel conductance (SLO-2 111-120 pS in three cord classes; not a fitted parameter)",
+    "tier_2": "Na+ reversal, capacitance (0.6 pF ASER, 1.2 RMD, 3.1 AWCON, 5 AVL by class but a geometric quantity), kinetic time-constant scale (temperature and preparation, about a factor 2 to 3)",
+    "tier_3": "gate midpoints (SHL-1 +25 mV oocyte vs +11 mV native, SHK-1 +2.4 vs +20.4 mV, EGL-2 -7 mV oocyte vs +6.9 mV in the repo, UNC-2/CCA-1 repo midpoints 15-25 mV below Ba2+ oocyte values), effective Ca2+ reversal (+21 mV ASER 1 mM Ca2+, +62 mV 110 mM Ba2+, +60 mV repo, +100 mV Jiang)",
+    "tier_4_most_varied": "channel conductances (CCA-1 0.7 vs 3.1 nS between AWCON and RMD; EGL-36, KVS-1, KQT-3 present in one preset and absent in the other), leak and NCA conductance (set rest; rest spans -72 to -46 mV across cord classes)"
+  },
+  "scalar_rules": {
+    "capacitance_pF": {"kind": "lognormal", "sd": 0.25, "tier": 2},
+    "potassium_reversal_mV": {"kind": "normal", "sd": 4.0, "tier": 1},
+    "sodium_reversal_mV": {"kind": "normal", "sd": 12.0, "tier": 2},
+    "calcium_reversal_mV": {"kind": "normal", "sd": 25.0, "tier": 3, "center_override_mV": 40.0, "note": "center moved from the repo +60 mV toward the measured apparent reversals (+21 and +62 mV); the linear driving-force form overstates Ca2+ entry, a GHK form would be better"},
+    "leak_reversal_mV": {"kind": "normal", "sd": 10.0, "tier": 4},
+    "cell_volume_um3": {"kind": "lognormal", "sd": 0.3, "tier": 2},
+    "calcium_equilibrium_uM": {"kind": "lognormal", "sd": 0.5, "tier": 3},
+    "calcium_removal_ms": {"kind": "lognormal", "sd": 0.7, "tier": 4},
+    "free_calcium_fraction": {"kind": "lognormal", "sd": 1.0, "tier": 4}
+  },
+  "conductance_rules": {
+    "sd_ln_whole_cell_fit": 0.7,
+    "sd_ln_other_evidence": 1.0,
+    "sd_ln_leak": 0.8,
+    "absent_channel_policy": "a channel with zero conductance in the preset stays at zero until expression data (CeNGEN) or a recording says it is present",
+    "tier": 4
+  },
+  "kinetic_rules": {
+    "families": ["SHL1", "SHK1", "KVS1", "EGL2", "EGL36", "KQT3", "EGL19", "UNC2", "CCA1", "SLO1", "SLO2", "KCNL", "IRK"],
+    "slope_scale_sd_ln": 0.08,
+    "tau_scale_sd_ln": 0.35,
+    "midpoint_shift_sd_mV": {"SHL1": 12, "SHK1": 12, "EGL36": 15, "EGL2": 15, "EGL19": 15, "UNC2": 20, "CCA1": 20, "KVS1": 20, "KQT3": 20, "SLO1": 20, "SLO2": 20, "KCNL": 20, "IRK": 20},
+    "wired_into_model": true,
+    "note": "wired 2026-12-09 through the optional KineticTweaks argument of single_compartment (midpoint shift and slope scale act on a gate's voltage argument, the slope scale stretching the axis about the family's nominal activation midpoint; tau_scale multiplies the family's time constants). Default None leaves all existing behavior and checkpoints unchanged. BK gates follow SLO1/SLO2 and their CaV gates follow EGL19/UNC2; the BK Ca2+-nanodomain calculation inside a family evaluation uses that family's shifted voltage for its CaV input, an approximation."
+  }
+}
