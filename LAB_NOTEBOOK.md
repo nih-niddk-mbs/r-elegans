@@ -17743,3 +17743,12 @@ Acceptance (set before results): a candidate with |rest + 73| < 5 mV, up-state a
 - Down-state equals rest in all candidates, so the -10 pA step adds no information.
 - Limits: single seed, kinetics fixed, up-state protocol (+10 pA, 200 ms) is my assumption about Mellem 2008, not a published protocol. Not a statement about real RMD.
 - Next: repeat with --kinetics. A failure there would point to model structure (no regenerative inward current near -60 mV) rather than parameter values.
+
+## 2026-12-09 H3.0 RMD fit with kinetic tweaks (PLANNED)
+
+- Question: does letting gate midpoints, slopes and tau scales vary under their priors make the -10 mV bistable up-state reachable for RMD?
+- Parent: the same prior centers as `fit_RMD_nokin` (AWCON/RMD preset `single_compartment_v1.json`); no checkpoint is inherited.
+- Method: `scripts/fit_neuron_class.py --cls RMD --kinetics --popsize 30 --gens 30 --workers 10 --seed 1`, same objective and protocol as the no-kinetics run. Trainable: the 22 scalar and conductance parameters plus the kinetic tweaks of the 13 families, all in prior-standardized z within [-3, 3]. Fixed: protocol, targets, zero-conductance channels.
+- Output: `~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json`, log `log_kin.txt`.
+- Acceptance (unchanged): rest within 5 mV of -73; up-state between -25 and 0 mV; down-state within 8 mV of -73; prior penalty under 20.
+- Status: planned; results not yet evidenced.
