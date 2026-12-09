@@ -17863,3 +17863,18 @@ Scope: code, targets, RMD fits, AVL fit, notebook claims. Each item is marked ve
 
 **File changes:** `experiments/ephys_targets_v1.json` AVL row gains input resistance, pipette buffer and measurement notes; RMD row gains the ramp response, the up-state definition and the identity uncertainty. No other source changed.
 **Status:** RMD: bistable regime reproduced across two seeds and stable; mechanism established by ablation (CCA-1, EGL-19, depolarized CCA-1 window, reduced leak). The ramp response and cell identity remain open. AVL: no valid fit exists yet.
+
+## 2026-12-09 H3.0 RMD ramp-response check and AVL gate (PLANNED)
+
+Rules adopted after the full audit: no claim without a recorded check; no fit without a positive control; interpretation labeled as hypothesis until tested.
+
+**A. RMD ramp response (Mellem 2008: linear from about -80 to -60 mV, then a regenerative solitary action potential in 14/16 cells)**
+- Question: do the 139 passing seed-1 candidates reproduce it?
+- Script `scripts/check_rmd_ramp.py`, read-only evaluation of `fit_RMD_kin.json`. Ramp 0 to +20 pA over 2 s and 10 s (the paper's ramp rate is not in the text; both rates are tried). Rules fixed before running: event = V > -30 mV; solitary = exactly one upward crossing of -30 mV; linear = R^2 >= 0.9 of V against current for pre-event samples with V < -60 mV (at least 10 samples). Pass a ramp if event at I <= 20 pA, solitary and linear; a candidate passes if it passes both ramps.
+- Positive control: the analysis function must pass synthetic traces (linear ramp then jump: event at 10 pA, one crossing, linear; no-event ramp; two-crossing burst; non-linear pre-event) before the candidates run; it asserts these.
+- Command: `PYTHONPATH=. JAX_PLATFORMS=cpu .venv/bin/python scripts/check_rmd_ramp.py --fit ~/OneDrive/r-elegans/fits/H3-RMD/fit_RMD_kin.json --out ~/OneDrive/r-elegans/fits/H3-RMD/ramp_RMD_kin.json --workers 10`
+- Status: planned; results not evidenced.
+
+**B. AVL gate (no AVL fit is launched until it passes)**
+- Revision of the gate announced earlier: "the published model scores near zero on its own targets" cannot hold, because the Jiang model rests at -54 mV and peaks at +39 mV against recorded means of -45.75 and +9.81 mV (earlier port result). The gate instead is: (i) one feature extractor, applied identically to recorded sweeps and simulated sweeps, reproduces my manual readings of the recorded example cells (cell 2 rheobase sweep: baseline -44.9, peak +9.8 mV); (ii) the loss on that recorded rheobase sweep is within a chi-square-like budget and lower than for a non-spiking trace (no cliff); (iii) the same extractor on the Jiang port gives finite features and a finite loss.
+- Status: planned.
