@@ -17972,3 +17972,22 @@ Executed as planned: `scripts/fit_avl2.py --cls AVL --popsize 30 --gens 30 --wor
 - Not replicated: seed 3 g_KCNL -0.99 and g_CCA1 +0.89 (not among the leading movers in seeds 1 and 2); seeds 1 and 2 free calcium fraction (-0.74, -0.76) and SLO-1 slope scale (-0.71, -0.71) are not leading movers in seed 3. A dead dimension (EGL-2 tau scale, zero conductance in RMD) reached -0.71 in seed 3, so the null for "moved" is at least 0.71 sd; movements below about 0.8 sd carry no information.
 - Replication criterion from the plan (same levers and comparable pass counts): met for RMD across three seeds, two machines. The ablation result stands (CCA-1 and EGL-19 required; depolarized CCA-1 window and reduced leak needed), measured only on the seed 1 best candidate; it was not repeated on seeds 2 or 3.
 - Limits: stored top 200 only; seed 3 stability and ramp checks not run; the same cell-identity and protocol caveats as before.
+
+## 2026-12-09 H3.0 AVL seeds 2 and 3 and DVB seed 2 on mbslnx2: outcomes (user-reported report output; supersedes the PLANNED status above)
+
+- All four jobs of the run folder `/home/carsonc/r-elegans-results/h3-fits-20261210T023955Z-3701387` finished (`stage.txt`: FINISHED). Results below are the output of `scripts/report_h3_fit.py` pasted by the user; I have not read the server files, and the fit JSON files are not yet copied to the Mac.
+- Timing context from the user-reported checks: unit tests 17 passed and 1 skipped (158 s); the per-job run-record snapshot took about 5 minutes with four jobs writing at once; RMD seed 3 finished in 1563 s; AVL and DVB were slower per generation (rheobase scan), finishing roughly an hour or more after the start (end time not recorded).
+
+**AVL seeds 2 and 3 (30 generations each, 16 workers each; replicate of Mac seed 1)**
+- Seed 2: best loss 3.55 (chi-square 1.80); seed 3: best loss 4.97 (chi-square 1.96). Both: 200/200 stored candidates meet the rule (spike, chi-square <= 9.49, penalty < 20); 0 of 34 parameters have median |z| > 1 (largest: seed 2 leak conductance -0.84, free calcium fraction -0.74; seed 3 CCA-1 tau scale -0.72, leak conductance -0.69). Mac seed 1: 200/200, 0/34.
+- Feature medians over the passing candidates (seed 1 Mac / seed 2 / seed 3; target): rest -47.2 / -47.7 / -46.9 mV (-45.75 +- 4.56); peak +8.5 / +9.9 / +8.9 mV (+9.81 +- 3.44); AHP -65.8 / -65.2 / -65.4 mV (-64.83 +- 4.92); width 162.5 / 177.5 / 210 ms (394 +- 165, so 1.1 to 1.4 sd low in all three); input resistance (not scored) 3.9 / 5.5 / 5.5 GOhm (recorded 3.4 to 6.0); rheobase median 12 pA in all three.
+- Replicated: the model reproduces rest, peak and AHP within the priors with EXP-2 present; no parameter is identified (all medians below 1 sd, at or below the noise level of 0.7 to 0.8 sd seen in dead dimensions elsewhere); the width is only loosely matched in every seed. Not replicated: which parameters lead the small movements (they differ between seeds).
+- The EXP-2 ablation and the E_Ca sensitivity were done on the seed 1 best candidate only.
+
+**DVB seed 2 (30 generations; the Mac seed 1 was stopped at generation 2, so this is the only completed DVB fit)**
+- Best loss 3.80 (chi-square 0.63); 200/200 stored candidates meet the rule. Passing medians (target, n=5 cells): rest -49.7 mV (-48.96 +- 8.07); peak +25.5 mV (+26.28 +- 5.83); AHP -41.0 mV (-38.48 +- 5.62); width 215 ms (358.8 +- 133.0, 1.1 sd low); input resistance 3.4 GOhm; rheobase median 8 pA.
+- Two parameters have median |z| > 1: EXP-2 conductance -1.10 (about 1.0 nS against the 3.1 nS prior center) and EXP-2 voltage shift +1.00 (+20 mV toward depolarized), i.e. less EXP-2 current than in the AVL solutions; E_Ca +0.79 (about +60 mV). This agrees in direction with DVB's shallower AHP (-38 mV against AVL's -65 mV), but it is one seed, 5 cells, priors transferred from AVL, and no ablation or second seed has been run. Hypothesis, not a result: DVB has weaker EXP-2-like repolarization than AVL.
+- The DVB acceptance rule (chi-square <= 9.49 on four features with sds from 5 cells) is loose.
+
+- Status: AVL is replicated over three seeds (two machines) at the level stated above. DVB has one completed seed. Run records for the server fits exist in each job's `run_records/`.
+- Next (not started): copy the run folder to the Mac; DVB ablation and a second DVB seed; update CURRENT_MODEL.md and README.md with the H3.0 status.
