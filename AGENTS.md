@@ -2,6 +2,12 @@
 
 Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
 
+- User instruction 2026-12-10 (H3.1): in neuron fits every parameter floats under its prior unless it is
+  known to be fixed or there is a stated, evidenced reason to fix or set it. Fixed or set parameters
+  (for example channels held at zero, kinetic terms omitted from the tweaks) must be listed with their
+  reason and evidence; "not yet modeled" or "not yet measured" is not a reason. Report which parameters
+  moved beyond their priors (data-constrained) and which stayed at their priors.
+
 - User instruction 2026-12-09 (H3.0): a month of behavior-first work (E138-E235) did not produce a
   gait or start/stop that passes. New goal: get the electrophysiology of the individual neurons correct
   first, using data from all organisms with comparable neurons (not only C. elegans). Behavior gates
