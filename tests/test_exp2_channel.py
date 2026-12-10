@@ -87,3 +87,14 @@ def test_matches_the_jiang_port_derivatives_and_current():
         p0["g_EXP2"] = 0.0
         dv = m._rhs(0.0, y, lambda t: 0.0, p)[0] - m._rhs(0.0, y, lambda t: 0.0, p0)[0]
         assert abs(dv - (-p["g_EXP2"] * c[3] * (v - p["v_K"]) / p["C"])) < 1e-12
+
+
+def test_slope_scale_default_is_neutral_and_scales_the_voltage_argument():
+    x = jnp.array([0.3, 0.2, 0.1, 0.05])
+    v = jnp.asarray(-30.0)
+    d1 = exp2_derivatives(x, v, neutral_exp2_tweaks())
+    d2 = exp2_derivatives(x, v, Exp2Tweaks(jnp.asarray(0.0), jnp.asarray(1.0), jnp.asarray(1.0)))
+    np.testing.assert_allclose(np.asarray(d1), np.asarray(d2), rtol=1e-12)
+    d3 = exp2_derivatives(x, v, Exp2Tweaks(jnp.asarray(0.0), jnp.asarray(1.0), jnp.asarray(2.0)))
+    d4 = exp2_derivatives(x, v / 2.0, neutral_exp2_tweaks())
+    np.testing.assert_allclose(np.asarray(d3), np.asarray(d4), rtol=1e-10)

@@ -23,7 +23,12 @@
     "sd_ln_whole_cell_fit": 0.7,
     "sd_ln_other_evidence": 1.0,
     "sd_ln_leak": 0.8,
-    "absent_channel_policy": "a channel with zero conductance in the preset stays at zero until expression data (CeNGEN) or a recording says it is present",
+    "absent_channel_policy": "H3.0 default (float_absent=False): a channel with zero conductance in the preset stays at zero. Superseded for H3.1 fits by absent_channel_float below; kept so earlier fits stay reproducible.",
+    "absent_channel_float": {
+      "kind": "halfnormal",
+      "note": "H3.1 (2026-12-10): a zero-preset channel floats with a half-normal prior (value = scale*|z|, reaches zero) unless expression data or a recording shows it absent. Scale = the largest conductance of that channel in the bundled AWCON and RMD presets and the Jiang-AVL center (scripts/fit_avl.py avl_center), i.e. what the channel reaches when it is present in a similar cell. No expression filter has been applied yet (CeNGEN query pending).",
+      "scale_nS": {"SHK1": 1.1, "KVS1": 0.8, "EGL2": 0.85, "EGL36": 1.35, "KQT3": 0.55, "SLO1_EGL19": 0.3, "SLO1_UNC2": 0.3, "SLO2_EGL19": 0.3, "SLO2_UNC2": 0.3, "KCNL": 0.06, "IRK": 0.25}
+    },
     "tier": 4
   },
   "kinetic_rules": {
@@ -39,6 +44,7 @@
     "sd_ln_conductance": 1.0,
     "midpoint_shift_sd_mV": 20,
     "tau_scale_sd_ln": 0.35,
+    "slope_scale_sd_ln": 0.2,
     "wired_into_model": "single_compartment_exp2.py (separate wrapper; the base model has no EXP-2)",
     "note": "center is the Jiang 2022 AVL wild-type value, the only quantitative EXP-2 source in the catalog (g_EXP2 3.1 nS; exp-2 loss-of-function in that model also raised SHL-1 and EGL-36 conductance by 1.35x). Used only for classes where EXP-2 is expected (AVL, DVB). Kinetic tweaks: shift moves the voltage argument of the voltage-dependent rates, tau_scale divides every rate; no slope scale."
   }

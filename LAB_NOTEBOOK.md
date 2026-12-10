@@ -18075,3 +18075,27 @@ chi-square of the best candidate after one change at a time (fit rule: pass at <
 - Interpretation: consistent with the hypothesis that DVB EXP-2 is weaker/shifted relative to the AVL center, now in two free seeds. Still hypothesis-level: 5 DVB cells, 4 features, loose rule, ladder capped at 25 pA, one parameter at 1 sd only just beyond the cutoff, seed-to-seed agreement in the direction is from the same prior and sampler; width median is below the target mean. This does not establish expression or gating differences; no EXP-2 ablation or fixed-EXP-2 control was rerun on seed 4.
 - Decision: keep EXP-2 floating in DVB. Next scientific step is the H3.1 refit (zero-preset channels floating, expression evidence) rather than more replicates of this configuration.
 - Artifacts: fit JSON on the server only (`DVB-seed4/fit_DVB_exp2_seed4.json`), not yet copied to the Mac.
+
+## 2026-12-10 PLANNED: H3.1 float-all fits (AVL, DVB, RMD) and fixed-parameters register
+
+Status: planned; code and tests done locally, nothing launched as of this entry.
+
+- Question: with every parameter floating (H3.1), do AVL, DVB and RMD still meet their acceptance rules, and which parameters (including the formerly zero channels) are moved beyond their priors by the data?
+- Code changes: `ephys_priors.py` gains a `halfnormal` prior kind (value = scale*|z|, reaches zero) and `build_priors(..., float_absent=True)`; `experiments/ephys_priors_v1.json` gains `conductance_rules.absent_channel_float.scale_nS`; `fit_avl2.py --float-all` (all 13 families' kinetic tweaks, all 17 conductances, EXP-2 g, shift, tau scale and a new slope scale, ln-sd 0.2 because no slope-conservation evidence exists for EXP-2); `fit_neuron_class.py --float-absent`; `single_compartment_exp2.py` Exp2Tweaks gets an optional slope_scale (default 1; shifted voltage is divided by it); `report_h3_fit.py` reports half-normal parameters by |z| (value in scale units). Old behavior is the default, so earlier fits reproduce.
+- Half-normal scale for a zero-preset channel = largest conductance of that channel in the bundled AWCON and RMD presets and the Jiang-AVL center: SHK1 1.1, KVS1 0.8, EGL2 0.85, EGL36 1.35, KQT3 0.55, SLO1/SLO2 x EGL19/UNC2 0.3, KCNL 0.06, IRK 0.25 nS. Every zero channel is present in at least one source, so no channel is excluded on evidence; CeNGEN has not been queried.
+- Local checks: 21 unit tests pass (3 new: half-normal prior, default fixed behavior, EXP-2 slope scale); `fit_avl2.py --cls DVB --float-all --smoke` runs with 69 free parameters (9 scalars, 17 conductances, 39 kinetic, 4 EXP-2); RMD float-absent gives 65 parameters, none fixed. The smoke chi2 at the prior center is 23.9 (the evaluator and window are unchanged). The launcher was syntax-checked only (`sh -n`); `--dry-run` needs the server's CPU topology.
+- Run plan: `scripts/launch_h3_float_all_mbslnx2.sh`; AVL seed 1, DVB seeds 1 and 2, RMD seed 1; popsize 30, 40 generations; 4 jobs of 16 cores (the dry run prints the slices). Parent: no checkpoint (CMA-ES from the prior center, sigma0 0.5, bounds +/-3).
+- Acceptance criteria (set before the run): the existing rules (AVL/DVB: spike, chi2 <= 9.49, penalty < 20; RMD: rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20), and a report of which parameters sit beyond 1 sd and which stayed near their priors. For the formerly zero channels: report their median value against their scale; a value near zero is "not required by the data", not "absent". More dimensions will not by themselves identify parameters (AVL already showed 0 of 34 beyond 1 sd).
+
+### Register of parameters still fixed or set in the float-all fits (reason and evidence)
+
+| item | status | reason / evidence |
+|---|---|---|
+| Gate functional forms and the BK Ca nanodomain constants inside `single_compartment.py` | fixed (structure) | Model structure from Nicoletti 2019; not parameters of the fit. The per-family shift, slope scale and tau scale float on top of them. |
+| Linear (non-GHK) Ca2+ driving force | fixed (structure) | Model structure; the effective Ca reversal floats (prior center +40 mV, sd 25), which absorbs part of the error. A GHK form would be a model change; not done. |
+| EXP-2 rate constants p_1..p_16 | set from Jiang 2022 | The only quantitative EXP-2 model in the catalog, fitted by Jiang to AVL recordings. Position (shift), speed (tau scale) and steepness (slope scale) around those constants float. Weakest entry: the constants themselves could differ by class. |
+| Targets: Jiang AVL (n=17) and DVB (n=5) features; RMD Mellem 2008 rest/up/down | set | Data. Input resistance and rheobase are reported, not scored. |
+| Current ladder 1-25 pA, protocol timing | set | My choice, no recorded amplitude (the Jiang amplitudes are unknown); the DVB rheobase hit the 25 pA cap before. |
+| Prior truncation at +/-3 sd and the z-space optimizer settings | set | Method. |
+| EXP-2 in RMD | not included | No evidence either way; deviation from H3.1 to be fixed in a later RMD fit (no EXP-2 expression check done). |
+| Absent channels | none held at zero in these fits | CeNGEN query pending; the BAPTA pipette in the Jiang recordings is a recorded condition for AVL/DVB that argues for small Ca-activated K channels, but it is not applied (free calcium fraction floats). |

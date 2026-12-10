@@ -24,7 +24,7 @@ SCALARS = (
 @dataclass(frozen=True)
 class Prior:
     name: str
-    kind: str  # "normal", "lognormal" (parameter is positive, sd in ln units) or "fixed"
+    kind: str  # "normal", "lognormal" (positive, sd in ln units), "halfnormal" (value = sd*|z|, can reach zero) or "fixed"
     center: float
     sd: float
     tier: int
@@ -32,17 +32,30 @@ class Prior:
 
     @property
     def lower(self) -> float:
+        if self.kind == "halfnormal":
+            return 0.0
         return self.center - 3 * self.sd if self.kind == "normal" else self.center * math.exp(-3 * self.sd)
 
     @property
     def upper(self) -> float:
+        if self.kind == "halfnormal":
+            return 3 * self.sd
         return self.center + 3 * self.sd if self.kind == "normal" else self.center * math.exp(3 * self.sd)
+
+    def value_from_z(self, z: float) -> float:
+        if self.kind == "normal":
+            return self.center + z * self.sd
+        if self.kind == "halfnormal":
+            return self.sd * abs(z)
+        return self.center * math.exp(z * self.sd)
 
     def log_prob(self, value: float) -> float:
         if self.kind == "fixed":
             return 0.0 if value == self.center else -math.inf
         if not self.lower <= value <= self.upper:
             return -math.inf
+        if self.kind == "halfnormal":
+            return -0.5 * (value / self.sd) ** 2 - math.log(self.sd * math.sqrt(math.pi / 2))
         z = ((value - self.center) / self.sd) if self.kind == "normal" else (math.log(value / self.center) / self.sd)
         jac = 0.0 if self.kind == "normal" else -math.log(value)
         return -0.5 * z * z - math.log(self.sd * math.sqrt(2 * math.pi)) + jac
@@ -53,10 +66,10 @@ class Prior:
         while True:
             z = rng.standard_normal()
             if abs(z) <= 3:
-                return self.center + z * self.sd if self.kind == "normal" else self.center * math.exp(z * self.sd)
+                return self.value_from_z(z)
 
 
-def build_priors(center: dict, evidence: dict, rules: dict | None = None) -> list[Prior]:
+def build_priors(center: dict, evidence: dict, rules: dict | None = None, float_absent: bool = False) -> list[Prior]:
     """Priors for one cell class.
 
     ``center`` holds the class values: the 9 scalars in SCALARS plus ``conductances_nS`` (a dict over CHANNEL_NAMES).
@@ -72,7 +85,10 @@ def build_priors(center: dict, evidence: dict, rules: dict | None = None) -> lis
     for ch in CHANNEL_NAMES:
         g = float(center["conductances_nS"][ch])
         if g <= 0.0:
-            out.append(Prior(f"g_{ch}", "fixed", 0.0, 0.0, 4))
+            if float_absent:
+                out.append(Prior(f"g_{ch}", "halfnormal", 0.0, float(cr["absent_channel_float"]["scale_nS"][ch]), 4))
+            else:
+                out.append(Prior(f"g_{ch}", "fixed", 0.0, 0.0, 4))
             continue
         sd = cr["sd_ln_leak"] if ch == "LEAK" else (cr["sd_ln_whole_cell_fit"] if evidence.get(ch) == "whole_cell_fit" else cr["sd_ln_other_evidence"])
         out.append(Prior(f"g_{ch}", "lognormal", g, float(sd), 4))

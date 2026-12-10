@@ -30,7 +30,8 @@ def main():
         print(f"   best response {c[0]['response']}")
         print(f"   meeting the acceptance rule: {int(ok.sum())}/{len(c)} (rule: " + ("rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20" if cls == "RMD" else "spike, chi-square <= 9.49, penalty < 20") + ")")
         if ok.sum():
-            zm = np.median(z[ok], 0)
+            zeff = np.where(np.array([k == "halfnormal" for k in d.get("kinds", ["normal"] * z.shape[1])])[None, :], abs(z), z)
+            zm = np.median(zeff[ok], 0)
             names = d["names"]
             order = np.argsort(-abs(zm))[:8]
             print("   largest median |z| among passing: " + ", ".join(f"{names[i]} {zm[i]:+.2f}" for i in order) + f"; count |z|>1: {int((abs(zm) > 1).sum())}/{len(zm)}")

@@ -51,19 +51,24 @@ def _init():
     globals()["x2"] = x2
 
 
-def build_priors_exp2():
+def build_priors_exp2(float_all=False):
     from r_elegans.brain.ephys_priors import Prior, build_priors
 
     rules = json.load(open(RULES))
     center, ev = avl_center()
-    pri = build_priors(center, ev)
-    out = [p for p in pri if p.kind != "fixed" and (not p.name.startswith(("shift_", "slope_scale_", "tau_scale_")) or any(p.name.endswith(f"_{f}_mV") or p.name.endswith(f"_{f}") for f in LIVE))]
+    pri = build_priors(center, ev, float_absent=float_all)
+    if float_all:
+        out = [p for p in pri if p.kind != "fixed"]
+    else:
+        out = [p for p in pri if p.kind != "fixed" and (not p.name.startswith(("shift_", "slope_scale_", "tau_scale_")) or any(p.name.endswith(f"_{f}_mV") or p.name.endswith(f"_{f}") for f in LIVE))]
     e = rules["exp2_rules"]
     out.append(Prior("g_EXP2", "lognormal", float(e["conductance_center_nS"]), float(e["sd_ln_conductance"]), 4))
     out.append(Prior("shift_EXP2_mV", "normal", 0.0, float(e["midpoint_shift_sd_mV"]), 3))
     out.append(Prior("tau_scale_EXP2", "lognormal", 1.0, float(e["tau_scale_sd_ln"]), 2))
+    if float_all:
+        out.append(Prior("slope_scale_EXP2", "lognormal", 1.0, float(e["slope_scale_sd_ln"]), 1))
     base = {p.name: p.center for p in pri}
-    base.update({"g_EXP2": float(e["conductance_center_nS"]), "shift_EXP2_mV": 0.0, "tau_scale_EXP2": 1.0})
+    base.update({"g_EXP2": float(e["conductance_center_nS"]), "shift_EXP2_mV": 0.0, "tau_scale_EXP2": 1.0, "slope_scale_EXP2": 1.0})
     return out, base
 
 
@@ -72,7 +77,7 @@ def simulate(sample, target):
     p = fnc._params(sample)
     sh, sl, ta = pri.kinetics_arrays(sample, mod.KINETIC_FAMILIES)
     kin = mod.KineticTweaks(jnp.asarray(sh), jnp.asarray(sl), jnp.asarray(ta))
-    tw = x2.Exp2Tweaks(jnp.asarray(sample["shift_EXP2_mV"]), jnp.asarray(sample["tau_scale_EXP2"]))
+    tw = x2.Exp2Tweaks(jnp.asarray(sample["shift_EXP2_mV"]), jnp.asarray(sample["tau_scale_EXP2"]), jnp.asarray(sample["slope_scale_EXP2"]))
     g2 = jnp.asarray(sample["g_EXP2"])
     s = x2.initial_exp2_state(-60.0, p, tw, kin)
     for _ in range(60):
@@ -103,7 +108,7 @@ def evaluate(args):
     z, names, kinds, centers, sds, base, target = args
     sample = dict(base)
     for zi, n, k, c, sd in zip(z, names, kinds, centers, sds):
-        sample[n] = c + zi * sd if k == "normal" else c * math.exp(zi * sd)
+        sample[n] = c + zi * sd if k == "normal" else (sd * abs(zi) if k == "halfnormal" else c * math.exp(zi * sd))
     prior = 0.5 * float(np.sum(np.square(z)))
     try:
         f, I, rin = simulate(sample, target)
@@ -126,13 +131,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--fix-exp2", action="store_true", help="hold g_EXP2, shift_EXP2_mV and tau_scale_EXP2 at their prior center")
+    ap.add_argument("--float-all", action="store_true", help="H3.1: zero-preset channels float (half-normal), kinetic tweaks for every family, EXP-2 slope scale")
     a = ap.parse_args()
     import cma
 
     _init()
     target = class_targets(a.cls)
     print("targets", target, flush=True)
-    free, base = build_priors_exp2()
+    free, base = build_priors_exp2(a.float_all)
     if a.fix_exp2:
         free = [p for p in free if not p.name.endswith("EXP2") and not p.name.endswith("EXP2_mV")]
     names = [p.name for p in free]
@@ -153,7 +159,7 @@ def main():
     from experiment_records import capture_run_record
 
     capture_run_record(a.out, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), a)
-    path = f"{a.out}/fit_{a.cls}_exp2{'_fixexp2' if a.fix_exp2 else ''}_seed{a.seed}.json"
+    path = f"{a.out}/fit_{a.cls}_exp2{'_fixexp2' if a.fix_exp2 else ''}{'_floatall' if a.float_all else ''}_seed{a.seed}.json"
     allc, t0 = [], time.time()
     with mp.get_context("spawn").Pool(a.workers, initializer=_init) as pool:
         for g in range(a.gens):

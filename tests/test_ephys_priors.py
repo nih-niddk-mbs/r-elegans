@@ -1,4 +1,6 @@
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -54,3 +56,21 @@ def test_bundled_presets_build():
         except FileNotFoundError:
             pytest.skip("bundled presets live in the external data root")
         assert len(build_priors(c, ev)) == len(SCALARS) + len(CHANNEL_NAMES) + 3 * 13
+
+
+def _rules():
+    return json.loads((Path(__file__).resolve().parents[1] / "experiments" / "ephys_priors_v1.json").read_text())
+
+
+def test_float_absent_gives_halfnormal_that_reaches_zero():
+    p = {q.name: q for q in build_priors(_center(), {}, float_absent=True)}["g_KVS1"]
+    assert p.kind == "halfnormal" and p.center == 0.0 and p.sd == 0.8
+    assert p.value_from_z(0.0) == 0.0 and p.value_from_z(-2.0) == pytest.approx(1.6)
+    assert math.isfinite(p.log_prob(0.0)) and p.log_prob(3 * 0.8 + 0.01) == -math.inf
+    assert 0.0 <= sample_prior([p], np.random.default_rng(0))["g_KVS1"] <= 2.4
+
+
+def test_absent_channels_stay_fixed_by_default_and_scales_cover_the_float_set():
+    assert {q.name: q for q in build_priors(_center(), {})}["g_KVS1"].kind == "fixed"
+    scales = _rules()["conductance_rules"]["absent_channel_float"]["scale_nS"]
+    assert all(v > 0 for v in scales.values()) and set(scales) <= set(CHANNEL_NAMES)

@@ -46,6 +46,7 @@ class Exp2State(NamedTuple):
 class Exp2Tweaks(NamedTuple):
     shift_mV: Array
     tau_scale: Array
+    slope_scale: Array | float = 1.0  # divides the shifted voltage in the rate exponentials
 
 
 def neutral_exp2_tweaks(dtype=None) -> Exp2Tweaks:
@@ -53,7 +54,7 @@ def neutral_exp2_tweaks(dtype=None) -> Exp2Tweaks:
 
 
 def exp2_rates(voltage: Array, tweaks: Exp2Tweaks) -> dict[str, Array]:
-    v = voltage - tweaks.shift_mV
+    v = (voltage - tweaks.shift_mV) / tweaks.slope_scale
     k = 1.0 / tweaks.tau_scale
     r = {
         "a1": k * _P["p_1"] * jnp.exp(_P["p_2"] * v),

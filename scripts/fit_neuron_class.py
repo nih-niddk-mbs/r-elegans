@@ -82,7 +82,7 @@ def evaluate(args):
     z, names, kinds, centers, sds, base, cls, use_kinetics = args
     sample = dict(base)
     for zi, n, k, c, sd in zip(z, names, kinds, centers, sds):
-        sample[n] = c + zi * sd if k == "normal" else c * math.exp(zi * sd)
+        sample[n] = c + zi * sd if k == "normal" else (sd * abs(zi) if k == "halfnormal" else c * math.exp(zi * sd))
     t = TARGETS[cls]
     try:
         r = protocol(sample, use_kinetics)
@@ -98,6 +98,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cls", default="RMD")
     ap.add_argument("--kinetics", action="store_true")
+    ap.add_argument("--float-absent", action="store_true", help="H3.1: zero-preset channels float (half-normal)")
     ap.add_argument("--popsize", type=int, default=24)
     ap.add_argument("--gens", type=int, default=40)
     ap.add_argument("--workers", type=int, default=8)
@@ -108,7 +109,7 @@ def main():
 
     _init()
     center, ev = pri_mod.center_from_preset(a.cls)
-    pri = pri_mod.build_priors(center, ev)
+    pri = pri_mod.build_priors(center, ev, float_absent=a.float_absent)
     free = [p for p in pri if p.kind != "fixed" and (a.kinetics or not p.name.startswith(("shift_", "slope_scale_", "tau_scale_")))]
     names = [p.name for p in free]
     kinds = [p.kind for p in free]
@@ -131,7 +132,7 @@ def main():
                 allc.append({"loss": r[0], "z": list(map(float, z)), "response": r[1]})
             best = min(res, key=lambda r: r[0])
             print(f"gen {g} best {best[0]:.2f} resp {None if best[1] is None else {k: round(v, 2) for k, v in best[1].items()}} t {time.time() - t0:.0f}s", flush=True)
-            json.dump({"names": names, "kinds": kinds, "centers": centers, "sds": sds, "candidates": sorted(allc, key=lambda c: c["loss"])[:200], "kinetics": a.kinetics, "cls": a.cls, "generations_done": g + 1}, open(f"{a.out}/fit_{a.cls}_{'kin' if a.kinetics else 'nokin'}.json", "w"))
+            json.dump({"names": names, "kinds": kinds, "centers": centers, "sds": sds, "candidates": sorted(allc, key=lambda c: c["loss"])[:200], "kinetics": a.kinetics, "cls": a.cls, "generations_done": g + 1}, open(f"{a.out}/fit_{a.cls}_{'kin' if a.kinetics else 'nokin'}{'_floatabs' if a.float_absent else ''}.json", "w"))
 
 
 if __name__ == "__main__":
