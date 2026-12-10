@@ -9,9 +9,12 @@ cd "$worm_repo"
 worm_python=/home/carsonc/miniconda3/envs/r-elegans/bin/python
 export R_ELEGANS_DATA_DIR="${R_ELEGANS_DATA_DIR:-/home/carsonc/r-elegans-data}"
 worm_res=${1:-/home/carsonc/r-elegans-results}
-if [ ! -f "$R_ELEGANS_DATA_DIR/processed/parameters/single_compartment_v1.json" ]; then
-    echo "Missing $R_ELEGANS_DATA_DIR/processed/parameters/single_compartment_v1.json (RMD preset); nothing started." >&2
-    exit 2
+worm_preset="$R_ELEGANS_DATA_DIR/processed/parameters/single_compartment_v1.json"
+if [ -f "$worm_preset" ]; then
+    worm_rmd=1
+else
+    worm_rmd=0
+    echo "Missing $worm_preset (RMD preset): RMD seed 3 will be skipped; AVL and DVB do not need it." >&2
 fi
 if pgrep -u "$(id -u)" -f 'python.*scripts/(fit_avl2|fit_neuron_class)[.]py' >/dev/null; then
     echo "An H3 fit is already running; nothing started." >&2
@@ -26,8 +29,10 @@ nohup "$worm_python" -u scripts/fit_avl2.py --cls AVL --popsize 30 --gens 30 --w
 echo "AVL seed 3 PID $!"
 nohup "$worm_python" -u scripts/fit_avl2.py --cls DVB --popsize 30 --gens 30 --workers 30 --seed 2 --out "$worm_res/h3-DVB-seed2" > "$worm_res/h3-DVB-seed2/log.txt" 2>&1 < /dev/null &
 echo "DVB seed 2 PID $!"
-nohup "$worm_python" -u scripts/fit_neuron_class.py --cls RMD --kinetics --popsize 30 --gens 30 --workers 30 --seed 3 --out "$worm_res/h3-RMD-seed3" > "$worm_res/h3-RMD-seed3/log.txt" 2>&1 < /dev/null &
-echo "RMD seed 3 PID $!"
+if [ "$worm_rmd" = 1 ]; then
+    nohup "$worm_python" -u scripts/fit_neuron_class.py --cls RMD --kinetics --popsize 30 --gens 30 --workers 30 --seed 3 --out "$worm_res/h3-RMD-seed3" > "$worm_res/h3-RMD-seed3/log.txt" 2>&1 < /dev/null &
+    echo "RMD seed 3 PID $!"
+fi
 echo "Expected: about 20 to 30 minutes per fit including JIT (about 35 s per generation after compile); not a hard ceiling"
 echo "Logs: $worm_res/h3-*/log.txt"
 echo "READ-ONLY report: $worm_python scripts/report_h3_fit.py $worm_res/h3-AVL-seed2/fit_AVL_exp2_seed2.json $worm_res/h3-AVL-seed3/fit_AVL_exp2_seed3.json $worm_res/h3-DVB-seed2/fit_DVB_exp2_seed2.json $worm_res/h3-RMD-seed3/fit_RMD_kin.json"
