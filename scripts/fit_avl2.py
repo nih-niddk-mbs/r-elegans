@@ -147,6 +147,9 @@ def main():
         return
     es = cma.CMAEvolutionStrategy([0.0] * len(free), 0.5, {"popsize": a.popsize, "bounds": [-3, 3], "seed": a.seed, "verbose": -9})
     os.makedirs(a.out, exist_ok=True)
+    from experiment_records import capture_run_record
+
+    capture_run_record(a.out, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), a)
     path = f"{a.out}/fit_{a.cls}_exp2_seed{a.seed}.json"
     allc, t0 = [], time.time()
     with mp.get_context("spawn").Pool(a.workers, initializer=_init) as pool:
