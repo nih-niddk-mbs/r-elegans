@@ -17991,3 +17991,13 @@ Executed as planned: `scripts/fit_avl2.py --cls AVL --popsize 30 --gens 30 --wor
 
 - Status: AVL is replicated over three seeds (two machines) at the level stated above. DVB has one completed seed. Run records for the server fits exist in each job's `run_records/`.
 - Next (not started): copy the run folder to the Mac; DVB ablation and a second DVB seed; update CURRENT_MODEL.md and README.md with the H3.0 status.
+
+## 2026-12-10 H3.0 ablations of the server AVL and DVB best candidates (PLANNED)
+
+- Question: do the server results show the same EXP-2 necessity and E_Ca sensitivity as the Mac AVL seed 1, and does the DVB solution's weaker EXP-2 matter (hypothesis recorded above)?
+- Inputs: the copied server fit files `~/OneDrive/r-elegans/fits/H3-server-20261210/{AVL-seed2,AVL-seed3,DVB-seed2}/fit_*_exp2_seed*.json`, best candidate (index 0) each. No parameters are refit.
+- Method: `scripts/ablate_h3_fit.py` re-simulates the candidate with the same protocol as the fit (rheobase ladder, 3 s step) and then with: EXP-2 removed; E_Ca +20, +60, +100 mV; EXP-2 at its prior center (3.1 nS, no shift, no tau scale).
+- Gate: the unmodified variant must reproduce the stored chi-square within 1e-3 (the script prints REPRODUCTION OK or a warning); a failed reproduction invalidates the ablations for that file and is reported.
+- Acceptance reading: a variant "fails" if its chi-square exceeds 9.49 (the fit's rule); report the chi-square of each variant, not only pass/fail.
+- Command: three processes on the Mac, one per file, JAX CPU.
+- Status: planned; results not evidenced.
