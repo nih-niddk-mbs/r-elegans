@@ -18031,3 +18031,9 @@ chi-square of the best candidate after one change at a time (fit rule: pass at <
 - Acceptance and reading: pass = chi-square <= 9.49 and penalty < 20 at the rheobase sweep (same rule). If DVB-fixed passes with a chi-square comparable to the free DVB fit (0.6 to 3.8), the weaker-EXP-2 hypothesis is rejected; if DVB-fixed fails while AVL-fixed passes, DVB needs EXP-2 different from the AVL center (one seed, 5 cells, so still a hypothesis-level result). If AVL-fixed also fails, the test is uninformative and the fixed-EXP-2 setup itself is suspect. 20 generations are enough to decide a pass: the earlier fits reached chi-square below 9.49 within the first generations.
 - Limits known in advance: one seed; n=5 DVB cells; 20 generations rather than 30; the second DVB seed is not part of this run.
 - Status: planned; not launched; results not evidenced.
+
+## 2026-12-10 H3.0 DVB EXP-2 test launched on mbslnx2 (user-reported launch output; results pending)
+
+- Launched by the user with `sh scripts/launch_h3_dvb_exp2_test_mbslnx2.sh` after a `--dry-run` showed 30 workers per job. Source: the checkout pulled at `79736b9`.
+- Run folder `/home/carsonc/r-elegans-results/h3-dvb-exp2-test-20261210T142343Z-3870757`, launcher PID 3870774. DVB fixed-EXP-2 (seed 2, CPUs 0-29) and AVL fixed-EXP-2 control (seed 2, CPUs 30-59), popsize 30, 20 generations, as planned above. Expected about 1 hour plus setup; not measured for this configuration.
+- Nothing about the stage, unit tests, preflight or results has been seen yet.
