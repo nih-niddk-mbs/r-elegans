@@ -18001,3 +18001,23 @@ Executed as planned: `scripts/fit_avl2.py --cls AVL --popsize 30 --gens 30 --wor
 - Acceptance reading: a variant "fails" if its chi-square exceeds 9.49 (the fit's rule); report the chi-square of each variant, not only pass/fail.
 - Command: three processes on the Mac, one per file, JAX CPU.
 - Status: planned; results not evidenced.
+
+## 2026-12-10 H3.0 ablations of the server AVL and DVB best candidates: outcome (local run; supersedes the PLANNED status above)
+
+Executed as planned with `scripts/ablate_h3_fit.py` on the copied files (`~/OneDrive/r-elegans/fits/H3-server-20261210/ablation_<job>.log` and `.json`; hashes not recorded). The gate passed for all three: the unmodified best candidate reproduced the stored chi-square (DVB seed 2 0.632; AVL seed 2 1.800; AVL seed 3 1.955; Mac AVL seed 1 earlier 0.7).
+
+chi-square of the best candidate after one change at a time (fit rule: pass at <= 9.49; "n/a" = width or AHP undefined because the voltage never repolarizes, scored with the no-repolarization penalty):
+
+| Variant | AVL seed 2 | AVL seed 3 | DVB seed 2 |
+|---|---|---|---|
+| unmodified | 1.80 | 1.96 | 0.63 |
+| EXP-2 removed | 18.6 (AHP -7 mV) | 16.0 (AHP +4 mV) | 16.1 (AHP +23 mV) |
+| E_Ca +20 mV | 16.6 | 11.1 | 34.4 |
+| E_Ca +60 mV | 32.0 | 3.47 | 1.46 |
+| E_Ca +100 mV | 96.0 | 109.0 | 41.3 |
+| EXP-2 reset to prior center (3.1 nS, shift 0, tau 1) | 7.28 (passes) | 20.5 | 16.0 |
+
+- EXP-2 is necessary: removing it fails in all three server candidates and in Mac AVL seed 1 (19.9), i.e. 4 of 4 candidates, including DVB. Extends the earlier result from AVL to DVB.
+- E_Ca +100 mV (Jiang's value) fails in all four candidates (chi-square 19 to 109). E_Ca +20 mV fails in three of four (passes only in Mac AVL seed 1, 6.3). Each variant changes E_Ca alone with the other parameters at their fitted values, so these are conditional windows, not independent ranges; AVL seed 2 fails at +60 although its fitted value is not recorded here.
+- DVB hypothesis (weaker EXP-2 than AVL) is only partly supported: resetting DVB's EXP-2 to the AVL prior center fails (16.0, no repolarization), so the fitted EXP-2 (about 1 nS and +20 mV shift) matters for this candidate. But the same reset passes for AVL seed 2 (7.28) and fails for AVL seed 3 (20.5), so these single-candidate resets are sensitive to co-adapted parameters and do not show that DVB's EXP-2 differs from AVL's. Not tested: a DVB fit with EXP-2 fixed at the AVL center, a second DVB seed.
+- Limits: one best candidate per fit; one change at a time; protocol is my rheobase ladder; DVB targets from 5 cells.
