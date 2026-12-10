@@ -17939,3 +17939,12 @@ Executed as planned: `scripts/fit_avl2.py --cls AVL --popsize 30 --gens 30 --wor
 - Command: `PYTHONPATH=. JAX_PLATFORMS=cpu .venv/bin/python scripts/fit_avl2.py --cls DVB --popsize 30 --gens 30 --workers 10 --seed 1 --out ~/OneDrive/r-elegans/fits/H3-DVB`
 - Limits known in advance: n=5 targets; single seed; no DVB sweeps for a control; same caveats as AVL (my ladder, buffered pipette).
 - Status: planned; results not evidenced.
+
+## 2026-12-09 H3.0 replicate fits on mbslnx2 (PLANNED)
+
+- Question: do independent seeds reproduce the AVL and RMD solutions, and does DVB have a solution under the AVL-transferred priors?
+- Runs (all via `scripts/launch_h3_fits_mbslnx2.sh`, 30 workers each, 120 of 128 CPUs, CMA-ES popsize 30, 30 generations): AVL seeds 2 and 3 (`fit_avl2.py --cls AVL`), DVB seed 2 (`fit_avl2.py --cls DVB`; seed 1 is running on the Mac), RMD seed 3 (`fit_neuron_class.py --cls RMD --kinetics`; seeds 1 and 2 done on the Mac). Same parent priors, objectives, protocols and acceptance rules as the Mac runs recorded above; only the seed and the machine differ.
+- Software changes for the server: targets are read from `experiments/jiang_targets_v1.json` (written by `scripts/make_jiang_targets.py` from the Mendeley tables; sha256 of the source tables recorded in the JSON; same values as used on the Mac), so the server needs no raw Jiang data; `scripts/report_h3_fit.py` is the read-only report (reproduces the Mac results: AVL seed 1 200/200 and RMD seed 1 139/200 meet the rules).
+- Preflight in the launcher: RMD preset present under `R_ELEGANS_DATA_DIR` (default `/home/carsonc/r-elegans-data`), no H3 fit already running, `tests/test_exp2_channel.py` and `tests/test_ephys_priors.py` pass.
+- Acceptance: unchanged (AVL/DVB chi-square <= 9.49, penalty < 20, spike; RMD rest/up/down rule, penalty < 20). Replication criterion: for AVL and RMD, the same parameters (EXP-2 present, CCA-1 shift and lower leak for RMD) or the same absence of movement, and pass counts comparable to the Mac seeds.
+- Status: planned; results not evidenced. Server results are user-reported or read from the report command, not locally verified.

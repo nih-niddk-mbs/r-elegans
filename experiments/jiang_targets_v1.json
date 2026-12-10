@@ -1,0 +1,65 @@
+{
+ "source": "Jiang 2022 Nat Commun, Mendeley Data 10.17632/33mnszcbh8.1 (Fig_1 feature tables), hand-measured features; sd is the sample sd (ddof=1) across cells",
+ "classes": {
+  "AVL": {
+   "file": "Fig 1c, 2g, and 3f AVL.txt",
+   "group": "AVL WT",
+   "sha256": "5769021d936f79f9688dcf401439850cc00aac8a877cd0271493b39defd9d9b0",
+   "rest": {
+    "n": 17,
+    "mean": -45.74823529411765,
+    "sd": 4.561199452027555
+   },
+   "peak": {
+    "n": 17,
+    "mean": 9.814117647058824,
+    "sd": 3.4359497573879216
+   },
+   "width": {
+    "n": 17,
+    "mean": 394.2529411764706,
+    "sd": 164.8072742540778
+   },
+   "ahp": {
+    "n": 17,
+    "mean": -64.83470588235294,
+    "sd": 4.923122888024251
+   },
+   "threshold": {
+    "n": 17,
+    "mean": -23.33529411764706,
+    "sd": 3.1414449653922376
+   }
+  },
+  "DVB": {
+   "file": "Fig 1c DVB.txt",
+   "group": "DVB",
+   "sha256": "fba63a72ca8cf155c6e61f2581c529eb1deee86968e0b4a883bc76905b860f6f",
+   "rest": {
+    "n": 5,
+    "mean": -48.96,
+    "sd": 8.068643008585768
+   },
+   "peak": {
+    "n": 5,
+    "mean": 26.28,
+    "sd": 5.830694641292752
+   },
+   "width": {
+    "n": 5,
+    "mean": 358.8,
+    "sd": 132.9537513573799
+   },
+   "ahp": {
+    "n": 5,
+    "mean": -38.480000000000004,
+    "sd": 5.618006763968872
+   },
+   "threshold": {
+    "n": 5,
+    "mean": -23.36,
+    "sd": 3.6080465628924467
+   }
+  }
+ }
+}

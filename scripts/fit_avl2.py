@@ -22,24 +22,19 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import avl_features as af
 import fit_neuron_class as fnc
-import jiang_recordings as jr
 from fit_avl import avl_center
 
 LADDER = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 18.0, 25.0]
 STEP_ON, STEP_OFF = 1000.0, 4000.0
 LIVE = ("SHL1", "EGL36", "EGL19", "UNC2", "CCA1")
-RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "ephys_priors_v1.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+RULES = os.path.join(HERE, "..", "experiments", "ephys_priors_v1.json")
+TARGETS = os.path.join(HERE, "..", "experiments", "jiang_targets_v1.json")
 
 
 def class_targets(cls):
-    path, grp = {"AVL": ("Fig 1c, 2g, and 3f AVL.txt", "AVL WT"), "DVB": ("Fig 1c DVB.txt", None)}[cls]
-    tab = jr.feature_table(f"{jr.ROOT}/Fig_1/{path}")
-    g = grp if grp in tab else list(tab)[0]
-    t = {}
-    for src, dst in (("rest_mV", "rest"), ("peak_mV", "peak"), ("width_ms", "width"), ("ahp_mV", "ahp")):
-        v = np.array(tab[g][src], float)
-        t[dst] = (float(v.mean()), float(v.std(ddof=1)))
-    return t
+    rec = json.load(open(TARGETS))["classes"][cls]
+    return {k: (rec[k]["mean"], rec[k]["sd"]) for k in ("rest", "peak", "width", "ahp")}
 
 
 def _init():
