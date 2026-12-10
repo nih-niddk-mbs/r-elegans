@@ -18047,3 +18047,9 @@ chi-square of the best candidate after one change at a time (fit rule: pass at <
 - **Reading against the pre-registered rule: DVB-fixed fails and AVL-fixed passes, so DVB requires EXP-2 different from the AVL center** (weaker conductance and a depolarizing shift, as in the free fit) to reach its four targets within the priors. This supports the earlier hypothesis. It is one seed, 5 DVB cells, the loss rule is loose, and the ladder tops out at 25 pA (the DVB-fixed candidates sit at that ceiling, so a larger ladder could change the picture).
 - Limits: 20 generations; single seed; no ablation of the DVB-fixed best candidate; the 4/200 passing candidates are marginal.
 - Next, not started: a second free DVB seed (the only completed free DVB fit is seed 2); a DVB-fixed run with a larger current ladder; updating CURRENT_MODEL.md and README.md with the H3.0 status.
+
+## 2026-12-10 H3.0 decision: EXP-2 floats in DVB fits (user-directed)
+
+- Decision (user, 2026-12-10): in DVB fits, the EXP-2 parameters (conductance, voltage shift, tau scale) are trainable under their priors (`exp2_rules` in `experiments/ephys_priors_v1.json`; prior center 3.1 nS transferred from the Jiang AVL model). The fixed-EXP-2 DVB run recorded above was a diagnostic, not a model configuration.
+- Basis: with EXP-2 fixed at the AVL center DVB fails its targets (chi-square 10.24, 4/200 pass, peak +13 mV against +26.3 mV, five other parameters pushed beyond 1 sd), while the AVL control passes; with EXP-2 trainable the DVB fit reaches chi-square 0.63 with only the two EXP-2 parameters beyond 1 sd (conductance -1.10 sd, shift +1.00 sd).
+- Consequence for the status of DVB: its working model is the free fit (`fit_DVB_exp2_seed2.json`, one seed, 5 cells). The reading that DVB has weaker or depolarized-shifted EXP-2 than AVL remains a hypothesis, supported by one free fit and one fixed-versus-control comparison; it is not yet replicated by a second free seed.
