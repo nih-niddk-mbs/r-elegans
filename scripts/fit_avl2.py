@@ -125,6 +125,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", required=True)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--fix-exp2", action="store_true", help="hold g_EXP2, shift_EXP2_mV and tau_scale_EXP2 at their prior center")
     a = ap.parse_args()
     import cma
 
@@ -132,6 +133,8 @@ def main():
     target = class_targets(a.cls)
     print("targets", target, flush=True)
     free, base = build_priors_exp2()
+    if a.fix_exp2:
+        free = [p for p in free if not p.name.endswith("EXP2") and not p.name.endswith("EXP2_mV")]
     names = [p.name for p in free]
     kinds = [p.kind for p in free]
     centers = [p.center for p in free]
@@ -150,7 +153,7 @@ def main():
     from experiment_records import capture_run_record
 
     capture_run_record(a.out, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), a)
-    path = f"{a.out}/fit_{a.cls}_exp2_seed{a.seed}.json"
+    path = f"{a.out}/fit_{a.cls}_exp2{'_fixexp2' if a.fix_exp2 else ''}_seed{a.seed}.json"
     allc, t0 = [], time.time()
     with mp.get_context("spawn").Pool(a.workers, initializer=_init) as pool:
         for g in range(a.gens):
