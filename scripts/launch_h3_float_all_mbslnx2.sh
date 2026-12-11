@@ -35,11 +35,12 @@ worm_c2=$(printf '%s\n' "$worm_info" | sed -n 3p)
 worm_c3=$(printf '%s\n' "$worm_info" | sed -n 4p)
 worm_c4=$(printf '%s\n' "$worm_info" | sed -n 5p)
 worm_out="$worm_res/h3-floatall-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+export SEED_AVL=${SEED_AVL:-1} SEED_DVB_A=${SEED_DVB_A:-1} SEED_DVB_B=${SEED_DVB_B:-2} SEED_RMD=${SEED_RMD:-1}
 echo "Workers per job: $worm_w (one per physical core); output: $worm_out"
-echo "AVL seed 1 cores: $worm_c1"
-echo "DVB seed 1 cores: $worm_c2"
-echo "DVB seed 2 cores: $worm_c3"
-echo "RMD seed 1 cores: $worm_c4"
+echo "AVL seed $SEED_AVL cores: $worm_c1"
+echo "DVB seed $SEED_DVB_A cores: $worm_c2"
+echo "DVB seed $SEED_DVB_B cores: $worm_c3"
+echo "RMD seed $SEED_RMD cores: $worm_c4"
 if [ "$worm_dry" = 1 ]; then
     echo "Dry run: nothing started."
     exit 0
@@ -67,13 +68,13 @@ assert not any(q.kind == \"fixed\" for q in pr)
 print(\"preflight ok\", len(free), \"AVL/DVB free parameters;\", len(pr), \"RMD parameters, none fixed\")
 " > "$out/preflight.log" 2>&1; then
         echo "run (preflight ok): 4 jobs" > "$out/stage.txt"
-        taskset -c "$c1" "$py" -u scripts/fit_avl2.py --cls AVL --float-all --popsize 30 --gens 40 --workers "$w" --seed 1 --out "$out/AVL-seed1" > "$out/AVL-seed1.log" 2>&1 &
+        taskset -c "$c1" "$py" -u scripts/fit_avl2.py --cls AVL --float-all --popsize 30 --gens 40 --workers "$w" --seed "$SEED_AVL" --out "$out/AVL-seed$SEED_AVL" > "$out/AVL-seed$SEED_AVL.log" 2>&1 &
         p1=$!
-        taskset -c "$c2" "$py" -u scripts/fit_avl2.py --cls DVB --float-all --popsize 30 --gens 40 --workers "$w" --seed 1 --out "$out/DVB-seed1" > "$out/DVB-seed1.log" 2>&1 &
+        taskset -c "$c2" "$py" -u scripts/fit_avl2.py --cls DVB --float-all --popsize 30 --gens 40 --workers "$w" --seed "$SEED_DVB_A" --out "$out/DVB-seed$SEED_DVB_A" > "$out/DVB-seed$SEED_DVB_A.log" 2>&1 &
         p2=$!
-        taskset -c "$c3" "$py" -u scripts/fit_avl2.py --cls DVB --float-all --popsize 30 --gens 40 --workers "$w" --seed 2 --out "$out/DVB-seed2" > "$out/DVB-seed2.log" 2>&1 &
+        taskset -c "$c3" "$py" -u scripts/fit_avl2.py --cls DVB --float-all --popsize 30 --gens 40 --workers "$w" --seed "$SEED_DVB_B" --out "$out/DVB-seed$SEED_DVB_B" > "$out/DVB-seed$SEED_DVB_B.log" 2>&1 &
         p3=$!
-        taskset -c "$c4" "$py" -u scripts/fit_neuron_class.py --cls RMD --kinetics --float-absent --popsize 30 --gens 40 --workers "$w" --seed 1 --out "$out/RMD-seed1" > "$out/RMD-seed1.log" 2>&1 &
+        taskset -c "$c4" "$py" -u scripts/fit_neuron_class.py --cls RMD --kinetics --float-absent --popsize 30 --gens 40 --workers "$w" --seed "$SEED_RMD" --out "$out/RMD-seed$SEED_RMD" > "$out/RMD-seed$SEED_RMD.log" 2>&1 &
         p4=$!
         bad=0
         wait "$p1" || bad=1
@@ -89,8 +90,8 @@ print(\"preflight ok\", len(free), \"AVL/DVB free parameters;\", len(pr), \"RMD 
         echo "PREFLIGHT FAILED, jobs not started: see preflight.log" > "$out/stage.txt"
     fi
 ' sh "$worm_repo" "$worm_python" "$worm_out" "$worm_w" "$worm_c1" "$worm_c2" "$worm_c3" "$worm_c4" > /dev/null 2>&1 < /dev/null &
-echo "H3.1 float-all fits: AVL seed 1, DVB seeds 1 and 2, RMD seed 1 (popsize 30, 40 generations)"
+echo "H3.1 float-all fits: AVL seed $SEED_AVL, DVB seeds $SEED_DVB_A and $SEED_DVB_B, RMD seed $SEED_RMD (popsize 30, 40 generations)"
 echo "PID: $!"
 echo "Stage: cat $worm_out/stage.txt"
 echo "Logs: $worm_out/*.log"
-echo "READ-ONLY report: $worm_python scripts/report_h3_fit.py $worm_out/AVL-seed1/fit_AVL_exp2_floatall_seed1.json $worm_out/DVB-seed1/fit_DVB_exp2_floatall_seed1.json $worm_out/DVB-seed2/fit_DVB_exp2_floatall_seed2.json $worm_out/RMD-seed1/fit_RMD_kin_floatabs.json"
+echo "READ-ONLY report: $worm_python scripts/report_h3_fit.py $worm_out/AVL-seed$SEED_AVL/fit_AVL_exp2_floatall_seed$SEED_AVL.json $worm_out/DVB-seed$SEED_DVB_A/fit_DVB_exp2_floatall_seed$SEED_DVB_A.json $worm_out/DVB-seed$SEED_DVB_B/fit_DVB_exp2_floatall_seed$SEED_DVB_B.json $worm_out/RMD-seed$SEED_RMD/fit_RMD_kin_floatabs.json"
