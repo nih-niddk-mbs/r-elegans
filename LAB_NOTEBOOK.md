@@ -18125,3 +18125,24 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Consistent with, but not a test of: the earlier fits with these channels held at zero also passed. Whether a channel is required is tested by setting it to zero and re-simulating the best candidates (`scripts/ablate_h3_fit.py`, now handling float-all fits: all formerly-zero channels to 0 and each channel above 0.02 nS individually; commit d090f75). Not yet run.
 - Kinetic-tweak movers of these channels (tau_scale_IRK -1.17 AVL; tau_scale_KVS1 -1.01 and tau_scale_KQT3 DVB seed 1; shift_KVS1 -1.06 and shift_EGL2 +0.92 DVB seed 2) may be real where the channel keeps a few tenths of a nS (KVS1 0.43 in DVB seed 2) or drift where it is near zero; undecided.
 - Status: observation only; no channel is declared present or absent.
+
+## 2026-12-11 H3.1 float-all ablations (best candidate of each fit; user-reported JSON summary, run folder h3-floatall-20261210T200330Z-4037442 on mbslnx2)
+
+- Method: `scripts/ablate_h3_fit.py` re-simulates the best candidate (index 0) of AVL seed 1, DVB seed 1 and DVB seed 2 and overrides parameters; no refit. All three reproduced their stored chi2 (0.394, 3.268, 1.635), so the ablations are interpretable. Pass rule: chi2 <= 9.49 with a spike. Channels above 0.02 nS in the candidate get an individual zeroing variant (KCNL and, in some fits, SLO channels are below that and appear only in the all-zero variant).
+- chi2 (AVL seed 1 / DVB seed 1 / DVB seed 2):
+  - unmodified 0.39 / 3.27 / 1.64
+  - EXP-2 removed 17.4 / 16.1 / 16.6 (all fail)
+  - EXP-2 reset to the prior center (3.1 nS, shift 0, tau 1) 6.49 / 26.7 / 27.1 (AVL passes, both DVB fail)
+  - E_Ca +20 mV 7.65 / 32.9 / 27.1; +60 mV 0.52 / 4.58 / 1.75; +100 mV 27.9 / 46.8 / 42.9
+  - all formerly-zero channels = 0: 35.6 / 8.0 / 2.29
+  - AVL single channels zeroed: SHK1 0.41, KVS1 1.19, EGL2 4.62, KQT3 0.64, SLO1_EGL19 0.30, SLO2_EGL19 0.34, SLO2_UNC2 0.39, IRK 0.30
+  - DVB seed 1 single: SHK1 3.59, KVS1 3.29, EGL2 4.75, KQT3 3.15, SLO1_UNC2 3.27, IRK 4.34
+  - DVB seed 2 single: SHK1 1.75, KVS1 1.53, EGL2 1.49, KQT3 1.53, SLO2_EGL19 1.58
+- Findings (candidate-level, not refit):
+  - EXP-2 is required by every candidate, including both DVB ones.
+  - Resetting EXP-2 to the AVL center passes AVL and fails both DVB candidates (26.7, 27.1); the earlier free-EXP-2 DVB seed 2 candidate gave 16.0. DVB EXP-2 differs from the AVL center in every DVB candidate examined (3 candidates, 3 seeds). Still 5 DVB cells, a loose rule and best candidates only.
+  - E_Ca +100 mV fails all three; +60 mV passes all three; +20 mV fails both DVB candidates and passes AVL.
+  - The AVL candidate fails when all formerly-zero channels are removed (35.6) but passes when any single channel is removed (largest: EGL2 4.62, which is within the rule); the loss comes from the group, so no single formerly-zero channel is identified in AVL; the combined outward K conductance of KVS1, EGL2, KQT3 and SHK1 (candidate values not listed here) is what the candidate uses. Ca-activated K channels (SLO1, SLO2) removed one at a time change chi2 by < 0.1 in AVL, as does IRK.
+  - The DVB candidates tolerate removing all of them (8.0, 2.29), single zeroing changes chi2 by <= 1.5; zeroing KVS1/EGL2/KQT3 in DVB seed 2 lowers chi2 slightly (1.49-1.53 vs 1.64).
+- Interpretation: formerly-zero channels are not individually required in any of these candidates, and AVL needs some of them in aggregate. Presence or absence is not decided. These are ablations of single best candidates with no refit, so they do not show data-requirement. CeNGEN expression has not yet been queried.
+- Status of the replicate run (AVL seed 2, DVB seeds 3 and 4, RMD seed 2, launched via SEED_* variables): started by the user (stage "run (preflight ok): 4 jobs" seen); no later status received.
