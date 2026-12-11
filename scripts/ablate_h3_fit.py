@@ -25,11 +25,11 @@ def main():
     fa._init()
     d = json.load(open(a.fit))
     names, kinds, centers, sds, target = d["names"], d["kinds"], d["centers"], d["sds"], d["targets"]
-    free, base = fa.build_priors_exp2()
+    free, base = fa.build_priors_exp2("halfnormal" in kinds)
     cand = d["candidates"][a.index]
     sample = dict(base)
     for zi, n, k, c, sd in zip(cand["z"], names, kinds, centers, sds):
-        sample[n] = c + zi * sd if k == "normal" else c * math.exp(zi * sd)
+        sample[n] = c + zi * sd if k == "normal" else (sd * abs(zi) if k == "halfnormal" else c * math.exp(zi * sd))
     stored = cand["response"]["chi2"]
     variants = [
         ("unmodified (must reproduce)", {}),
@@ -37,8 +37,12 @@ def main():
         ("E_Ca = +20 mV", {"calcium_reversal_mV": 20.0}),
         ("E_Ca = +60 mV", {"calcium_reversal_mV": 60.0}),
         ("E_Ca = +100 mV", {"calcium_reversal_mV": 100.0}),
-        ("EXP-2 at prior center (3.1 nS, shift 0, tau 1)", {"g_EXP2": 3.1, "shift_EXP2_mV": 0.0, "tau_scale_EXP2": 1.0}),
+        ("EXP-2 at prior center (3.1 nS, shift 0, tau 1)", {"g_EXP2": 3.1, "shift_EXP2_mV": 0.0, "tau_scale_EXP2": 1.0, "slope_scale_EXP2": 1.0}),
     ]
+    zero = [n for n, k in zip(names, kinds) if k == "halfnormal"]
+    if zero:
+        variants.append(("all formerly-zero channels = 0", {n: 0.0 for n in zero}))
+        variants += [(f"{n} = 0", {n: 0.0}) for n in zero if sample[n] > 0.02]
     out = {"fit": a.fit, "class": d["cls"], "index": a.index, "stored_chi2": stored, "variants": []}
     print(f"{d['cls']} candidate {a.index} of {a.fit}; stored chi-square {stored:.4f}", flush=True)
     for label, over in variants:
