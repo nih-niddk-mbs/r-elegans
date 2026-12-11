@@ -35,6 +35,13 @@ def main():
             names = d["names"]
             order = np.argsort(-abs(zm))[:8]
             print("   largest median |z| among passing: " + ", ".join(f"{names[i]} {zm[i]:+.2f}" for i in order) + f"; count |z|>1: {int((abs(zm) > 1).sum())}/{len(zm)}")
+            hn = [i for i, k in enumerate(d.get("kinds", [])) if k == "halfnormal"]
+            if hn:
+                sds = d["sds"]
+                print("   formerly-zero channels (median value nS / prior scale; share of passing candidates above 0.5 scale; best candidate value):")
+                for i in hn:
+                    val = abs(z[ok][:, i]) * sds[i]
+                    print(f"     {names[i]:12s} {np.median(val):.3f} / {sds[i]:.3f}  share>0.5 scale {np.mean(val > 0.5 * sds[i]):.2f}  best {abs(z[0][i]) * sds[i]:.3f}")
             if cls != "RMD":
                 for k in ("rest", "peak", "width", "ahp", "rin_GOhm", "rheobase_pA"):
                     v = np.array([x["response"][k] for x, o in zip(c, ok) if o and x["response"].get(k) is not None], float)
