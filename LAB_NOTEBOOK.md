@@ -18176,3 +18176,22 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Ca-channel conductance up in DVB: g_EGL19 +1.24, +0.95, +1.21, +0.92 (seeds 1, 2, 3, 5), g_UNC2 +0.99 (seed 6).
   - RMD shift_CCA1 above +1.2 in 6/6 RMD fits (earlier +1.40, +1.47, +1.56; float-all +1.48, +1.60, +1.20). RMD g_LEAK and g_NCA lower in float-all seeds 1 and 3 (-0.78/-0.85; -0.74/-0.88), not in the top 8 of seed 2.
 - Interpretation (hypothesis-level): the DVB EXP-2 shift (8/8), DVB E_Ca above center (6/6), RMD CCA-1 shift (6/6) and a positive UNC-2 shift (6/9 AVL/DVB fits) repeat across seeds; the DVB EXP-2 conductance reduction repeats in about half of the fits. Replicate seeds share the same data, prior, loss and sampler, so agreement across seeds shows the optimizer's stability under that setup, not independent confirmation; 5 DVB cells and a loose rule remain the limit. Ablations of the second-batch best candidates (AVL seed 2, DVB seeds 3 and 4) have been run on the server but their output has not been read yet.
+
+## 2026-12-11 H3.1 float-all ablations, second batch (AVL seed 2, DVB seeds 3 and 4; user-reported JSON summary, run folder h3-floatall-20261211T033601Z-4166119): corrections to the first-batch reading
+
+- All three reproduced their stored chi2 (1.232, 1.647, 1.789). Method as before: best candidate only, overrides, no refit.
+- chi2 (AVL seed 2 / DVB seed 3 / DVB seed 4):
+  - unmodified 1.23 / 1.65 / 1.79
+  - EXP-2 removed 19.9 / 17.2 / 1.56 (the DVB seed 4 candidate passes without EXP-2)
+  - EXP-2 at the AVL prior center 17.4 / 23.0 / 26.2 (all fail)
+  - E_Ca +20 mV 8.43 / 29.8 / 30.8; +60 mV 3.72 / 16.3 / 2.94; +100 mV 24.9 / 36.9 / 16.9
+  - all formerly-zero channels = 0: 1.21 / 16.0 / 5.46
+  - AVL seed 2 single channels zeroed: SHK1 5.67, KVS1 7.90, EGL2 7.97, KQT3 10.6, SLO1_UNC2 13.0, SLO2_EGL19 12.4, SLO2_UNC2 13.0, IRK 1.25 (the candidate loses its spike, peak 0-4 mV, when most single channels are removed, yet passes with all of them removed at once)
+  - DVB seed 3 single: SHK1 4.02, KVS1 2.80, KQT3 1.54, SLO1_EGL19 1.55, SLO1_UNC2 1.64, SLO2_EGL19 1.62, SLO2_UNC2 1.64, KCNL 1.49, IRK 3.22
+  - DVB seed 4 single: SHK1 2.29, KVS1 1.99, EGL2 9.59 (just above the 9.49 rule), KQT3 1.27, SLO1_EGL19 1.70, SLO1_UNC2 1.75, SLO2_EGL19 1.73, SLO2_UNC2 1.77, IRK 1.36
+- Corrections to the first-batch entry (2026-12-11 ablations, six candidates in total now):
+  - "EXP-2 is required by every candidate" is withdrawn: 5 of 6 candidates need it (chi2 16.1-19.9 without), DVB seed 4 does not (1.56 without). Its prior-center reset still fails there (26.2): in that candidate EXP-2 at the AVL center is harmful and EXP-2 absent is fine.
+  - "Resetting EXP-2 to the AVL center passes AVL and fails DVB" is weakened: AVL seed 1 passes (6.49) but AVL seed 2 fails (17.4) (earlier AVL ablations with fewer free parameters: seed 2 pass 7.28, seed 3 fail 20.5). DVB fails in 5 of 5 candidates examined (16.0, 26.7, 27.1, 23.0, 26.2), AVL in 2 of 4 (17-20). DVB fails more consistently and by more; AVL is not cleanly at the center either.
+  - E_Ca: +100 mV fails 6/6; +20 mV fails 4/4 DVB and passes both AVL (7.65, 8.43, marginal); +60 mV passes 5/6, failing DVB seed 3 (16.3). The earlier "+60 passes in all three" is withdrawn.
+  - The first-batch reading that the AVL candidate relies on the group of formerly-zero K channels is not supported by AVL seed 2: all-zero passes (1.21) while most individual removals fail (5.7-13.0). Dependence on these channels is non-additive and candidate-specific: AVL seed 1 failed all-zero and passed every single removal, AVL seed 2 does the reverse. DVB all-zero: 8.0, 2.29, 16.0, 5.46 (3 of 4 within the rule). No formerly-zero channel is consistently required or dispensable.
+- Interpretation: single-candidate ablation of a best-chi2 candidate is a fragile instrument here (the best candidate sits near the spike threshold; removing channels shifts rheobase and can lose the spike while a larger change restores it). It supports "EXP-2 matters in most candidates" and "E_Ca near +40 to +60, not +100", and little else. The stronger evidence on the formerly-zero channels is at the fit level: the earlier H3.0 fits with these channels held at zero passed 200/200 (AVL seeds 1-3, DVB seeds 2 and 4), so the features do not require them; the float-all fits do not fit better in chi2 (DVB best chi2 1.09-3.27 in six float-all seeds against 0.63 and 0.23 in the two zero-held seeds), and carry the extra prior penalty. This does not show the channels are absent.
