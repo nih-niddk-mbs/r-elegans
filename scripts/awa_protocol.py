@@ -23,6 +23,9 @@ WINDOW_PENALTY = 9.0
 QUIET, SPIKE, PLATEAU = 0, 1, 2
 ONSET_IGNORE_CHUNKS = 30  # crossings in the first 300 ms of a step are onset transients, not AWA spikes (first spike peaks near 1 s)
 TARGET_PEAK_MV = -8.0  # Liu 2018 Fig. 1E peak potential of the spikes
+BURST_MS = 2000.0  # spikes cluster in bursts of 1-8 lasting under 2 s (Liu 2018)
+MAX_BURST = 8
+EARLY_PENALTY = 30.0  # an excursion above -25 mV in the first 300 ms is a violation, not something to ignore
 
 
 def _features(ts, vs):
@@ -51,7 +54,17 @@ def _features(ts, vs):
     return {"threshold": float(thr), "amplitude": float(amp), "half_width": float(t_dn - t_up), "ahp": float(ahp)}
 
 
-def _sweep(fnc, p, kin, state, current, full=False):
+def _count_spikes(vs):
+    n, armed = 0, True
+    for v in vs:
+        if armed and v > SPIKE_MV:
+            n, armed = n + 1, False
+        elif not armed and v < -40.0:
+            armed = True
+    return n
+
+
+def _sweep(fnc, p, kin, state, current, full=False, count_to=None):
     st = state
     for _ in range(int(PRE_MS / 50.0)):
         st = fnc._adv(st, p, -10.0, 50.0, kin)
@@ -68,7 +81,7 @@ def _sweep(fnc, p, kin, state, current, full=False):
             i_det = i
             break
     if i_det is None:
-        return {"kind": QUIET, "ts": ts, "vs": vs, "states": states, "i": None}
+        return {"kind": QUIET, "ts": ts, "vs": vs, "states": states, "i": None, "early_max": max(vs[:ONSET_IGNORE_CHUNKS]), "n": _count_spikes(vs)}
     for _ in range(20):
         st = fnc._adv(st, p, current, 10.0, kin)
         t += 10.0
@@ -77,13 +90,19 @@ def _sweep(fnc, p, kin, state, current, full=False):
     tail = vs[i_det:]
     peak = max(tail)
     repolarized = tail[-1] < SPIKE_MV and tail[-1] < peak - 15.0
+    if count_to and repolarized:
+        while t < count_to - 1e-9:
+            st = fnc._adv(st, p, current, 10.0, kin)
+            t += 10.0
+            ts.append(t)
+            vs.append(float(st.voltage_mV))
     if full:
         while t < STEP_MS - 1e-9:
             st = fnc._adv(st, p, current, 10.0, kin)
             t += 10.0
             ts.append(t)
             vs.append(float(st.voltage_mV))
-    return {"kind": SPIKE if repolarized else PLATEAU, "ts": ts, "vs": vs, "states": states, "i": i_det}
+    return {"kind": SPIKE if repolarized else PLATEAU, "ts": ts, "vs": vs, "states": states, "i": i_det, "early_max": max(vs[:ONSET_IGNORE_CHUNKS]), "n": _count_spikes(vs)}
 
 
 def simulate_awa(sample, t, fnc):
@@ -97,16 +116,21 @@ def simulate_awa(sample, t, fnc):
     rest = float(s.voltage_mV)
     nan = float("nan")
     r = {"rest": rest, "plateau": nan, "threshold": nan, "amplitude": nan, "half_width": nan, "ahp": nan, "latency_s": nan}
-    sw6 = _sweep(fnc, p, kin, s, 6.0)
+    sw6 = _sweep(fnc, p, kin, s, 6.0, count_to=BURST_MS)
     sw1 = _sweep(fnc, p, kin, s, 1.0)
     sw20 = _sweep(fnc, p, kin, s, 20.0, full=True)
     r["state6"], r["state1"], r["state20"] = sw6["kind"], sw1["kind"], sw20["kind"]
-    r["spike6"], r["spike1"], r["spike20"] = int(sw6["kind"] == SPIKE), int(sw1["kind"] == SPIKE), int(sw20["kind"] == SPIKE)
+    r["spike6"], r["spike1"], r["spike20"] = int(sw6["kind"] == SPIKE), int(sw1["kind"] == SPIKE or sw1["early_max"] > SPIKE_MV), int(sw20["kind"] == SPIKE)
+    r["early6"], r["n6"] = sw6["early_max"], sw6["n"]
     r["plateau"] = float(np.mean(sw20["vs"][-50:]))
-    r["window_ok"] = int(r["spike6"] == 1 and r["spike1"] == 0 and r["spike20"] == 0)
+    r["window_ok"] = int(r["spike6"] == 1 and r["spike1"] == 0 and r["spike20"] == 0 and r["early6"] <= SPIKE_MV and r["n6"] <= MAX_BURST)
     r["chi2_limit"] = LIMIT
     base = ((rest - tg["rest_mV"]["value"]) / tg["rest_mV"]["assumed_sd"]) ** 2 + ((r["plateau"] - tg["plateau_mV"]["value"]) / tg["plateau_mV"]["assumed_sd"]) ** 2
     base += WINDOW_PENALTY * (r["spike1"] + r["spike20"])
+    if r["early6"] > SPIKE_MV:
+        base += EARLY_PENALTY + ((r["early6"] - SPIKE_MV) / 5.0) ** 2
+    if r["n6"] > MAX_BURST:
+        base += WINDOW_PENALTY + 2.0 * (r["n6"] - MAX_BURST)
     if r["spike6"] == 0:
         if sw6["kind"] == QUIET:
             guide = ((SPIKE_MV - max(sw6["vs"])) / 5.0) ** 2
