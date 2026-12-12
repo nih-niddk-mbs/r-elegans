@@ -1,5 +1,7 @@
 # WormGym: training and validation protocols
 
+2026-12-11 H3.0/H3.1 status (user-directed pivot, 2026-12-09 and 2026-12-10, see AGENTS.md; the behavior entries below stop at E143 and the notebook holds E144-E235, not reconciled here). Behavior training is deferred until per-neuron electrophysiology is validated against data; the H1.2 gait and start/stop gates remain unqualified and no behavior protocol below was run under H3. The current protocols are the single-neuron fits in `scripts/fit_avl2.py`, `scripts/fit_neuron_class.py`, `scripts/fit_cells_h31.py` and `scripts/awa_protocol.py` (CMA-ES in prior-z space, every parameter floating unless a reason and evidence for fixing it is recorded; launchers `scripts/launch_h3_float_all_mbslnx2.sh`, `scripts/launch_h31_cells_mbslnx2.sh`, `scripts/launch_h31_awa_mbslnx2.sh`, each detached with non-gating unit tests, a preflight, pinned cores and a `--dry-run`; read-only reports `scripts/report_h3_fit.py` and `scripts/ablate_h3_fit.py`). Results and limits are summarized at the top of CURRENT_MODEL.md and in full in LAB_NOTEBOOK.md (entries from 2026-12-09 on).
+
 2026-12-02 E143 completed (user-reported):484.54min,635paired cue/control
 candidates over55rounds;247eligible, no strict nominal start/stop pass. Execution,
 integrity and final audit complete with no reported problems. Best candidate

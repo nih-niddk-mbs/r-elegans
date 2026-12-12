@@ -1,5 +1,7 @@
 # r-elegans skill repertoire and action-space plan
 
+2026-12-11 H3.0/H3.1 status: the skill-coverage plan (H1.1) is paused by the user-directed pivot of 2026-12-09 to per-neuron electrophysiology (AGENTS.md); no skill was added or re-qualified under H3, the entries below stop at E143 (the notebook holds E144-E235, not reconciled here) and the H1.2 start/stop gate is still unqualified. See the top of CURRENT_MODEL.md for the H3 status.
+
 2026-12-02 E143 completed (user-reported):484.54min,635paired cue/control
 candidates over55rounds;247eligible, no strict nominal start/stop pass. Execution,
 integrity and final audit complete with no reported problems. Best candidate

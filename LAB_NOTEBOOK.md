@@ -18260,3 +18260,7 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local checks: the 2 feature tests pass; smoke at the prior center (Mac, 144 s including compilation): rest -75.9 mV, no spike at 6 pA (quiet), a true spike at 20 pA (state 2 does not apply; state20 = 1), plateau read as -16.8 mV, chi2 193.3. So the model can spike at the prior center, but at a current that is too high; the fit has to move the spiking window down and add a block at high current.
 - Time: about 160 s per generation with 21 workers (measured), so 60 generations take about 2.7 hours per seed; the three seeds run together.
 - Open: whether this model can produce a window at all (spike at 6 pA, none at 20 pA) is still unknown.
+
+## 2026-12-11 Status documents updated for H3.0/H3.1
+
+- CURRENT_MODEL.md, README.md, TRAINING_PROTOCOLS.md and SKILL_REPERTOIRE.md now start with an H3.0/H3.1 status block (previously they stopped at E143, 2026-12-02). Their behavior entries below the block are unchanged and still end at E143; E144-E235 live in this notebook and were not reconciled into those files. The block states the AWA fit as running with no result, and lists the open items (CeNGEN query, EXP-2 in RMD, SLO-2/GHK model change). No scientific claim changed.
