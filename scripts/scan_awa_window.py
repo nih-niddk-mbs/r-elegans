@@ -50,7 +50,7 @@ def main():
         print(f"candidate {idx} loss {cand['loss']:.2f} rest {float(s.voltage_mV):.1f}: " + " | ".join(cells), flush=True)
         if args.trace:
             sw = ap._sweep(fnc, p, kin, s, 6.0)
-            print("   6 pA trace (ms:mV):", " ".join(f"{t:.0f}:{v:.0f}" for t, v in zip(sw["ts"][:40], sw["vs"][:40])), flush=True)
+            print("   6 pA trace (ms:mV):", " ".join(f"{t:.0f}:{v:.0f}" for t, v in zip(sw["ts"][:120], sw["vs"][:120])), flush=True)
         if args.features:
             r = ap.simulate_awa(sample, targets, fnc)
             print("   protocol response:", {k: round(v, 3) for k, v in r.items()}, flush=True)
