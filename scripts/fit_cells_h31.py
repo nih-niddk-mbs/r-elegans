@@ -157,6 +157,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", required=True)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--init-from", help="warm start: fit JSON whose best candidate sets the CMA-ES mean (same parameter names)")
+    ap.add_argument("--init-sigma", type=float, default=0.5)
     a = ap.parse_args()
     import cma
 
@@ -174,7 +176,13 @@ def main():
         r = simulate(base, a.cls, t)
         print("prior center:", {k: round(v, 3) for k, v in r.items()}, f"({time.time() - t0:.0f}s)", flush=True)
         return
-    es = cma.CMAEvolutionStrategy([0.0] * len(free), 0.5, {"popsize": a.popsize, "bounds": [-3, 3], "seed": a.seed, "verbose": -9})
+    x0, sigma0 = [0.0] * len(free), 0.5
+    if a.init_from:
+        prev = json.load(open(a.init_from))
+        assert prev["names"] == names, "parameter names differ from the warm-start fit"
+        x0, sigma0 = list(prev["candidates"][0]["z"]), a.init_sigma
+        print(f"warm start from {a.init_from} (best loss {prev['candidates'][0]['loss']:.2f}), sigma0 {sigma0}", flush=True)
+    es = cma.CMAEvolutionStrategy(x0, sigma0, {"popsize": a.popsize, "bounds": [-3, 3], "seed": a.seed, "verbose": -9})
     os.makedirs(a.out, exist_ok=True)
     from experiment_records import capture_run_record
 

@@ -62,7 +62,7 @@ print(\"preflight ok: AWA, 65 parameters, none fixed\")
         j=2
         for s in "$SEED_A" "$SEED_B" "$SEED_C"; do
             cores=$(sed -n ${j}p "$out/cores.txt")
-            taskset -c "$cores" "$py" -u scripts/fit_cells_h31.py --cls AWA --popsize "$POP" --gens "$GENS" --workers "$w" --seed "$s" --out "$out/AWA-seed$s" > "$out/AWA-seed$s.log" 2>&1 &
+            taskset -c "$cores" "$py" -u scripts/fit_cells_h31.py --cls AWA --popsize "$POP" --gens "$GENS" ${INIT_FROM:+--init-from "$INIT_FROM" --init-sigma "${INIT_SIGMA:-0.3}"} --workers "$w" --seed "$s" --out "$out/AWA-seed$s" > "$out/AWA-seed$s.log" 2>&1 &
             pids="$pids $!"
             j=$((j + 1))
         done

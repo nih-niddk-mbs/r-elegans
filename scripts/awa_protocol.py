@@ -51,7 +51,7 @@ def _features(ts, vs):
     return {"threshold": float(thr), "amplitude": float(amp), "half_width": float(t_dn - t_up), "ahp": float(ahp)}
 
 
-def _sweep(fnc, p, kin, state, current):
+def _sweep(fnc, p, kin, state, current, full=False):
     st = state
     for _ in range(int(PRE_MS / 50.0)):
         st = fnc._adv(st, p, -10.0, 50.0, kin)
@@ -77,6 +77,12 @@ def _sweep(fnc, p, kin, state, current):
     tail = vs[i_det:]
     peak = max(tail)
     repolarized = tail[-1] < SPIKE_MV and tail[-1] < peak - 15.0
+    if full:
+        while t < STEP_MS - 1e-9:
+            st = fnc._adv(st, p, current, 10.0, kin)
+            t += 10.0
+            ts.append(t)
+            vs.append(float(st.voltage_mV))
     return {"kind": SPIKE if repolarized else PLATEAU, "ts": ts, "vs": vs, "states": states, "i": i_det}
 
 
@@ -93,10 +99,10 @@ def simulate_awa(sample, t, fnc):
     r = {"rest": rest, "plateau": nan, "threshold": nan, "amplitude": nan, "half_width": nan, "ahp": nan, "latency_s": nan}
     sw6 = _sweep(fnc, p, kin, s, 6.0)
     sw1 = _sweep(fnc, p, kin, s, 1.0)
-    sw20 = _sweep(fnc, p, kin, s, 20.0)
+    sw20 = _sweep(fnc, p, kin, s, 20.0, full=True)
     r["state6"], r["state1"], r["state20"] = sw6["kind"], sw1["kind"], sw20["kind"]
     r["spike6"], r["spike1"], r["spike20"] = int(sw6["kind"] == SPIKE), int(sw1["kind"] == SPIKE), int(sw20["kind"] == SPIKE)
-    r["plateau"] = float(np.mean(sw20["vs"][-100:]))
+    r["plateau"] = float(np.mean(sw20["vs"][-50:]))
     r["window_ok"] = int(r["spike6"] == 1 and r["spike1"] == 0 and r["spike20"] == 0)
     r["chi2_limit"] = LIMIT
     base = ((rest - tg["rest_mV"]["value"]) / tg["rest_mV"]["assumed_sd"]) ** 2 + ((r["plateau"] - tg["plateau_mV"]["value"]) / tg["plateau_mV"]["assumed_sd"]) ** 2
