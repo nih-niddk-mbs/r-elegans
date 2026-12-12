@@ -15,7 +15,7 @@ if pgrep -u "$(id -u)" -f 'python.*(scripts/(fit_avl2|fit_neuron_class|fit_cells
     exit 3
 fi
 unset R_ELEGANS_DATA_DIR
-export SEED_A=${SEED_A:-1} SEED_B=${SEED_B:-2} SEED_C=${SEED_C:-3}
+export SEED_A=${SEED_A:-1} SEED_B=${SEED_B:-2} SEED_C=${SEED_C:-3} GENS=${GENS:-60} POP=${POP:-30}
 worm_info=$("$worm_python" -c '
 import os
 from scripts.benchmark_cpu import physical_core_cpus
@@ -62,7 +62,7 @@ print(\"preflight ok: AWA, 65 parameters, none fixed\")
         j=2
         for s in "$SEED_A" "$SEED_B" "$SEED_C"; do
             cores=$(sed -n ${j}p "$out/cores.txt")
-            taskset -c "$cores" "$py" -u scripts/fit_cells_h31.py --cls AWA --popsize 30 --gens 60 --workers "$w" --seed "$s" --out "$out/AWA-seed$s" > "$out/AWA-seed$s.log" 2>&1 &
+            taskset -c "$cores" "$py" -u scripts/fit_cells_h31.py --cls AWA --popsize "$POP" --gens "$GENS" --workers "$w" --seed "$s" --out "$out/AWA-seed$s" > "$out/AWA-seed$s.log" 2>&1 &
             pids="$pids $!"
             j=$((j + 1))
         done
@@ -77,7 +77,7 @@ print(\"preflight ok: AWA, 65 parameters, none fixed\")
         echo "PREFLIGHT FAILED, jobs not started: see preflight.log" > "$out/stage.txt"
     fi
 ' sh "$worm_repo" "$worm_python" "$worm_out" "$worm_w" > /dev/null 2>&1 < /dev/null &
-echo "H3.1 AWA fits: popsize 30, 60 generations, seeds $SEED_A $SEED_B $SEED_C"
+echo "H3.1 AWA fits: popsize $POP, $GENS generations, seeds $SEED_A $SEED_B $SEED_C"
 echo "PID: $!"
 echo "Stage: cat $worm_out/stage.txt"
 echo "Logs: $worm_out/*.log"
