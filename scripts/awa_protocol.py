@@ -21,6 +21,8 @@ PRE_MS = 300.0
 LIMIT = 14.07  # chi-square 95% limit for the 7 scored terms
 WINDOW_PENALTY = 9.0
 QUIET, SPIKE, PLATEAU = 0, 1, 2
+ONSET_IGNORE_CHUNKS = 10  # crossings in the first 100 ms of a step are rebound from the pre-pulse, not AWA spikes
+TARGET_PEAK_MV = -8.0  # Liu 2018 Fig. 1E peak potential of the spikes
 
 
 def _features(ts, vs):
@@ -62,7 +64,7 @@ def _sweep(fnc, p, kin, state, current):
         t += 10.0
         ts.append(t)
         vs.append(float(st.voltage_mV))
-        if vs[-1] > SPIKE_MV:
+        if vs[-1] > SPIKE_MV and i >= ONSET_IGNORE_CHUNKS:
             i_det = i
             break
     if i_det is None:
@@ -116,7 +118,9 @@ def simulate_awa(sample, t, fnc):
     f = _features(fts, fvs)
     r["latency_s"] = sw6["ts"][sw6["i"]] / 1000.0
     if f is None:
-        r["chi2"] = 100.0 + base
+        peak6 = max(sw6["vs"][sw6["i"]:])
+        r["chi2"] = 50.0 + base + ((peak6 - TARGET_PEAK_MV) / 5.0) ** 2
+        r["peak6"] = peak6
         return r
     r.update({"threshold": f["threshold"], "amplitude": f["amplitude"], "half_width": f["half_width"], "ahp": f["ahp"]})
     n = math.sqrt(tg["single_spike_Fig1D"]["n_spikes"])
