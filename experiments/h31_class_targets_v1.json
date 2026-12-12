@@ -40,5 +40,21 @@
     "input_resistance_ln_sd": 0.3,
     "capacitance_center_pF": 0.6,
     "note": "'about' values with no n or error; the ln-sd 0.3 tolerance is assumed. The IK half-activation (+12 mV) and inactivation (-48 mV) are not fitted (the isolating protocol is not modeled)"
+  },
+  "AWA": {
+    "source": "Liu 2018 Cell 175:57 (OneDrive raw/physiology/ephys_papers_v1/10_1016_j_cell_2018_08_018.pdf), Figure 1 and its legend, Methods, supplement Tables S2-S4",
+    "preparation": "whole-cell current clamp, 2 mM Ca2+ bath, pipette with 115 mM K-gluconate, 15 KCl and 1 mM BAPTA, room temperature",
+    "single_spike_Fig1D": {"threshold_mV": [-34.0, 0.6], "amplitude_mV": [25.8, 0.8], "half_width_ms": [18.0, 0.8], "ahp_mV": [8.4, 0.9], "n_spikes": 19, "note": "mean +/- SEM over 19 single spikes; sd = SEM*sqrt(19). Threshold is the foot of the upstroke, amplitude is peak above threshold, AHP is the undershoot below threshold (positive)"},
+    "rest_mV": {"value": -75.3, "assumed_sd": 5.0, "note": "27 spiking traces; the paper's 'SEM 4.7' belongs to a Gaussian fit of the histogram, so the sd here is an assumption"},
+    "plateau_mV": {"value": -39.6, "assumed_sd": 5.0, "note": "plateau state reached during sustained injection above the spiking range; paper SEM 1.4 (Gaussian fit), sd assumed"},
+    "spiking_window_pA": {"spikes_for": [2, 12], "optimum": [5, 6], "no_spikes_above": 12, "note": "stimulus 2 to 12 pA elicits spikes (about 70% probability at the optimum); no spikes at higher currents although depolarized to the plateau"},
+    "first_spike_latency_s": {"value": 1.0, "assumed_sd": 1.0, "note": "'peak time to first spike of 1 s'; the sd is an assumption"},
+    "pre_pulse": "a short 10 pA hyperpolarizing pre-pulse before each step in many experiments; the duration is not stated (300 ms assumed)",
+    "capacitance_center_pF": 1.5,
+    "conductance_centers_nS": {"SHK1": 1.5, "IRK": 0.8, "LEAK": 0.25},
+    "k_reversal_center_mV": -84.0,
+    "center_note": "Table S4 of the paper (the authors' own AWA model) gives C 1.5 pF, vK -84 mV, SHK-1 1.5 nS, inward rectifier 0.8 nS and leak 0.25 nS; those map unambiguously and replace the AWCON values. The remaining conductances come from the AWCON preset (the closest class with a preset) with sd_ln 1.0; the authors' calcium and other K conductances do not map onto our channel set one to one and are not used",
+    "mutant_checks_not_scored": {"width_ms": {"shk-1": 139.24, "WT+4-AP": 81.65, "unc-2": 45.89, "cca-1": 41.34}, "threshold_mV": {"slo-1": -28.5, "kcnl-2": -29.47, "WT+4-AP": -28.67, "nca-1;nca-2": -31.73}, "note": "all-spike averages from Table S3 (WT 35.93 ms width); to be checked on the best candidates"}
   }
+
 }

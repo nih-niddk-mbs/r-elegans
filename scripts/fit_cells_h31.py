@@ -51,6 +51,12 @@ def class_center(cls, t=None):
         out["capacitance_pF"] = t["AVA"]["capacitance_center_pF"]
     elif cls == "ASER":
         out["capacitance_pF"] = t["ASER"]["capacitance_center_pF"]
+    elif cls == "AWA":
+        a = t["AWA"]
+        out = dict(cents[0])
+        out["conductances_nS"] = {**cents[0]["conductances_nS"], **a["conductance_centers_nS"]}
+        out["capacitance_pF"] = a["capacitance_center_pF"]
+        out["potassium_reversal_mV"] = a["k_reversal_center_mV"]
     return out
 
 
@@ -58,7 +64,8 @@ def build(cls):
     from r_elegans.brain import ephys_priors as pm
 
     t = json.load(open(TARGETS))
-    pri = pm.build_priors(class_center(cls, t), {}, float_absent=True)
+    ev = {k: "whole_cell_fit" for k in t["AWA"]["conductance_centers_nS"]} if cls == "AWA" else {}
+    pri = pm.build_priors(class_center(cls, t), ev, float_absent=True)
     return pri, t
 
 
@@ -76,6 +83,10 @@ def _rest(sample, geno_zero, kin_on=True):
 
 
 def simulate(sample, cls, t):
+    if cls == "AWA":
+        import awa_protocol
+
+        return awa_protocol.simulate_awa(sample, t, fnc)
     resp, chi, terms = {}, 0.0, 0
     if cls in ("VA5", "VB6", "VD5"):
         m = t["motor"]
@@ -139,7 +150,7 @@ def evaluate(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cls", required=True, choices=["VA5", "VB6", "VD5", "AVA", "ASER"])
+    ap.add_argument("--cls", required=True, choices=["VA5", "VB6", "VD5", "AVA", "ASER", "AWA"])
     ap.add_argument("--popsize", type=int, default=30)
     ap.add_argument("--gens", type=int, default=40)
     ap.add_argument("--workers", type=int, default=5)
