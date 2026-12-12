@@ -1,11 +1,14 @@
 """AWA protocol for H3.1 (Liu 2018): rest, plateau, spiking window, single-spike shape and first-spike latency.
 
-Per candidate: settle 3 s at 0 pA from -75 mV (rest); for each of 1, 6 and 20 pA a 300 ms -10 pA pre-pulse then a 5 s step
-(stopping at the first excursion above -25 mV). 6 pA must spike (its first spike gives threshold, amplitude, half-width, AHP and
-latency); 1 and 20 pA must not (no spikes at 20 pA although the cell is at its plateau, whose voltage is the mean of the last
-second of that step). The first spike is re-simulated at 1 ms resolution from 60 ms before detection.
+Per candidate: settle 3 s at 0 pA from -75 mV (rest); for each of 1, 6 and 20 pA a 300 ms -10 pA pre-pulse then up to 5 s of step.
+A sweep is "quiet" (never above -25 mV), a "spike" (crosses -25 mV and, within the next 200 ms, repolarizes below -25 mV and 15 mV below
+its peak) or a "plateau" (crosses -25 mV and stays up). 6 pA must give a spike; 1 pA must not spike; 20 pA must not spike (a plateau is allowed
+there: the cell depolarizes to its plateau without spiking, whose voltage is the mean of the last second of that sweep). The first 6 pA spike is
+re-simulated at 1 ms resolution from 60 ms before the crossing.
 Threshold is the foot of the upstroke (last sample before the maximum slope where dV/dt < 5% of that slope); amplitude is the peak above
 threshold; half-width is taken at half of that amplitude; AHP is threshold minus the minimum in the 100 ms after the peak (positive below).
+Candidates without a 6 pA spike get 100 plus rest and plateau terms and a guide term (distance of the 6 pA peak from -25 mV if quiet, or of
+its end voltage above -25 mV if it plateaus), so the search has a direction.
 """
 
 import math
@@ -17,6 +20,7 @@ STEP_MS = 5000.0
 PRE_MS = 300.0
 LIMIT = 14.07  # chi-square 95% limit for the 7 scored terms
 WINDOW_PENALTY = 9.0
+QUIET, SPIKE, PLATEAU = 0, 1, 2
 
 
 def _features(ts, vs):
@@ -45,21 +49,33 @@ def _features(ts, vs):
     return {"threshold": float(thr), "amplitude": float(amp), "half_width": float(t_dn - t_up), "ahp": float(ahp)}
 
 
-def _sweep(fnc, p, kin, state, current, spike_stop=True):
+def _sweep(fnc, p, kin, state, current):
     st = state
     for _ in range(int(PRE_MS / 50.0)):
         st = fnc._adv(st, p, -10.0, 50.0, kin)
     ts, vs, states = [], [], []
     t = 0.0
+    i_det = None
     for i in range(int(STEP_MS / 10.0)):
         states.append(st)
         st = fnc._adv(st, p, current, 10.0, kin)
         t += 10.0
         ts.append(t)
         vs.append(float(st.voltage_mV))
-        if spike_stop and vs[-1] > SPIKE_MV:
-            return ts, vs, states, i
-    return ts, vs, states, None
+        if vs[-1] > SPIKE_MV:
+            i_det = i
+            break
+    if i_det is None:
+        return {"kind": QUIET, "ts": ts, "vs": vs, "states": states, "i": None}
+    for _ in range(20):
+        st = fnc._adv(st, p, current, 10.0, kin)
+        t += 10.0
+        ts.append(t)
+        vs.append(float(st.voltage_mV))
+    tail = vs[i_det:]
+    peak = max(tail)
+    repolarized = tail[-1] < SPIKE_MV and tail[-1] < peak - 15.0
+    return {"kind": SPIKE if repolarized else PLATEAU, "ts": ts, "vs": vs, "states": states, "i": i_det}
 
 
 def simulate_awa(sample, t, fnc):
@@ -73,21 +89,24 @@ def simulate_awa(sample, t, fnc):
     rest = float(s.voltage_mV)
     nan = float("nan")
     r = {"rest": rest, "plateau": nan, "threshold": nan, "amplitude": nan, "half_width": nan, "ahp": nan, "latency_s": nan}
-    ts6, vs6, st6, i6 = _sweep(fnc, p, kin, s, 6.0)
-    ts1, vs1, _, i1 = _sweep(fnc, p, kin, s, 1.0)
-    ts20, vs20, _, i20 = _sweep(fnc, p, kin, s, 20.0)
-    r["spike6"], r["spike1"], r["spike20"] = i6 is not None, i1 is not None, i20 is not None
-    r["plateau"] = float(np.mean(vs20[-100:]))
-    window_ok = r["spike6"] and not r["spike1"] and not r["spike20"]
-    r["window_ok"] = bool(window_ok)
-    chi = WINDOW_PENALTY * (int(r["spike1"]) + int(r["spike20"]))
-    if not r["spike6"]:
-        r["vmax6"] = max(vs6)
-        r["chi2"] = 100.0 + ((SPIKE_MV - max(vs6)) / 5.0) ** 2 + chi
-        r["chi2_limit"] = LIMIT
+    sw6 = _sweep(fnc, p, kin, s, 6.0)
+    sw1 = _sweep(fnc, p, kin, s, 1.0)
+    sw20 = _sweep(fnc, p, kin, s, 20.0)
+    r["state6"], r["state1"], r["state20"] = sw6["kind"], sw1["kind"], sw20["kind"]
+    r["spike6"], r["spike1"], r["spike20"] = int(sw6["kind"] == SPIKE), int(sw1["kind"] == SPIKE), int(sw20["kind"] == SPIKE)
+    r["plateau"] = float(np.mean(sw20["vs"][-100:]))
+    r["window_ok"] = int(r["spike6"] == 1 and r["spike1"] == 0 and r["spike20"] == 0)
+    r["chi2_limit"] = LIMIT
+    base = ((rest - tg["rest_mV"]["value"]) / tg["rest_mV"]["assumed_sd"]) ** 2 + ((r["plateau"] - tg["plateau_mV"]["value"]) / tg["plateau_mV"]["assumed_sd"]) ** 2
+    base += WINDOW_PENALTY * (r["spike1"] + r["spike20"])
+    if r["spike6"] == 0:
+        if sw6["kind"] == QUIET:
+            guide = ((SPIKE_MV - max(sw6["vs"])) / 5.0) ** 2
+        else:
+            guide = ((sw6["vs"][-1] - SPIKE_MV) / 5.0) ** 2
+        r["chi2"] = 100.0 + base + guide
         return r
-    k0 = max(0, i6 - 6)
-    st = st6[k0]
+    st = sw6["states"][max(0, sw6["i"] - 6)]
     fts, fvs, ft = [], [], 0.0
     for _ in range(250):
         st = fnc._adv(st, p, 6.0, 1.0, kin)
@@ -95,23 +114,19 @@ def simulate_awa(sample, t, fnc):
         fts.append(ft)
         fvs.append(float(st.voltage_mV))
     f = _features(fts, fvs)
-    r["latency_s"] = ts6[i6] / 1000.0
+    r["latency_s"] = sw6["ts"][sw6["i"]] / 1000.0
     if f is None:
-        r["chi2"] = 100.0 + chi
-        r["chi2_limit"] = LIMIT
+        r["chi2"] = 100.0 + base
         return r
     r.update({"threshold": f["threshold"], "amplitude": f["amplitude"], "half_width": f["half_width"], "ahp": f["ahp"]})
     n = math.sqrt(tg["single_spike_Fig1D"]["n_spikes"])
     ss = tg["single_spike_Fig1D"]
     terms = [
-        (rest, tg["rest_mV"]["value"], tg["rest_mV"]["assumed_sd"]),
-        (r["plateau"], tg["plateau_mV"]["value"], tg["plateau_mV"]["assumed_sd"]),
         (f["threshold"], ss["threshold_mV"][0], ss["threshold_mV"][1] * n),
         (f["amplitude"], ss["amplitude_mV"][0], ss["amplitude_mV"][1] * n),
         (f["half_width"], ss["half_width_ms"][0], ss["half_width_ms"][1] * n),
         (f["ahp"], ss["ahp_mV"][0], ss["ahp_mV"][1] * n),
         (r["latency_s"], tg["first_spike_latency_s"]["value"], tg["first_spike_latency_s"]["assumed_sd"]),
     ]
-    chi += sum(((x - m) / sd) ** 2 for x, m, sd in terms)
-    r["chi2"], r["chi2_limit"] = chi, LIMIT
+    r["chi2"] = base + sum(((x - m) / sd) ** 2 for x, m, sd in terms)
     return r
