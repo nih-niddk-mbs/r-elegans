@@ -22,6 +22,7 @@ def main():
     a.add_argument("--top", type=int, default=3)
     a.add_argument("--indices", type=int, nargs="*", default=None)
     a.add_argument("--features", action="store_true", help="also print the full AWA protocol response (threshold, amplitude, width, AHP, latency, chi2)")
+    a.add_argument("--trace", action="store_true", help="also print voltage every 10 ms for the first 400 ms of the 6 pA step")
     a.add_argument("--currents", type=float, nargs="*", default=CURRENTS)
     args = a.parse_args()
     f._init()
@@ -47,6 +48,9 @@ def main():
             sw = ap._sweep(fnc, p, kin, s, current)
             cells.append(f"{current:g}pA {'qsp'[sw['kind']]} {max(sw['vs']):6.1f}")
         print(f"candidate {idx} loss {cand['loss']:.2f} rest {float(s.voltage_mV):.1f}: " + " | ".join(cells), flush=True)
+        if args.trace:
+            sw = ap._sweep(fnc, p, kin, s, 6.0)
+            print("   6 pA trace (ms:mV):", " ".join(f"{t:.0f}:{v:.0f}" for t, v in zip(sw["ts"][:40], sw["vs"][:40])), flush=True)
         if args.features:
             r = ap.simulate_awa(sample, targets, fnc)
             print("   protocol response:", {k: round(v, 3) for k, v in r.items()}, flush=True)
