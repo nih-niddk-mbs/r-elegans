@@ -10,6 +10,8 @@ def passing(cls, c, pen):
     r = c["response"]
     if not r:
         return False
+    if "chi2_limit" in r:
+        return r["chi2"] <= r["chi2_limit"] and pen < 20
     if cls == "RMD":
         return abs(r["rest"] + 73) < 5 and -25 < r["up"] < 0 and abs(r["down"] + 73) < 8 and pen < 20
     return bool(r.get("spike")) and r["chi2"] <= 9.49 and pen < 20
@@ -28,7 +30,7 @@ def main():
         ok = np.array([passing(cls, x, p) for x, p in zip(c, pen)])
         print(f"== {path}\n   class {cls}, generations done {d['generations_done']}, stored candidates {len(c)}, best loss {c[0]['loss']:.2f}")
         print(f"   best response {c[0]['response']}")
-        print(f"   meeting the acceptance rule: {int(ok.sum())}/{len(c)} (rule: " + ("rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20" if cls == "RMD" else "spike, chi-square <= 9.49, penalty < 20") + ")")
+        print(f"   meeting the acceptance rule: {int(ok.sum())}/{len(c)} (rule: " + ("rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20" if cls == "RMD" else ("chi-square within its 95% limit (stored per fit), penalty < 20" if "chi2_limit" in c[0]["response"] else "spike, chi-square <= 9.49, penalty < 20")) + ")")
         if ok.sum():
             zeff = np.where(np.array([k == "halfnormal" for k in d.get("kinds", ["normal"] * z.shape[1])])[None, :], abs(z), z)
             zm = np.median(zeff[ok], 0)
@@ -42,7 +44,7 @@ def main():
                 for i in hn:
                     val = abs(z[ok][:, i]) * sds[i]
                     print(f"     {names[i]:12s} {np.median(val):.3f} / {sds[i]:.3f}  share>0.5 scale {np.mean(val > 0.5 * sds[i]):.2f}  best {abs(z[0][i]) * sds[i]:.3f}")
-            if cls != "RMD":
+            if cls in ("AVL", "DVB"):
                 for k in ("rest", "peak", "width", "ahp", "rin_GOhm", "rheobase_pA"):
                     v = np.array([x["response"][k] for x, o in zip(c, ok) if o and x["response"].get(k) is not None], float)
                     print(f"   {k:12s} min/median/max {v.min():.2f} / {np.median(v):.2f} / {v.max():.2f}")

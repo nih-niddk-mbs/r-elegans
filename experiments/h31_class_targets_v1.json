@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-11",
+  "purpose": "H3.1 targets for the remaining neuron classes (VA5, VB6, VD5, AVA, ASER). Each value names its source; sd = SE * sqrt(n) where the source gives SE and n. These are not behavior targets.",
+  "motor": {
+    "source": "Liu 2014 Nat Commun 5:5155 (OneDrive raw/physiology/ephys_papers_v1/10_1038_ncomms6155.pdf), Table 1 for rest (mean +/- s.e., n) and Fig. 1b text for current at +70 mV",
+    "preparation": "adult C. elegans, whole-cell, extracellular solution I (140 NaCl, 5 KCl, 5 CaCl2, 5 MgCl2) and pipette solution I (120 KCl, 20 KOH, 5 EGTA, 0.25 CaCl2, 4 MgCl2, 4 Na2ATP); K+ about 140 mM in the pipette and 5 mM in the bath gives a Nernst potential near -84 mV at room temperature (computed here, not stated in the paper)",
+    "clamp_protocol": "1200 ms steps from a -60 mV holding potential; current is the mean of the last 100 ms (Methods, Data analyses), in pA/pF",
+    "e_k_center_mV": -84.0,
+    "classes": {
+      "VA5": {
+        "rest_mV": {"wt": [-71.7, 2.4, 15], "slo2": [-46.5, 2.0, 12], "shk1": [-67.9, 3.9, 11], "slo2_shk1": [-43.9, 2.8, 9]},
+        "current_pApF_at_plus70": {"wt": [168.9, 16.6], "slo2": [33.6, 2.4]},
+        "current_n_note": "n for the current measurements is not assigned per genotype in the text read; the rest n of the same class and genotype is used as a stand-in"
+      },
+      "VB6": {
+        "rest_mV": {"wt": [-53.2, 2.5, 13], "slo2": [-24.0, 3.3, 8], "shk1": [-51.3, 2.4, 9], "slo2_shk1": [-19.9, 1.1, 7]},
+        "current_pApF_at_plus70": {"wt": [176.1, 13.4], "slo2": [58.1, 3.1]},
+        "current_n_note": "as for VA5"
+      },
+      "VD5": {
+        "rest_mV": {"wt": [-45.8, 1.9, 15], "slo2": [-25.2, 1.6, 12], "shk1": [-42.6, 3.2, 6], "slo2_shk1": [-20.3, 2.4, 6]},
+        "current_pApF_at_plus70": {"wt": [197.1, 12.5], "slo2": [131.9, 5.6], "shk1": [108.9, 15.6]},
+        "current_n_note": "as for VA5; slo-2;shk-1 current is reported only as essentially absent (no value)"
+      }
+    },
+    "genotype_to_model": {"slo2": ["SLO2_EGL19", "SLO2_UNC2"], "shk1": ["SHK1"], "slo2_shk1": ["SLO2_EGL19", "SLO2_UNC2", "SHK1"]},
+    "not_modeled": "VA5 up states (resting and upstate alternate; amplitude 33.4 mV WT) and the other K+ channel mutants (shl-1, slo-1; no change in rest)"
+  },
+  "AVA": {
+    "source": "Mellem 2008 Nat Neurosci (rest -20 to -30 mV, no action potentials); Xie 2013 Neuron (healthy-preparation criteria: capacitance 1-2.2 pF, resting potential -40 to -15 mV at 150 mM Na+)",
+    "rest_band_mV": [-30.0, -20.0],
+    "band_sd_mV": 3.0,
+    "capacitance_center_pF": 1.6,
+    "note": "the band edges are the stated range; the penalty outside the band uses an assumed sd of 3 mV"
+  },
+  "ASER": {
+    "source": "Goodman 1998 Neuron (verified on PDF page 4 per the manifest): input resistance about 5 GOhm, capacitance about 0.6 pF",
+    "input_resistance_GOhm": 5.0,
+    "input_resistance_ln_sd": 0.3,
+    "capacitance_center_pF": 0.6,
+    "note": "'about' values with no n or error; the ln-sd 0.3 tolerance is assumed. The IK half-activation (+12 mV) and inactivation (-48 mV) are not fitted (the isolating protocol is not modeled)"
+  }
+}
