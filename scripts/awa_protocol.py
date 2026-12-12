@@ -17,11 +17,11 @@ import numpy as np
 
 SPIKE_MV = -25.0
 STEP_MS = 5000.0
-PRE_MS = 300.0
+PRE_MS = 0.0  # no hyperpolarizing pre-pulse: its duration is not given in the paper and it drove rebound events at step onset
 LIMIT = 14.07  # chi-square 95% limit for the 7 scored terms
 WINDOW_PENALTY = 9.0
 QUIET, SPIKE, PLATEAU = 0, 1, 2
-ONSET_IGNORE_CHUNKS = 10  # crossings in the first 100 ms of a step are rebound from the pre-pulse, not AWA spikes
+ONSET_IGNORE_CHUNKS = 30  # crossings in the first 300 ms of a step are onset transients, not AWA spikes (first spike peaks near 1 s)
 TARGET_PEAK_MV = -8.0  # Liu 2018 Fig. 1E peak potential of the spikes
 
 
