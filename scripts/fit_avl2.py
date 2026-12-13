@@ -51,7 +51,7 @@ def _init():
     globals()["x2"] = x2
 
 
-def build_priors_exp2(float_all=False):
+def build_priors_exp2(float_all=False, shl1_absent=False):
     from r_elegans.brain.ephys_priors import Prior, build_priors
 
     rules = json.load(open(RULES))
@@ -68,6 +68,9 @@ def build_priors_exp2(float_all=False):
     if float_all:
         out.append(Prior("slope_scale_EXP2", "lognormal", 1.0, float(e["slope_scale_sd_ln"]), 1))
     base = {p.name: p.center for p in pri}
+    if shl1_absent:
+        out = [Prior("g_SHL1", "halfnormal", 0.0, float(center["conductances_nS"]["SHL1"]), 4) if p.name == "g_SHL1" else p for p in out]
+        base["g_SHL1"] = 0.0
     base.update({"g_EXP2": float(e["conductance_center_nS"]), "shift_EXP2_mV": 0.0, "tau_scale_EXP2": 1.0, "slope_scale_EXP2": 1.0})
     return out, base
 
@@ -131,6 +134,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--fix-exp2", action="store_true", help="hold g_EXP2, shift_EXP2_mV and tau_scale_EXP2 at their prior center")
+    ap.add_argument("--shl1-absent", action="store_true", help="H3.1: SHL-1 conductance floats with a half-normal prior (scale = the AVL value) instead of a lognormal prior around it; CeNGEN L4 does not detect shl-1 in DVB")
     ap.add_argument("--float-all", action="store_true", help="H3.1: zero-preset channels float (half-normal), kinetic tweaks for every family, EXP-2 slope scale")
     a = ap.parse_args()
     import cma
@@ -138,7 +142,7 @@ def main():
     _init()
     target = class_targets(a.cls)
     print("targets", target, flush=True)
-    free, base = build_priors_exp2(a.float_all)
+    free, base = build_priors_exp2(a.float_all, a.shl1_absent)
     if a.fix_exp2:
         free = [p for p in free if not p.name.endswith("EXP2") and not p.name.endswith("EXP2_mV")]
     names = [p.name for p in free]
@@ -159,7 +163,7 @@ def main():
     from experiment_records import capture_run_record
 
     capture_run_record(a.out, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), a)
-    path = f"{a.out}/fit_{a.cls}_exp2{'_fixexp2' if a.fix_exp2 else ''}{'_floatall' if a.float_all else ''}_seed{a.seed}.json"
+    path = f"{a.out}/fit_{a.cls}_exp2{'_fixexp2' if a.fix_exp2 else ''}{'_floatall' if a.float_all else ''}{'_shl1abs' if a.shl1_absent else ''}_seed{a.seed}.json"
     allc, t0 = [], time.time()
     with mp.get_context("spawn").Pool(a.workers, initializer=_init) as pool:
         for g in range(a.gens):
