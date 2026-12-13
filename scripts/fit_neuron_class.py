@@ -35,6 +35,15 @@ def _init():
 
     globals()["_adv"] = adv
 
+    import r_elegans.brain.single_compartment_exp2 as x2
+
+    @_jax.jit
+    def adv2(state, params, cur, dur, kin, g2, tw):
+        return x2.integrate_exp2(state, params, cur, dur, g2, kinetics=kin, tweaks=tw)
+
+    globals()["_adv2"] = adv2
+    globals()["x2"] = x2
+
 
 def _params(sample):
     m = mod
@@ -52,7 +61,7 @@ def _params(sample):
     )
 
 
-def protocol(sample, use_kinetics):
+def protocol(sample, use_kinetics, exp2=False):
     p = _params(sample)
     if use_kinetics:
         sh, sl, ta = pri_mod.kinetics_arrays(sample, mod.KINETIC_FAMILIES)
@@ -60,32 +69,53 @@ def protocol(sample, use_kinetics):
     else:
         kin = mod.neutral_kinetics()
 
+    if exp2:
+        tw = x2.Exp2Tweaks(jnp.asarray(sample["shift_EXP2_mV"]), jnp.asarray(sample["tau_scale_EXP2"]), jnp.asarray(sample["slope_scale_EXP2"]))
+        g2 = jnp.asarray(sample["g_EXP2"])
+
+        def step(state, cur, dur):
+            return _adv2(state, p, cur, dur, kin, g2, tw)
+
+        def volt(state):
+            return float(state.base.voltage_mV)
+
+        s = x2.initial_exp2_state(-60.0, p, tw, kin)
+    else:
+
+        def step(state, cur, dur):
+            return _adv(state, p, cur, dur, kin)
+
+        def volt(state):
+            return float(state.voltage_mV)
+
+        s = mod.initial_single_compartment_state(-60.0, p)
+
     def run(state, cur, dur, chunk):
         for _ in range(int(dur / chunk)):
-            state = _adv(state, p, cur, chunk, kin)
+            state = step(state, cur, chunk)
         return state
 
-    s = mod.initial_single_compartment_state(-60.0, p)
     s = run(s, 0.0, 3000.0, 50.0)
-    rest = float(s.voltage_mV)
+    rest = volt(s)
     r2 = run(s, -2.0, 500.0, 50.0)
-    rin = (float(r2.voltage_mV) - rest) / -2.0
+    rin = (volt(r2) - rest) / -2.0
     u = run(s, 10.0, 200.0, 10.0)
     u = run(u, 0.0, 1500.0, 50.0)
-    up = float(u.voltage_mV)
+    up = volt(u)
     d = run(u, -10.0, 200.0, 10.0)
     d = run(d, 0.0, 1500.0, 50.0)
-    return {"rest": rest, "up": up, "down": float(d.voltage_mV), "rin_GOhm": rin}
+    return {"rest": rest, "up": up, "down": volt(d), "rin_GOhm": rin}
 
 
 def evaluate(args):
-    z, names, kinds, centers, sds, base, cls, use_kinetics = args
+    z, names, kinds, centers, sds, base, cls, use_kinetics, *more = args
+    exp2 = bool(more and more[0])
     sample = dict(base)
     for zi, n, k, c, sd in zip(z, names, kinds, centers, sds):
         sample[n] = c + zi * sd if k == "normal" else (sd * abs(zi) if k == "halfnormal" else c * math.exp(zi * sd))
     t = TARGETS[cls]
     try:
-        r = protocol(sample, use_kinetics)
+        r = protocol(sample, use_kinetics, exp2)
         if not all(np.isfinite(list(r.values()))):
             raise ValueError("nonfinite")
     except Exception:
@@ -99,6 +129,7 @@ def main():
     ap.add_argument("--cls", default="RMD")
     ap.add_argument("--kinetics", action="store_true")
     ap.add_argument("--float-absent", action="store_true", help="H3.1: zero-preset channels float (half-normal)")
+    ap.add_argument("--exp2", action="store_true", help="H3.1: add the EXP-2 channel (g, shift, tau scale, slope scale float under exp2_rules); needs --kinetics")
     ap.add_argument("--popsize", type=int, default=24)
     ap.add_argument("--gens", type=int, default=40)
     ap.add_argument("--workers", type=int, default=8)
@@ -110,6 +141,16 @@ def main():
     _init()
     center, ev = pri_mod.center_from_preset(a.cls)
     pri = pri_mod.build_priors(center, ev, float_absent=a.float_absent)
+    if a.exp2:
+        assert a.kinetics, "--exp2 needs --kinetics (the EXP-2 shift, tau and slope tweaks are kinetic parameters)"
+        e = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "ephys_priors_v1.json")))["exp2_rules"]
+        Prior = pri_mod.Prior
+        pri = pri + [
+            Prior("g_EXP2", "lognormal", float(e["conductance_center_nS"]), float(e["sd_ln_conductance"]), 4),
+            Prior("shift_EXP2_mV", "normal", 0.0, float(e["midpoint_shift_sd_mV"]), 3),
+            Prior("tau_scale_EXP2", "lognormal", 1.0, float(e["tau_scale_sd_ln"]), 2),
+            Prior("slope_scale_EXP2", "lognormal", 1.0, float(e["slope_scale_sd_ln"]), 1),
+        ]
     free = [p for p in pri if p.kind != "fixed" and (a.kinetics or not p.name.startswith(("shift_", "slope_scale_", "tau_scale_")))]
     names = [p.name for p in free]
     kinds = [p.kind for p in free]
@@ -126,13 +167,13 @@ def main():
     with ctx.Pool(a.workers, initializer=_init) as pool:
         for g in range(a.gens):
             zs = es.ask()
-            res = pool.map(evaluate, [(z, names, kinds, centers, sds, base, a.cls, a.kinetics) for z in zs])
+            res = pool.map(evaluate, [(z, names, kinds, centers, sds, base, a.cls, a.kinetics, a.exp2) for z in zs])
             es.tell(zs, [r[0] for r in res])
             for z, r in zip(zs, res):
                 allc.append({"loss": r[0], "z": list(map(float, z)), "response": r[1]})
             best = min(res, key=lambda r: r[0])
             print(f"gen {g} best {best[0]:.2f} resp {None if best[1] is None else {k: round(v, 2) for k, v in best[1].items()}} t {time.time() - t0:.0f}s", flush=True)
-            json.dump({"names": names, "kinds": kinds, "centers": centers, "sds": sds, "candidates": sorted(allc, key=lambda c: c["loss"])[:200], "kinetics": a.kinetics, "cls": a.cls, "generations_done": g + 1}, open(f"{a.out}/fit_{a.cls}_{'kin' if a.kinetics else 'nokin'}{'_floatabs' if a.float_absent else ''}.json", "w"))
+            json.dump({"names": names, "kinds": kinds, "centers": centers, "sds": sds, "candidates": sorted(allc, key=lambda c: c["loss"])[:200], "kinetics": a.kinetics, "cls": a.cls, "generations_done": g + 1}, open(f"{a.out}/fit_{a.cls}_{'kin' if a.kinetics else 'nokin'}{'_floatabs' if a.float_absent else ''}{'_exp2' if a.exp2 else ''}.json", "w"))
 
 
 if __name__ == "__main__":
