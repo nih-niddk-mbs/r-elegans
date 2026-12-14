@@ -11,7 +11,9 @@ def passing(cls, c, pen):
     if not r:
         return False
     if "chi2_limit" in r:
-        return r["chi2"] <= r["chi2_limit"] and pen < 20
+        pen_lim = r.get("penalty_limit", 20)
+        cls_ok = bool(r.get("all_classes_ok", 1))
+        return r["chi2"] <= r["chi2_limit"] and pen < pen_lim and cls_ok
     if cls == "RMD":
         return abs(r["rest"] + 73) < 5 and -25 < r["up"] < 0 and abs(r["down"] + 73) < 8 and pen < 20
     return bool(r.get("spike")) and r["chi2"] <= 9.49 and pen < 20
@@ -30,7 +32,17 @@ def main():
         ok = np.array([passing(cls, x, p) for x, p in zip(c, pen)])
         print(f"== {path}\n   class {cls}, generations done {d['generations_done']}, stored candidates {len(c)}, best loss {c[0]['loss']:.2f}")
         print(f"   best response {c[0]['response']}")
-        print(f"   meeting the acceptance rule: {int(ok.sum())}/{len(c)} (rule: " + ("rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20" if cls == "RMD" else ("chi-square within its 95% limit (stored per fit), penalty < 20" if "chi2_limit" in c[0]["response"] else "spike, chi-square <= 9.49, penalty < 20")) + ")")
+        pen_lim = c[0]["response"].get("penalty_limit", 20) if c[0]["response"] else 20
+        rule_txt = (
+            "rest within 5 mV of -73, up-state in [-25, 0] mV, down within 8 mV, penalty < 20"
+            if cls == "RMD"
+            else (
+                f"chi-square within its 95% limit (stored per fit){', each class within its limit' if 'all_classes_ok' in c[0]['response'] else ''}, penalty < {pen_lim:g}"
+                if c[0]["response"] and "chi2_limit" in c[0]["response"]
+                else "spike, chi-square <= 9.49, penalty < 20"
+            )
+        )
+        print(f"   meeting the acceptance rule: {int(ok.sum())}/{len(c)} (rule: {rule_txt})")
         if ok.sum():
             zeff = np.where(np.array([k == "halfnormal" for k in d.get("kinds", ["normal"] * z.shape[1])])[None, :], abs(z), z)
             zm = np.median(zeff[ok], 0)

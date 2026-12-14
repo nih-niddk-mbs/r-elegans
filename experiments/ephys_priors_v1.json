@@ -47,5 +47,17 @@
     "slope_scale_sd_ln": 0.2,
     "wired_into_model": "single_compartment_exp2.py (separate wrapper; the base model has no EXP-2)",
     "note": "center is the Jiang 2022 AVL wild-type value, the only quantitative EXP-2 source in the catalog (g_EXP2 3.1 nS; exp-2 loss-of-function in that model also raised SHL-1 and EGL-36 conductance by 1.35x). Used only for classes where EXP-2 is expected (AVL, DVB). Kinetic tweaks: shift moves the voltage argument of the voltage-dependent rates, tau_scale divides every rate; no slope scale."
+  },
+  "slo2_free_rules": {
+    "conductance_center_nS": 1.0,
+    "sd_ln_conductance": 1.0,
+    "v_half_center_mV": -35.0,
+    "v_half_sd_mV": 25.0,
+    "slope_center_mV": 15.0,
+    "slope_sd_ln": 0.4,
+    "tau_center_ms": 20.0,
+    "tau_sd_ln": 0.7,
+    "wired_into_model": "single_compartment_slo2_ghk.py (opt-in wrapper; base model untouched)",
+    "note": "Non-CaV-gated voltage-accessible SLO-2 component added 2026-12-13 for Liu 2014 ventral-cord motor neurons (VA5, VB6, VD5), where slo-2 sets resting voltage (-72 to -46 mV) and carries 33-80% of +70 mV outward current. Used with GHK Ca2+ driving force (Liu 2014 bath [Ca2+]_o = 5 mM), which replaces the dead linear calcium_reversal_mV parameter."
   }
 }
