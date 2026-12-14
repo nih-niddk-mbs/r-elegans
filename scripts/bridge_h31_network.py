@@ -115,14 +115,29 @@ def run_bridge_audit(fit_path: str, index: int = 0) -> dict:
             }
         probe_results[pname] = g_out
 
+    v_med = float(np.median(v_end))
+    gate_checks = {
+        "all_finite": finite_ok,
+        "dt_converged_lt0p05mV": dt_max_diff_mV < 0.05,
+        "coupled_v_median_lt_m42mV": v_med < -42.0,
+        "AVB_15pA_unshunted_ge5mV": probe_results["AVB_15pA"]["AVB"]["max_abs_dV_mV"] >= 5.0,
+        "ASE_15pA_AIY_inhib_le_m1mV": probe_results["ASE_15pA"]["AIY"]["end_mean_dV_mV"] <= -1.0,
+        "AVB_15pA_cord_ge1mV": max(
+            probe_results["AVB_15pA"]["VB"]["max_abs_dV_mV"],
+            probe_results["AVB_15pA"]["DB"]["max_abs_dV_mV"],
+        ) >= 1.0,
+    }
+    gate_ok = all(gate_checks.values())
+
     return {
         "file": fit_path,
         "index": index,
         "meta": meta,
+        "bridge_gate": {"passed": gate_ok, "checks": gate_checks},
         "rest_audit": {
             "all_finite": finite_ok,
             "v_min_mV": round(float(v_end.min()), 2),
-            "v_median_mV": round(float(np.median(v_end)), 2),
+            "v_median_mV": round(v_med, 2),
             "v_max_mV": round(float(v_end.max()), 2),
             "late_2s_max_swing_mV": round(float(late_swing.max()), 3),
             "late_2s_oscillating_gt2mV_count": int(np.sum(late_swing > 2.0)),
@@ -142,9 +157,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+")
     ap.add_argument("--index", type=int, default=0)
+    ap.add_argument("--assert-gate", action="store_true", help="Exit nonzero if any checkpoint fails bridge_gate.")
     a = ap.parse_args()
     out = [run_bridge_audit(p, a.index) for p in a.files]
     print(json.dumps(out, indent=2))
+    if a.assert_gate and not all(item["bridge_gate"]["passed"] for item in out):
+        sys.exit(2)
 
 
 if __name__ == "__main__":

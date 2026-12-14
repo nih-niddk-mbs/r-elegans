@@ -121,10 +121,10 @@ def archetype_for_neuron(neuron_id: str) -> tuple[str, bool]:
 
 @dataclass(frozen=True)
 class H31NetworkConfig:
-    chemical_unit_nS: float = 0.08
-    gap_unit_nS: float = 0.04
-    release_offset_mV: float = 12.0  # per-presynaptic V_thr = V_rest_isolated + release_offset_mV (~12% tonic release)
-    release_slope_mV: float = 6.0
+    chemical_unit_nS: float = 0.035
+    gap_unit_nS: float = 0.012
+    release_offset_mV: float = 20.0  # per-presynaptic V_thr = V_rest_isolated + 20 mV (~0.67% resting release, avoids tonic excitatory ignition)
+    release_slope_mV: float = 4.0
     ca_out_mM: float = 2.0
     cengen_absent_scale: float = 0.1
     indicator_kd_uM: float = 0.3
@@ -320,6 +320,8 @@ def build_h31_network_from_core_sample(sample: dict, config: H31NetworkConfig = 
         "cengen_modulated_neurons": n - direct_count,
         "archetype_counts": counts_by_arch,
         "bias_pA": 0.0,
+        "chemical_unit_nS": config.chemical_unit_nS,
+        "gap_unit_nS": config.gap_unit_nS,
         "isolated_rest_min_med_max_mV": [round(float(v_iso_np.min()), 2), round(float(np.median(v_iso_np)), 2), round(float(v_iso_np.max()), 2)],
         "release_offset_mV": config.release_offset_mV,
         "release_slope_mV": config.release_slope_mV,

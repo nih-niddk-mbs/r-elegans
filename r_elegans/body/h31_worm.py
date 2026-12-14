@@ -101,17 +101,17 @@ def circuit_priors() -> list[Prior]:
     for nm in gap_blocks:
         out.append(Prior(nm, "lognormal", 1.0, 0.9, 4))
     for nm in rel_offsets:
-        out.append(Prior(nm, "normal", 12.0, 6.0, 3))
-    out.append(Prior("release_slope_mV", "lognormal", 6.0, 0.25, 2))
+        out.append(Prior(nm, "normal", 20.0, 6.0, 3))
+    out.append(Prior("release_slope_mV", "lognormal", 4.0, 0.25, 2))
     # Physical membrane conductance gains for 1x-scale neurons (2-5 GOhm Rin)
     out.append(Prior("chemical_gain_nS", "lognormal", 0.25, 0.9, 4))
-    out.append(Prior("b_bend_gain_nS", "lognormal", 0.20, 0.9, 4))
+    out.append(Prior("b_bend_gain_nS", "lognormal", 0.35, 0.9, 4))
     out.append(Prior("dva_gain_nS", "lognormal", 0.05, 0.9, 4))
-    out.append(Prior("smdd_gain_nS", "lognormal", 0.10, 0.9, 4))
+    out.append(Prior("smdd_gain_nS", "lognormal", 0.20, 0.9, 4))
     # Anatomical NMJ & muscle transfer
     for nm in ("nmj_gain_head", "nmj_gain_B", "nmj_gain_A", "nmj_gain_D"):
         out.append(Prior(nm, "lognormal", 1.0, 0.7, 4))
-    out.append(Prior("nmj_release_offset_mV", "normal", 8.0, 6.0, 3))
+    out.append(Prior("nmj_release_offset_mV", "normal", 12.0, 6.0, 3))
     out.append(Prior("muscle_threshold", "normal", 0.0, 0.25, 3))
     out.append(Prior("muscle_slope", "lognormal", 0.25, 0.4, 2))
     return out
@@ -131,6 +131,8 @@ class WormStaticAssets(NamedTuple):
     gap_block_masks: Array  # (7, 302, 302) excluding gap_global
     group_masks: Array  # (8, 302) in exact order of rel_offsets
     nmj_group_masks: Array  # (4, 302) head, B, A, D
+    avb_indices: Array  # (2,) AVBL, AVBR
+    cord_bd_indices: Array  # (37,) DB, VB, DD, VD forward locomotor cord indices
 
 
 def build_worm_static_assets(base_net: H31NetworkModel) -> WormStaticAssets:
@@ -181,6 +183,11 @@ def build_worm_static_assets(base_net: H31NetworkModel) -> WormStaticAssets:
     sensory_maps = build_sensory_maps(model)
     proj = build_muscle_projection(11, head_at_end=True)
     nmj = model.neuromuscular_params
+    avb_idx = np.array([ids.index("AVBL"), ids.index("AVBR")], dtype=np.int32)
+    cord_bd_idx = np.array(
+        [i for i, n in enumerate(ids) if n.startswith(("DB", "VB", "DD", "VD"))],
+        dtype=np.int32,
+    )
     return WormStaticAssets(
         base_net=base_net,
         v_rest_iso=base_net.initial_voltage_mV,
@@ -193,6 +200,8 @@ def build_worm_static_assets(base_net: H31NetworkModel) -> WormStaticAssets:
         gap_block_masks=jnp.asarray(gap_masks, dtype=jnp.float64),
         group_masks=jnp.asarray(group_masks, dtype=jnp.float64),
         nmj_group_masks=jnp.asarray(nmj_group_masks, dtype=jnp.float64),
+        avb_indices=jnp.asarray(avb_idx, dtype=jnp.int32),
+        cord_bd_indices=jnp.asarray(cord_bd_idx, dtype=jnp.int32),
     )
 
 
@@ -249,12 +258,14 @@ def rollout_h31_worm(
     n_steps: int = 5000,
     brain_substeps: int = 20,
     config: H31NetworkConfig = H31NetworkConfig(),
+    injected_current_pA: Array | None = None,
     hold_voltage: bool = False,
     zero_chemical: bool = False,
     zero_proprio: bool = False,
     stride: int = 5,
+    return_diagnostics: bool = False,
 ):
-    """Simulate the closed-loop H3.1 worm and return strided (angles [T,11], position [T,2], heading [T])."""
+    """Simulate the closed-loop H3.1 worm and return strided body (and optional cord/muscle) history."""
 
     net, s_gains, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(vals, assets)
     chem_g_nS = jnp.where(zero_chemical, 0.0, s_gains[0])
@@ -271,9 +282,9 @@ def rollout_h31_worm(
 
     brain0 = initial_h31_network_state(net, config)
     body0 = initialize_muscle_body(12)
-    # Small physical initial posture perturbation (0.02 rad sine) breaks exact left/right symmetry without external drive
+    # Small physical initial posture perturbation (0.05 rad sine) breaks exact dorsal/ventral symmetry without external pacing
     j_idx = jnp.arange(11, dtype=jnp.float64)
-    body0 = body0._replace(joint_angles=0.02 * jnp.sin(2.0 * math.pi * j_idx / 11.0))
+    body0 = body0._replace(joint_angles=0.05 * jnp.sin(2.0 * math.pi * j_idx / 11.0))
     sens0 = initial_embodied_sensory_state(body0, assets.body_params, world, s_cfg)
     state0 = H31WormState(brain0, body0, sens0)
 
@@ -299,20 +310,41 @@ def rollout_h31_worm(
         mem_g = mem.conductance_nS.at[assets.sensory_maps.smdd_indices].add(smdd_g)
         mem = mem._replace(conductance_nS=mem_g)
 
-        brain1 = st.brain if hold_voltage else advance_h31_network(st.brain, net, dt_s, brain_substeps, config, membrane_input=mem)
+        brain1 = (
+            st.brain
+            if hold_voltage
+            else advance_h31_network(
+                st.brain,
+                net,
+                dt_s,
+                brain_substeps,
+                config,
+                injected_current_pA=injected_current_pA,
+                membrane_input=mem,
+            )
+        )
         rel = jax.nn.sigmoid((brain1.voltage_mV - nmj_thr) / rel_slope)
         drive = (signed_nmj @ rel) / nmj_denom
         muscles = jnp.clip(jax.nn.sigmoid((drive - m_thr) / m_slope), 1e-5, 1.0 - 1e-5)
         dorsal, ventral = project_muscles_to_joints(muscles, assets.muscle_projection)
         body1 = muscle_body_step(st.body, assets.body_params, dorsal, ventral, dt_s)
-        return H31WormState(brain1, body1, sens1), (body1.joint_angles, body1.position, body1.heading)
+        dv_cmd = dorsal - ventral
+        return H31WormState(brain1, body1, sens1), dv_cmd
 
     # Run in chunks of `stride` so output history stays compact (e.g. 50 Hz samples for dt=0.004, stride=5)
     n_chunks = n_steps // stride
 
     def _chunk(st: H31WormState, _):
-        st_end, _ = jax.lax.scan(_one_step, st, None, length=stride)
-        return st_end, (st_end.body.joint_angles, st_end.body.position, st_end.body.heading)
+        st_end, dv_seq = jax.lax.scan(_one_step, st, None, length=stride)
+        return st_end, (
+            st_end.body.joint_angles,
+            st_end.body.position,
+            st_end.body.heading,
+            st_end.brain.voltage_mV[assets.cord_bd_indices],
+            dv_seq[-1],
+        )
 
-    _, (angles, pos, head) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
+    _, (angles, pos, head, cord_v, dv_cmd) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
+    if return_diagnostics:
+        return angles, pos, head, cord_v, dv_cmd
     return angles, pos, head
