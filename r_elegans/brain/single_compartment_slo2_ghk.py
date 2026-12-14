@@ -487,3 +487,140 @@ def clamp_step_current_density_slo2_ghk(
         return (jnp.sum(c) + i_s) / params.capacitance_pF
 
     return jnp.mean(jax.vmap(_cur)(sol_step.ys))
+
+
+def integrate_slo2_ghk(
+    state: Slo2GhkState,
+    params: SingleCompartmentParams,
+    slo2: Slo2FreeParams,
+    injected_current_pA: float | Array,
+    duration_ms: float,
+    kinetics: KineticTweaks | None = None,
+    *,
+    ca_out_mM: float = DEFAULT_CA_OUT_MM,
+    initial_step_ms: float = 0.05,
+) -> Slo2GhkState:
+    """Integrate a constant-current interval and return the final Slo2GhkState."""
+
+    dtype = state.base.voltage_mV.dtype
+    args = (params, slo2, jnp.asarray(injected_current_pA, dtype=dtype), kinetics, jnp.asarray(ca_out_mM, dtype=dtype))
+    sol = diffrax.diffeqsolve(
+        diffrax.ODETerm(slo2_ghk_rhs),
+        diffrax.Kvaerno5(),
+        t0=0.0,
+        t1=duration_ms,
+        dt0=initial_step_ms,
+        y0=state,
+        args=args,
+        saveat=diffrax.SaveAt(t1=True),
+        stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-7),
+        max_steps=100_000,
+    )
+    return jax.tree.map(lambda a: a[0], sol.ys)
+
+
+def voltage_clamp_iv_summary_slo2_ghk(
+    params: SingleCompartmentParams,
+    slo2: Slo2FreeParams,
+    kinetics: KineticTweaks | None,
+    v_hold_mV: float,
+    v_steps_mV: Array,
+    *,
+    hold_ms: float = 300.0,
+    step_ms: float = 1200.0,
+    ca_out_mM: float = DEFAULT_CA_OUT_MM,
+    initial_step_ms: float = 0.05,
+) -> tuple[Array, Array]:
+    """Return baseline-subtracted (early_peak_pA [5..50 ms], late_mean_pA [1100..1200 ms]) over v_steps_mV."""
+
+    y0 = initial_slo2_ghk_state(v_hold_mV, params, slo2, kinetics, ca_out_mM)
+    dtype = y0.base.voltage_mV.dtype
+    args = (params, slo2, jnp.asarray(0.0, dtype=dtype), kinetics, jnp.asarray(ca_out_mM, dtype=dtype))
+    sol_hold = diffrax.diffeqsolve(
+        diffrax.ODETerm(_clamped_slo2_ghk_rhs),
+        diffrax.Kvaerno5(),
+        t0=0.0,
+        t1=hold_ms,
+        dt0=initial_step_ms,
+        y0=y0,
+        args=args,
+        saveat=diffrax.SaveAt(t1=True),
+        stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-7),
+        max_steps=100_000,
+    )
+    held = jax.tree.map(lambda a: a[0], sol_hold.ys)
+    c_hold, i_hold_s = ionic_currents_ghk(held, params, slo2, ca_out_mM)
+    i_hold_pA = jnp.sum(c_hold) + i_hold_s
+
+    ts_early = jnp.linspace(5.0, 50.0, 10)
+    ts_late = jnp.linspace(1100.0, step_ms, 6)
+    ts_all = jnp.concatenate([ts_early, ts_late])
+
+    def _one_step(v_step):
+        step_y0 = Slo2GhkState(
+            SingleCompartmentState(jnp.asarray(v_step, dtype=dtype), held.base.gates, held.base.calcium_uM),
+            held.slo2_free,
+        )
+        sol = diffrax.diffeqsolve(
+            diffrax.ODETerm(_clamped_slo2_ghk_rhs),
+            diffrax.Kvaerno5(),
+            t0=0.0,
+            t1=step_ms,
+            dt0=initial_step_ms,
+            y0=step_y0,
+            args=args,
+            saveat=diffrax.SaveAt(ts=ts_all),
+            stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-7),
+            max_steps=100_000,
+        )
+
+        def _cur_pA(st):
+            c, i_s = ionic_currents_ghk(st, params, slo2, ca_out_mM)
+            return jnp.sum(c) + i_s - i_hold_pA
+
+        vals = jax.vmap(_cur_pA)(sol.ys)
+        return jnp.max(vals[:10]), jnp.mean(vals[10:])
+
+    return jax.vmap(_one_step)(jnp.asarray(v_steps_mV, dtype=dtype))
+
+
+def current_clamp_iv_summary_slo2_ghk(
+    params: SingleCompartmentParams,
+    slo2: Slo2FreeParams,
+    kinetics: KineticTweaks | None,
+    currents_pA: Array,
+    *,
+    v0_mV: float = -30.0,
+    settle_ms: float = 2000.0,
+    step_ms: float = 5000.0,
+    ca_out_mM: float = 2.0,
+    initial_step_ms: float = 0.05,
+) -> tuple[Array, Array]:
+    """Settle at 0 pA then return (early_mean_mV [200..500 ms], late_mean_mV [4000..4900 ms]) over currents_pA."""
+
+    y0 = initial_slo2_ghk_state(v0_mV, params, slo2, kinetics, ca_out_mM)
+    rest_st = integrate_slo2_ghk(y0, params, slo2, 0.0, settle_ms, kinetics, ca_out_mM=ca_out_mM, initial_step_ms=initial_step_ms)
+    dtype = rest_st.base.voltage_mV.dtype
+    ts_early = jnp.linspace(200.0, 500.0, 7)
+    ts_late = jnp.linspace(4000.0, 4900.0, 7)
+    ts_all = jnp.concatenate([ts_early, ts_late])
+
+    def _one_cur(cur):
+        args = (params, slo2, jnp.asarray(cur, dtype=dtype), kinetics, jnp.asarray(ca_out_mM, dtype=dtype))
+        sol = diffrax.diffeqsolve(
+            diffrax.ODETerm(slo2_ghk_rhs),
+            diffrax.Kvaerno5(),
+            t0=0.0,
+            t1=step_ms,
+            dt0=initial_step_ms,
+            y0=rest_st,
+            args=args,
+            saveat=diffrax.SaveAt(ts=ts_all),
+            stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-7),
+            max_steps=100_000,
+        )
+        vs = sol.ys.base.voltage_mV
+        return jnp.mean(vs[:7]), jnp.mean(vs[7:])
+
+    return jax.vmap(_one_cur)(jnp.asarray(currents_pA, dtype=dtype))
+
