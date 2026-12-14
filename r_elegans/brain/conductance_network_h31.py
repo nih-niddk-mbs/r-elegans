@@ -23,10 +23,11 @@ import numpy as np
 
 from r_elegans.assets import load_asset_document
 from r_elegans.brain.conductance_network import (
+    ConductanceNetworkConfig,
+    MembraneConductanceInput,
     channel_open_fractions,
     chemical_reversal_drive,
     indicator_equilibrium,
-    ConductanceNetworkConfig,
 )
 from r_elegans.brain.edge_polarity import EXCITATORY_MV, INHIBITORY_MV, NEUTRAL_MV, load_edge_polarity, polarized_reversal
 from r_elegans.brain.single_compartment import (
@@ -73,16 +74,21 @@ _MOTOR_B_PREFIXES = ("VB", "DB", "PDB", "VC", "HSN")
 _MOTOR_D_PREFIXES = ("VD", "DD")
 _HEAD_MOTOR_PREFIXES = ("RMD", "SMD", "RME", "RIV", "RMH", "SIA", "SIB", "SMB", "URA")
 _AWC_SENSORY_PREFIXES = ("AWC", "AWA", "AWB")
+_DEPOLARIZED_CMD_PREFIXES = ("AVA", "AVE", "AVD", "PVC", "RIM")
 _OTHER_SENSORY_PREFIXES = (
     "ASE", "AFD", "ASG", "ASI", "ASJ", "ASK", "ADF", "ADL", "ASH", "BAG", "URX",
     "ALM", "AVM", "PLM", "PVM", "FLP", "PVD", "ADE", "PDE", "PHA", "PHB", "PHC",
     "CEP", "IL1", "IL2", "OLL", "OLQ", "URY", "ALN", "PLN", "SDQ", "AQR", "PQR",
 )
-_EXACT_CALIBRATED = {"VA", "VB", "VD", "AVA", "RMD", "ASE"}
 
 
 def archetype_for_neuron(neuron_id: str) -> tuple[str, bool]:
-    """Return (archetype_name, is_directly_calibrated) for a canonical neuron ID."""
+    """Return (archetype_name, is_directly_calibrated) for a canonical neuron ID.
+
+    Only the high-NCA premotor/reverse-command hub (AVA/AVE/AVD/PVC/RIM) uses the depolarized AVA
+    archetype (~-30 mV); other interneurons use the hyperpolarized VB6 archetype (~-52 mV, close to
+    BAAIWorm AIYL's -53.6 mV rest), modulated by CeNGEN expression.
+    """
 
     if neuron_id.startswith("VA"):
         return "VA5", True
@@ -108,15 +114,17 @@ def archetype_for_neuron(neuron_id: str) -> tuple[str, bool]:
         return "AWCON", False
     if neuron_id.startswith(_OTHER_SENSORY_PREFIXES):
         return "ASER", False
-    return "AVA", False
+    if neuron_id.startswith(_DEPOLARIZED_CMD_PREFIXES):
+        return "AVA", False
+    return "VB6", False
 
 
 @dataclass(frozen=True)
 class H31NetworkConfig:
-    chemical_unit_nS: float = 0.05
-    gap_unit_nS: float = 0.05
-    release_threshold_mV: float = -45.0
-    release_slope_mV: float = 8.0
+    chemical_unit_nS: float = 0.08
+    gap_unit_nS: float = 0.04
+    release_offset_mV: float = 12.0  # per-presynaptic V_thr = V_rest_isolated + release_offset_mV (~12% tonic release)
+    release_slope_mV: float = 6.0
     ca_out_mM: float = 2.0
     cengen_absent_scale: float = 0.1
     indicator_kd_uM: float = 0.3
@@ -282,23 +290,39 @@ def build_h31_network_from_core_sample(sample: dict, config: H31NetworkConfig = 
         neutral_mV=NEUTRAL_MV,
     )
 
-    net = H31NetworkModel(
+    net_uncoupled = H31NetworkModel(
         cells=cells,
         slo2=slo2,
         kinetics=kinetics,
-        chemical_g_nS=jnp.asarray(chem_g, dtype=jnp.float64),
-        gap_g_nS=jnp.asarray(gap_g, dtype=jnp.float64),
+        chemical_g_nS=jnp.zeros((n, n), dtype=jnp.float64),
+        gap_g_nS=jnp.zeros((n, n), dtype=jnp.float64),
         synapse_reversal_mV=jnp.asarray(rev_mat, dtype=jnp.float64),
-        release_threshold_mV=jnp.full((n,), config.release_threshold_mV, dtype=jnp.float64),
+        release_threshold_mV=jnp.full((n,), -45.0, dtype=jnp.float64),
         release_slope_mV=jnp.full((n,), config.release_slope_mV, dtype=jnp.float64),
         initial_voltage_mV=jnp.asarray(v_init, dtype=jnp.float64),
     )
+    # Settle each neuron uncoupled for 1.5 s to find its exact intrinsic resting potential V_rest_iso
+    st_iso = initial_h31_network_state(net_uncoupled, config)
+    st_iso = jax.jit(lambda s: advance_h31_network(s, net_uncoupled, 1.5, 3000, config))(st_iso)
+    v_rest_iso = st_iso.voltage_mV
+    release_thr = v_rest_iso + config.release_offset_mV
+
+    net = net_uncoupled._replace(
+        chemical_g_nS=jnp.asarray(chem_g, dtype=jnp.float64),
+        gap_g_nS=jnp.asarray(gap_g, dtype=jnp.float64),
+        release_threshold_mV=release_thr,
+        initial_voltage_mV=v_rest_iso,
+    )
+    v_iso_np = np.asarray(v_rest_iso)
     meta = {
         "neuron_count": n,
         "directly_calibrated_neurons": direct_count,
         "cengen_modulated_neurons": n - direct_count,
         "archetype_counts": counts_by_arch,
         "bias_pA": 0.0,
+        "isolated_rest_min_med_max_mV": [round(float(v_iso_np.min()), 2), round(float(np.median(v_iso_np)), 2), round(float(v_iso_np.max()), 2)],
+        "release_offset_mV": config.release_offset_mV,
+        "release_slope_mV": config.release_slope_mV,
         "polarity_signed_edges": int(np.sum((pol["sign"] != 0) & (chem_counts > 0))),
         "polarity_undetermined_edges": int(np.sum((pol["sign"] == 0) & (chem_counts > 0))),
     }
@@ -333,6 +357,7 @@ def advance_h31_network(
     config: H31NetworkConfig = H31NetworkConfig(),
     *,
     injected_current_pA: Array | None = None,
+    membrane_input: MembraneConductanceInput | None = None,
 ) -> H31NetworkState:
     """Frozen-conductance exponential update for the 302-neuron H3.1 SLO2_FREE + GHK network (bias_pA = 0)."""
 
@@ -383,6 +408,9 @@ def advance_h31_network(
             - i_ca_pA
             + i_ext
         )
+        if membrane_input is not None:
+            total_g = total_g + membrane_input.conductance_nS
+            drive_pA = drive_pA + membrane_input.weighted_reversal_pA
         v_inf = drive_pA / jnp.maximum(total_g, 1e-12)
         v_rate = total_g / cells.capacitance_pF
         g_target, g_tau = jax.vmap(_gate_step_one)(s.voltage_mV, s.calcium_uM, s.gates)

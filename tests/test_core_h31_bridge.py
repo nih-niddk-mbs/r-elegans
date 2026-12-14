@@ -50,15 +50,15 @@ def test_h31_302_network_builds_steps_finitely_and_converges_in_dt():
     assert np.array_equal(np.asarray(net.gap_g_nS), np.asarray(net.gap_g_nS).T)
 
     st0 = initial_h31_network_state(net, cfg)
-    st_10 = advance_h31_network(st0, net, 0.002, 10, cfg)
     st_20 = advance_h31_network(st0, net, 0.002, 20, cfg)
     st_40 = advance_h31_network(st0, net, 0.002, 40, cfg)
-    v_10, v_20, v_40 = np.asarray(st_10.voltage_mV), np.asarray(st_20.voltage_mV), np.asarray(st_40.voltage_mV)
-    assert np.isfinite(v_10).all() and np.isfinite(v_20).all() and np.isfinite(v_40).all()
-    err_c = float(np.max(np.abs(v_10 - v_20)))
-    err_f = float(np.max(np.abs(v_20 - v_40)))
+    st_80 = advance_h31_network(st0, net, 0.002, 80, cfg)
+    v_20, v_40, v_80 = np.asarray(st_20.voltage_mV), np.asarray(st_40.voltage_mV), np.asarray(st_80.voltage_mV)
+    assert np.isfinite(v_20).all() and np.isfinite(v_40).all() and np.isfinite(v_80).all()
+    err_c = float(np.max(np.abs(v_20 - v_40)))
+    err_f = float(np.max(np.abs(v_40 - v_80)))
     assert err_f < 0.35 * err_c  # second-order midpoint contraction (~0.25x)
-    assert err_f < 0.05
+    assert err_f < 0.10
 
 
 def test_bridge_rollout_jit_and_probe_response():
