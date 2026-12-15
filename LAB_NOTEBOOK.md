@@ -18569,3 +18569,41 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local Mac checks: `sh -n` and `py_compile` ok; `pytest tests/test_h31_worm.py tests/test_core_h31_bridge.py tests/test_slo2_ghk.py` -> `13 passed in 37.87s` (verifying 63 priors, 0 Fenyves signed edges changed, synthetic 1.5 Hz wave `>7.5` cycles & `wave_fwd > 0.3` vs single C-curl `<0.7` cycles, Phase A & Phase B JAX compile/execution). Server GPU execution not yet evidenced.
 - Status: planned; not launched on mbslnx2.
 - Command (not run): `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_8h_campaign_mbslnx2.sh --dry-run` (then `sh scripts/launch_h31_8h_campaign_mbslnx2.sh`).
+
+
+## 2026-12-15 POST-RUN AUDIT (user-reported server stdout): 8-hour 2-GPU H3.1 multi-experiment behavioral campaign (`h31-camp8h-20261215T035609Z-1609953`, commit `5678def`)
+
+- **Source & artifacts (on `mbslnx2`, user-reported stdout; raw trajectory arrays not saved):**
+  - Directory: `/home/carsonc/r-elegans-results/h31-camp8h-20261215T035609Z-1609953/`
+  - Checkpoints:
+    - Phase A: `A1-core1-avb_rib/phaseA_avb_rib_seed1.json` (parent `CORE-seed1`), `A2-core2-avb_only/phaseA_avb_only_seed2.json` (parent `CORE-seed2`).
+    - Phase B: `B1-sensory-h12/phaseB_sensory_seed11.json` (warm-started from `A1` per `phaseB_selection.txt`: `A1(26.98)<=A2(43.01)`), `B2-command-h12/phaseB_command_seed12.json` (warm-started from `A2`).
+  - Git provenance (`preflight.log`): `git_head: 5678defe31a096f82aed573ebb89ec19754dd355`, `git_status: ?? pytest-gpu-fixed.log` (tracked tree clean; single untracked legacy log file).
+- **Execution, budget & artifact integrity (PASS; numerical stiffness note on `A1`/`B1`):**
+  - `stage.txt`: `FINISHED: see phaseA_validation.json, phaseB_validation.json, phaseB_selection.txt and *.log`. Both `.err` files are `0 bytes`.
+  - Unit tests: `13 passed in 92.45s`. Preflight: `2x A100 float64, Bridge v3, 63 circuit params (0 fixed), both CORE qualified`.
+  - Budget (`POP=128` on 2x A100 80GB):
+    - Phase A: both GPUs ran **310 generations** (`39,680` 14 s rollouts/GPU, ~40 s/gen, `restarts=0`) stopping cleanly at `12610 s / 12609 s` (`PHASE_A_SECONDS=12600`).
+    - Phase B: GPU 0 (`B1`) ran **104 gens** (`14448 s`), GPU 1 (`B2`) ran **103 gens** (`14506 s`, ~139 s/gen on 2x24 s rollouts, `restarts=0`, `PHASE_B_SECONDS=14400`).
+  - Exact reproduction: **`A2` & `B2` exact (`repro_diff = 0.0`)**; **`A1` (`repro_diff = 0.766`, `26.98` vs `27.74`) & `B1` (`repro_diff = 3.269`, `110.20` vs `113.47`)** showed batch-vs-single sensitivity in `dom_freq`/`band_frac` due to a fast ~6.4 Hz buzz with razor-sharp `muscle_slope = 0.05` (`z = -3.48`), while propulsion (`0.1006` vs `0.1011 BL/s`) and amplitudes reproduced closely.
+- **Phase A outcome (`phaseA_validation.json`) — TWO MAJOR MECHANISTIC FIRSTS, STRICT GATE FAIL (`0/2`):**
+  - **First sustained forward liquid propulsion from the frozen H3.1 302-neuron brain (`A1`, `CORE-seed1`, `avb_rib`, `bias_pA = 0`, 100% Fenyves signed edges):**
+    - Nominal: `early_fwd = +0.1011 BL/s`, `late_fwd = +0.1011 BL/s`, `late_tail = 0.431`, `late_mid = 0.397`, `late_head = 0.117 rad`, `late_wave = +0.321`, `late_cord_ac = 12.22 mV`, `dv_ac = 0.543`.
+    - **24 s persistence (`sustained_12_to_24s`):** **`fwd_bl_s = +0.1008 BL/s`** (zero decay 12 s beyond training!), `tail/mid/head = 0.440 / 0.447 / 0.126 rad`, `wave_fwd = +0.273`, `cord_ac = 12.10 mV`.
+    - **Half-step refinement (`dt/2 + h/2`):** preserves propulsion and envelope (**`fine fwd_bl_s = +0.0981 BL/s`**, `tail/mid/head = 0.460 / 0.440 / 0.130 rad`, `cord_ac = 11.76 mV`); `dt_angle_max_diff_rad = 0.519 rad` reflects phase drift over 14 s of a fast ~6.4 Hz rhythm (and `wave_fwd` flipped sign at the fixed 0.16 s lag due to the 6.4 Hz period ~0.156 s).
+    - **Controls & ablations:** `held_voltage = 0.0`, `zero_all_proprio = 0.0`, `zero_b_proprio = 0.0`, `zero_smd_proprio = +0.0977 BL/s` (still swims!). **Proves `A1` is a 100% Wen-2012 `DB/VB` cord-proprioception forward wave.**
+    - **Why `A1` missed strict pass:** ran at **~6.4 Hz** (`77` cycles in 12 s in tail/mid, `38.6` in head -> `band_frac = 0.002` in `[0.8, 2.5] Hz`), AND was **autonomous at `drive_0x` (`+0.0996 BL/s`)** because `b_bend_gain_VB_nS` hit `11.1 nS` (`z = +3.44`) and `rel_off_sensory` hit `+40.8 mV` (`z = +3.46`).
+  - **First smooth `1.55 Hz` (`61%` band purity) Yeon-2018 + Wen-2012 traveling wave from the frozen H3.1 brain (`A2`, `CORE-seed2`, `avb_only`, `repro_diff = 0.0`):**
+    - Nominal & **24 s persistence (`sustained_12_to_24s`):** **`dom_freq = 1.546 Hz`, `band_frac = 0.611`**, `tail/mid/head = 0.255 / 0.438 / 0.173 rad`, `wave_fwd = +0.316`, `cord_ac = 7.48 mV`, `head_ac = 4.95 mV` (zero decay over 24 s!).
+    - **Half-step refinement (`dt/2 + h/2`):** preserves frequency (`1.485 Hz`), band purity (`0.563`), amplitudes (`0.263 / 0.453 / 0.185 rad`), and `wave_fwd (+0.340)` (phase drift `0.576 rad` over 14 s).
+    - **Mechanistic ablation proof (two-stage pacemaker + cord wave):** `held_voltage = 0.0`, `zero_all_proprio = 0.0`, **`zero_smd_proprio = 0.000 rad` (`cord_ac = 0.0003 mV`, `head_ac = 0.0001 mV`)** (proving opposing `SMDD/SMDV` head stretch is the pacemaker!), while **`zero_b_proprio` keeps head oscillating (`head_rng = 0.173 rad`, `head_ac = 4.96 mV`) while silencing the tail (`tail_rng = 0.0002 rad`, `cord_ac = 0.10 mV`)** (proving Wen 2012 `DB/VB` stretch propagates the head wave to the tail!).
+    - **Why `A2` missed strict pass:** head ran at `5.3 Hz` (`63.6` cycles/12 s) while tail ran at `1.44 Hz` (`17.3` cycles/12 s) — a ~3.5:1 subharmonic mismatch that prevented coherent whole-body Lighthill thrust (`fwd_bl_s = +0.0045 BL/s`, fine `-0.0017 BL/s`); also autonomous at `drive_0x` (`smdv_bend_gain_nS = 18.5 nS`, `z = +3.49`; `rel_off_inter = 39.6 mV`).
+- **Phase B outcome (`phaseB_validation.json`) — H1.2 CONTROL FAIL (`0/2`):**
+  - Neither `B1` (`sensory`, warm-started from `A1`, `loss 125.77 -> 110.20`, `swim1_fwd = +0.064 BL/s`, `swim1_wave = +0.798`, `rest0/stop/nocue = 0.50 / 0.56 / 0.56 rad`) nor `B2` (`command`, warm-started from `A2`, stuck at `x0` `loss 126.04`, `rest0/stop/nocue = 0.56 / 0.55 / 0.56 rad`) achieved quiet rest or stopping.
+  - Controls: `B1` `sensory_blocked` still swam identically (`+0.062 BL/s`, `min_rng 0.188 rad`), confirming `B1` remained autonomous and insensitive to chemical cues (`rel_off_sensory` stayed at `+40.5 mV`, `z = +3.42`).
+- **Mechanistic root-cause diagnosis & decision:**
+  - **What is now proven on the frozen H3.1 302-neuron Bridge v3 brain:** (a) sustained physical forward propulsion (`+0.101 BL/s` over 24 s, `A1`) and (b) smooth `1.55 Hz` (`61%` band) sustained two-stage Yeon+Wen head-pacemaker + cord-propagated traveling wave (`A2`, `repro_diff = 0.0`).
+  - **Two exact causes prevented a single passing H1.2 swimming worm:**
+    1. **Unbounded frequency / subharmonic mismatch:** without an upper-cycle penalty (`cyc <= 14` in 6 s) and 1:1 head-mid-tail frequency-locking penalty (`|head_cyc - tail_cyc|`), `A1` ran at chaotic 6.4 Hz (`band_frac 0.002`, `repro_diff > 0`) while `A2` ran at 5.3 Hz head / 1.44 Hz tail (`fwd 0.004 BL/s`).
+    2. **Autonomous Phase A warm-start trap:** training Phase A without a paired `0 pA` rest condition pushed proprioception to `11–18 nS` and disconnected `rel_off_sensory/inter` to `+40 mV`, locking Phase B inside an unstoppable autonomous limit cycle.
+  - **Decision:** No H1.2 promotion (`0/2` strict pass in Phase A and Phase B; keep `A1` and `A2` as component locomotion milestones). **Next step:** train **paired ON (10 s) + OFF (5 s) controllability from generation 0** (with 1:1 head-mid-tail frequency locking in `1.2–2.2 Hz`, upper cycle cap, `muscle_slope >= 0.10` for clean `repro_diff = 0`, and bounded sensory/interneuron release offsets so cues stay connected!).
