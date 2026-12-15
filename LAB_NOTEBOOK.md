@@ -18516,3 +18516,41 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local Mac pre-checks: Bridge v3 depolarized-CORE stress test (`iso med = -57.0 mV`) stayed un-ignited (`cpl med = -46.0 mV`, `ASE -59.4 mV`, `AVB -39.8 mV`, `AVB 15 pA -> +13.3 mV`, `ASE 5 pA -> AIY -23.9 mV`, `AVB 15 pA -> DB +1.22 mV`). Unit tests & syntax checks verified locally before push; server GPU execution not yet evidenced.
 - Status: planned; not launched on mbslnx2.
 - Command (not run): `git pull --ff-only origin main && sh scripts/launch_h31_swim_stage1_mbslnx2.sh --dry-run` (then `sh scripts/launch_h31_swim_stage1_mbslnx2.sh`; or `--bridge-only` for a 2-minute Bridge v3 check only).
+
+
+## 2026-12-14 POST-RUN AUDIT (user-reported server stdout): Bridge v3 hard gate + Stage 1 2-hour 2-GPU evoked liquid-swimming (`h31-swim-s1-20261214T235845Z-1596242`, commit `6af0ae9`, `git_dirty: 1`)
+
+- **Source & artifacts (on `mbslnx2`, user-reported stdout; raw trajectory arrays not saved):**
+  - Directory: `/home/carsonc/r-elegans-results/h31-swim-s1-20261214T235845Z-1596242/`
+  - Checkpoints: `gpu0-core1-seed1/h31_swim_stage1_seed1.json` (parent `CORE-seed1/fit_CORE_h31_seed1.json`), `gpu1-core2-seed2/h31_swim_stage1_seed2.json` (parent `CORE-seed2/fit_CORE_h31_seed2.json`).
+  - Git provenance recorded by preflight: `git_head: 6af0ae9703e3605842f80786b298dd104621af5f`, `git_dirty: 1` (exact dirty diff on server not recorded; code revision alone does not reproduce a dirty tree).
+- **Execution, budget & artifact integrity (PASS):**
+  - `stage.txt`: `FINISHED: see bridge_v3_audit.json, swim_stage1_validation.json and *.log`. Both `.err` files are `0 bytes`.
+  - Unit tests: `13 passed in 97.39s`. Preflight: `2 GPUs float64, Bridge v3 (0.035/0.012 nS, +20/4 mV), 42 circuit params (0 fixed), both CORE qualified`.
+  - Budget (`POP=128` on 2x NVIDIA A100 80GB): both GPUs ran **303 generations** (`38,784` 10 s closed-loop rollouts per GPU, `77,568` total, ~24 s/gen, `restarts=0`) and stopped cleanly at `7222.24s` / `7211.0s` (`TRAIN_SECONDS=7200`).
+  - Exact reproduction: `repro_diff = 0.0` on both checkpoints (`47.72568` and `39.57251`).
+- **Stage 1 — Bridge v3 hard gate (`bridge_v3_audit.json`, FULL PASS 6/6 checks on BOTH `CORE` seeds):**
+  - **Operating point fixed (`bias_pA = 0.0`, `chemical_unit_nS = 0.035`, `gap_unit_nS = 0.012`, `release_offset_mV = 20.0`, `release_slope_mV = 4.0`):**
+    - Coupled resting potentials stay physiological across all 302 neurons with zero spontaneous oscillation (`late_2s_max_swing_mV = 0.0 mV`, `0` oscillating cells): `v_median = -54.04 / -54.25 mV` (isolated `-58.76 / -59.56 mV`), `VA -60.4/-60.6`, `VB -52.0/-52.2`, `VD -45.5`, `DA -59.7/-59.9`, `DB -51.5/-51.7`, `DD -42.7/-42.9`, `AVA -43.8/-44.0`, `AVB -50.6/-50.8`, `AIY -51.6/-51.8`, `AIZ -53.1/-53.4`, `RIA -54.5/-54.7`, `RIM -33.9/-34.0`, `RMD -66.9`, `ASE -60.1/-60.7`, `AWC -68.3/-68.2 mV`.
+    - Timestep check (`h = 0.1` vs `0.05 ms`): `max_abs_diff_mV = 0.0` on both seeds.
+  - **Multi-mV end-to-end signal propagation restored (1,000x+ gain over Bridge v2):**
+    - `ASE 5 pA`: `ASE +42.4/+41.4 mV`, **`AIY -17.0/-16.7 mV`** (vs `-0.004 mV` in Bridge v2!), `RIA -6.8/-6.4 mV`, `AVB +14.0/+14.5 mV`, `AVA +12.0/+12.5 mV`, `RMD +23.3/+23.4 mV`, cord `VB/DB/VA/DA +1.6..+5.7 mV`. `AWC 5 pA` similarly drives `AIY -17.0/-16.7 mV`, `AVB +14.0/+14.4 mV`, `RMD +23.3/+23.4 mV`.
+    - `AVB 15 pA`: `AVB +14.5/+14.4 mV` (`R_in ~ 1.0 GOhm`, 10x unshunted vs v2), `VB +2.2 mV`, `DB +1.5 mV` (selective over `VA/DA +0.7 mV`).
+    - `AVA 15 pA`: `AVA +9.3/+9.4 mV` (`R_in ~ 0.62 GOhm`, 10x unshunted vs v2), `VA +1.2 mV`, `DA +1.1 mV` (3x selective over `VB/DB +0.3..+0.4 mV`).
+  - Note: `ASE/AWC 5 pA` already triggers a strong sensory-to-ring-to-command up-state jump (`AIY -17 mV`, `AVB +14 mV`, `RMD +23 mV`), almost saturating between `5 pA` and `15 pA` — good evidence that the ring circuit has regenerative excitability, and worth calibrating later for graded sensory discrimination.
+- **Stage 2 & 3 — Evoked forward liquid swimming (`swim_stage1_validation.json`, PARTIAL PROGRESS / GATE FAIL `0/2` passed):**
+  - **Major progress vs the 6h motionless run:** both GPUs broke out of the dead fixed-point basin (`z=0` loss `83.05`, `min_reg_rng = 0.0`, `cord_ac_mV = 0.0003 mV`) to large proprioception-driven body bends and multi-mV cord voltage swings:
+    - GPU 0 (`CORE-seed1`): `loss = 47.73`, `cord_ac_mV = 3.69 mV`, `dv_ac = 0.121`, `tail_rng = 0.345`, `mid_rng = 0.475`, `head_rng = 0.060`, `late_min_rng = 0.047`, `fwd_bl_s = +0.0021 BL/s`, `band_frac = 0.041`, `passed = 0.0`.
+    - GPU 1 (`CORE-seed2`): `loss = 39.57`, `cord_ac_mV = 4.15 mV`, `dv_ac = 0.120`, `tail_rng = 0.595`, `mid_rng = 0.601`, `head_rng = 0.153`, `late_min_rng = 0.153`, `dom_freq = 1.08 Hz`, `band_frac = 0.336`, `fwd_bl_s = -0.0004 BL/s`, `passed = 0.0`.
+  - **Controls & ablations (crucial mechanistic evidence):**
+    - `half_step_convergence`: `dt_angle_max_diff_rad = 0.0059 / 0.0333 rad`; fine window preserves nominal amplitudes and `cord_ac_mV` (`3.68 / 4.11 mV`).
+    - `held_voltage_control`: `0.0 rad`, `0.0 BL/s` on both seeds.
+    - **`proprioception_ablation` (`zero_proprio = True`)**: completely abolishes BOTH body bending AND neural AC swing (`max_rng = 0.0009 / 0.0000 rad`, `cord_ac_mV = 0.0021 / 0.0002 mV`) on BOTH seeds! This proves the 302-neuron brain alone (without stretch feedback) has **zero sustained intrinsic oscillation** at these circuit weights — 100% of the `0.60 rad` motion came from closed-loop brain<->body proprioception.
+    - **`AVB` dose-response on GPU 1 (`CORE-seed2`)**: shows sharp command-gated onset (`AVB 0 pA = 0.000 rad`, `5 pA = 0.000 rad`, `10 pA = 0.60 rad`, `15 pA = 0.027 rad`, `20 pA = 0.0004 rad` — narrow resonant window around `10 pA`). GPU 0 moved identically across `0-20 pA` (`0.47 rad`), showing spontaneous proprioceptive buckling independent of `AVB`.
+  - **Why BOTH seeds failed the Stage 1 swimming gate (`passed = 0.0`):**
+    1. **Non-oscillating single-transient curl (fails `sustained_10_to_20s`):** beyond `t = 10 s`, motion collapsed to `min_reg_rng = 0.0004 / 0.0027 rad` (`cord_ac_mV = 0.075 / 0.023 mV`). Both GPUs exploited a single slow proprioceptive curl that lasted through the `7-10 s` sub-window and then latched at a static curled equilibrium for `10-20 s`!
+    2. **Zero net forward propulsion (`fwd_bl_s = +0.0021 / -0.0004 BL/s` vs `>= 0.10 BL/s` gate):** a single static curl has no repeating head-to-tail traveling wave, so it generates zero Lighthill thrust.
+    3. **Parameter movement (`top_circuit_params`):** GPU 1 hit the `+3.0` upper bound on `nmj_gain_B` (`8.15`), shrunk `muscle_slope` (`z = -2.63`), shrunk `nmj_gain_head` (`-2.34`), and boosted `chem_B_to_D` (`+1.55`); GPU 0 boosted `b_bend_gain_nS` (`+1.35`) and `nmj_gain_D` (`+1.67`) while shrinking `nmj_gain_head` (`-2.13`). Both suppressed head NMJ gain instead of building a head pacemaker!
+- **Mechanistic root-cause diagnosis:**
+  - **Why positive-feedback `DB/VB` stretch alone curls once and stops:** `embodied_sensory.py` drives `DB` on anterior dorsal curvature (`+1`) and `VB` on anterior ventral curvature (`-1`) — which propagates an *existing* bend posteriorly (Wen 2012), while `SMDD` also has positive dorsal-bend feedback (`+head_bend`). Without a **dorsal<->ventral sign-reversing oscillator** (either an intrinsic head `RMD`/`SMD` half-center oscillator OR negative-feedback head/cord stretch reversal + repeating cycle-count metric that cannot be satisfied by a single curl), positive stretch feedback simply drives the worm into one latched C-bend and halts.
+- **Decision:** **Bridge v3 (`0.035/0.012 nS`, `+20/4 mV`) is QUALIFIED as the 302-neuron H3.1 operating point** (6/6 hard gate checks passed on both `CORE` seeds, physiological resting potentials with zero `bias_pA`, `0.0 mV` dt error, multi-mV end-to-end propagation). Stage 1 swimming checkpoints are NOT promoted (`0/2` passed; transient single curl, `0.0 BL/s`). Next step: inspect the head (`RMD`/`SMD`) & cord (`B`/`D`) Fenyves oscillator circuitry and head proprioception sign (`SMDD`/`SMDV`), and add an explicit **zero-crossing / multi-cycle oscillation gate** (`>= 4` alternating dorsal-ventral cycles in `t = 2-10 s`, no single-curl exploit) before the next Stage 1 swimming run.
