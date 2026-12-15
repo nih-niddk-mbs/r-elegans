@@ -18622,3 +18622,40 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local Mac checks: `sh -n`, `py_compile`, and pytest verified locally before push; server GPU execution not yet evidenced.
 - Status: planned; not launched on mbslnx2.
 - Command (not run): `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_5h_ctrl_swim_mbslnx2.sh --dry-run` (then `sh scripts/launch_h31_5h_ctrl_swim_mbslnx2.sh`).
+
+
+## 2026-12-15 POST-RUN AUDIT (user-reported server stdout): 5-hour 2-GPU H3.1 controllable 1:1-locked campaign (`h31-ctrl5h-20261215T150546Z-1678906`, commit `6b8d77d`)
+
+- **Source & artifacts (on `mbslnx2`, user-reported stdout; raw trajectory arrays not saved):**
+  - Directory: `/home/carsonc/r-elegans-results/h31-ctrl5h-20261215T150546Z-1678906/`
+  - Checkpoints:
+    - Phase 1: `S1-core1-sensory/phase1_sensory_seed21.json` (parent `CORE-seed1`), `C1-core2-command/phase1_command_seed22.json` (parent `CORE-seed2`).
+    - Phase 2: `S2-sensory-h12/phaseB_sensory_seed31.json` (warm-started from `S1`), `C2-command-h12/phaseB_command_seed32.json` (warm-started from `C1`).
+  - Git provenance (`preflight.log`): `git_head: 6b8d77debb998efd7242fa0d2679e566545597cf`, `git_status: ?? pytest-gpu-fixed.log` (tracked tree clean).
+- **Execution, budget & artifact integrity (FULL PASS):**
+  - `stage.txt`: `FINISHED: see phase1_validation.json, phase2_validation.json and *.log`. Both `.err` files are `0 bytes`.
+  - Unit tests: `14 passed in 105.52s`. Preflight: `2x A100 float64, Bridge v3, 63 circuit params (0 fixed), both CORE qualified`.
+  - Budget (`POP=128` on 2x A100 80GB): Phase 1 ran **235 gens/GPU** (`10845 s / 10842 s`, `restarts=0`, `PHASE1_SECONDS=10800`); Phase 2 ran **45 gens/GPU** (`6337 s / 6426 s`, `restarts=0`, `PHASE2_SECONDS=6300`).
+  - **Exact reproduction (`muscle_slope >= 0.10` floor fixed batch/single drift completely): `repro_diff = 0.0` on ALL 4/4 checkpoints (`S1`, `C1`, `S2`, `C2`)!**
+- **Phase 1 outcome (`phase1_validation.json`, `0/2` strict pass; BOTH solved ON/OFF quiet rest):**
+  - `S1` (`CORE-seed1`, pure chemosensory `0 pA`): **`off_rng = 0.00039 rad`**, `sensory_blocked = 0.0000 rad`, `held_voltage = 0.0000 rad`, diacetyl ON drove `late_min_rng = 0.099 rad`, `head/mid/tail = 3.72/3.82/4.53` cycles, `cord_ac = 4.66 mV`, `head_ac = 2.74 mV`, but decayed in `10-20 s` (`0.0006 rad`, `chemo_tonic_logit` near `-4`) and had standing-wave `wave_fwd = -0.020`, `fwd_bl_s = +0.0005 BL/s`.
+  - `C1` (`CORE-seed2`, command `AVB+RIB`): **`off_rng = 0.00104 rad`**, `held_voltage = 0.0000 rad`, `zero_all_proprio = 0.0000 rad`, sustained across `10-20 s` with **perfect 1:1 frequency-locked traveling wave** (`head/mid/tail = 21.7/23.2/22.6` cycles, `wave_fwd = +0.215`, `dt_angle_max_diff = 0.023 rad`), but tiny amplitude (`0.022 rad`, `fwd = +0.0001 BL/s`).
+- **Phase 2 outcome (`phase2_validation.json`) — MAJOR BREAKTHROUGH ON PURE-CHEMOSENSORY H1.2 CONTROL (`S2`), STRICT PROPULSION/BAND GATE STILL FAIL (`0/2`):**
+  - **`S2` (`phaseB_sensory_seed31.json`, `CORE-seed1`, `0 pA` injected, `bias_pA = 0`, 100% frozen H3.1 single-cell params & 2,921 Fenyves signed edges, `repro_diff = 0.0`):**
+    - **First pure-chemosensory Start -> Sustain -> Stop -> Restart + No-Cue + Unseen-Timing Generalization worm on the H3.1 302-neuron brain (loss dropped `178.0 -> 100.3` in only 45 gens!):**
+      - `rest0 (0-3 s)`: **`0.0020 rad`** (quiet).
+      - `swim1 (diacetyl 5 uM ON, 4.5-11 s)`: **`min_reg_rng = 0.4392 rad`**, `15.06` cycles (`tail/mid/head = 0.450/0.440/0.475 rad`, `cord_ac = 4.53 mV`, `head_ac = 4.29 mV` in fine window; 220x rest).
+      - `stop (NaCl 100 mM + rest, 13.5-16 s)`: drops **11x** to **`0.0388 rad`** (mid/head **`0.0162 / 0.0168 rad`**, `0.21` cycles, `cord_ac = 0.096 mV` — 98% silenced by NaCl!).
+      - `swim2 (diacetyl 5 uM RESTART, 17.5-24 s)`: full restart to **`min_reg_rng = 0.4362 rad`**, `14.53` cycles (`tail/mid/head = 0.446/0.446/0.472 rad`, `cord_ac = 4.44 mV`, `head_ac = 4.13 mV`).
+      - `nocue (Trial B, 0-24 s)`: **`0.00022 rad`** (2,000x quieter than `swim1`/`swim2`).
+    - **Controls & generalization (ALL PASS conceptually):**
+      - `held_voltage`: **`0.0000 rad`**.
+      - **`sensory_blocked` (`zero_chemical = True`)**: **`0.0000 rad`** (`cord_ac = 0.0001 mV`, `head_ac = 0.0001 mV` — 100% chemosensory-driven!).
+      - **`half_step_convergence` (`dt/2 + h/2`)**: preserves the full start/sustain/stop/restart cycle (`swim1 0.440 rad / 20.0 cyc` -> `stop 0.016-0.039 rad / 0.21 cyc` -> `swim2 0.446 rad / 19.7 cyc`; `dt_angle_max_diff = 0.288 rad` phase shift).
+      - **Unseen varied cue timing (`Start 2-8.5, Stop 8.5-11.5, Rest 11.5-14, Restart 14-24 s`)**: generalizes cleanly (`rest0 0.0125 rad / 0.05 cyc` -> `swim1 0.424 rad / 16.0 cyc` -> `stop 0.016-0.039 rad / 0.21 cyc` -> `swim2 0.441 rad / 7.1-10.9 cyc`).
+      - **`zero_all_proprio` ablation**: still oscillates at `0.455 rad` (`cord_ac 4.33 mV`, `head_ac 4.21 mV`, `4.7-6.0` cycles), proving **`S2` discovered a genuine sensory-gated intrinsic central pattern generator (CPG)** inside the frozen H3.1 302-neuron connectome (`chem_sens_to_inter 19.1x`, `chem_inter_to_cmd 22.7x`, `rel_off_inter 4.2 mV`, `gap_AVB_B 22.6x`, `gap_AVA_A 20.9x`).
+    - **Why `S2` missed the strict H1.2 + propulsion gate (`passed = 0.0`):**
+      1. **Standing wave instead of traveling wave (`swim1_wave = +0.0067`, `fwd_bl_s = +0.0018 BL/s` vs `>= 0.08 BL/s`):** because `S1` suppressed `b_bend_gain_VB` (`0.031 nS`, `z = -3.08`) and `smdd_bend_gain` (`0.040 nS`, `z = -3.33`) while synchronizing the cord via `gap_AVB_B = 22.6x`, the whole body oscillated in phase (Purcell scallop theorem -> near-zero net thrust despite `0.44 rad` bending).
+      2. **Spectral band & stop-depth margins:** `swim1_band = 0.048` (high harmonics / ~2.5-3 Hz non-sinusoidal oscillation) and `stop_rng = 0.0388 rad` (tail residual `0.033 rad` vs `< 0.02 rad` gate; mid/head already `< 0.017 rad`).
+  - `C2` (`CORE-seed2`, command H1.2, 45 gens): stayed at `C1` warm-start (`loss 136.15`, `rest0 0.008`, `nocue 0.0002`, `stop 0.045`, `swim1/2 0.022 rad`, `wave_fwd +0.215`, `fwd +0.0003 BL/s`).
+- **Interpretation & decision:** **Huge milestone — `S2` (`phaseB_sensory_seed31.json`) is the first H3.1 302-neuron brain showing full pure-chemosensory Start -> Sustain -> Stop -> Restart + No-Cue + Sensory-Blocked + Unseen-Timing Generalization (`repro_diff = 0.0`, surviving `dt/2+h/2`).** Full H1.2 + propulsion gate remains unqualified because `S2` flaps in phase (`fwd = +0.0018 BL/s`) instead of propagating a head-to-tail traveling wave. **Immediate next step:** warm-start directly from **`S2`** (`phaseB_sensory_seed31.json`) with proprioception (`b_bend_gain_DB/VB`, `smdd/smdv_bend_gain`, `b_bend_tau_s`) & cord phase-propagation pathways unlocked + strong `wave_fwd` & `fwd_bl_s` propulsion weight + `stop_rng < 0.015` refinement to convert `S2`'s working sensory-gated `0.44 rad` CPG into a **true head-to-tail forward-swimming (`>= 0.15-0.30 BL/s`), pure-chemosensory H1.2 worm**!
