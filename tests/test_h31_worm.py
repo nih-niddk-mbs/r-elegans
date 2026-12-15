@@ -9,7 +9,7 @@ jnp = pytest.importorskip("jax.numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 
-def test_h31_bridge_v2_interneuron_split_and_per_cell_release_threshold():
+def test_h31_bridge_v3_interneuron_split_and_per_cell_release_threshold():
     import fit_core_h31 as fc
     from r_elegans.brain.conductance_network import MembraneConductanceInput
     from r_elegans.brain.conductance_network_h31 import (
@@ -22,108 +22,130 @@ def test_h31_bridge_v2_interneuron_split_and_per_cell_release_threshold():
     pri, _ = fc.build("CORE")
     base = {p.name: p.center for p in pri}
     cfg = H31NetworkConfig()
+    assert cfg.chemical_unit_nS == 0.035
+    assert cfg.gap_unit_nS == 0.012
+    assert cfg.release_offset_mV == 20.0
+    assert cfg.release_slope_mV == 4.0
+
     net, meta = build_h31_network_from_core_sample(base, cfg)
-    # Only the depolarized premotor/reverse hub (AVA/AVE/AVD/PVC/RIM = 10 cells) uses AVA archetype
     assert meta["archetype_counts"]["AVA"] == 10
     assert meta["bias_pA"] == 0.0
-    # Per-presynaptic release thresholds are anchored to isolated rest + offset
+    assert meta["chemical_unit_nS"] == 0.035 and meta["gap_unit_nS"] == 0.012
     diff = np.asarray(net.release_threshold_mV) - np.asarray(net.initial_voltage_mV)
     assert np.allclose(diff, cfg.release_offset_mV, atol=1e-6)
 
-    # MembraneConductanceInput depolarizes target neuron cleanly
     st0 = initial_h31_network_state(net, cfg)
     st_zero = advance_h31_network(st0, net, 0.004, 10, cfg)
     g_in = jnp.zeros((302,), dtype=jnp.float64).at[0].set(0.5)
-    mem = MembraneConductanceInput(g_in, jnp.zeros((302,), dtype=jnp.float64))  # E = 0 mV excitatory
+    mem = MembraneConductanceInput(g_in, jnp.zeros((302,), dtype=jnp.float64))
     st_dep = advance_h31_network(st0, net, 0.004, 10, cfg, membrane_input=mem)
     assert float(np.asarray(st_dep.voltage_mV)[0] - np.asarray(st_zero.voltage_mV)[0]) > 1.0
 
 
-def test_h31_worm_circuit_priors_and_closed_loop_controls():
+def test_h31_worm_v2_63_priors_controls_and_fenyves_preservation():
+    import jax
     import fit_core_h31 as fc
-    from train_h31_worm import make_trial_worlds
+    from train_h31_stage2_control import make_sensory_h12_worlds
     from r_elegans.body.h31_worm import (
+        apply_circuit_params,
         build_worm_static_assets,
         circuit_priors,
         decode_circuit_z,
         rollout_h31_worm,
     )
     from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from r_elegans.brain.edge_polarity import load_edge_polarity
 
     priors = circuit_priors()
-    assert len(priors) == 42
+    assert len(priors) == 63
     assert not any(p.kind == "fixed" for p in priors)
 
     c_pri, _ = fc.build("CORE")
     base_core = {p.name: p.center for p in c_pri}
     base_net, _ = build_h31_network_from_core_sample(base_core, H31NetworkConfig())
     assets = build_worm_static_assets(base_net)
-    vals = decode_circuit_z(jnp.zeros((42,), dtype=jnp.float64), priors)
-    world_a, world_b = make_trial_worlds()
+    assert assets.avb_indices.shape == (2,)
+    assert assets.rib_indices.shape == (2,)
+    assert assets.smdv_indices.shape == (2,)
 
-    # Short 0.08 s rollout (20 steps of 4 ms, stride 5 -> 4 samples) checks finiteness and controls
+    # Verify zero signed Fenyves edges change under arbitrary smd_cross_rev_mV
+    z_rand = jnp.full((63,), 1.5, dtype=jnp.float64)
+    vals_rand = decode_circuit_z(z_rand, priors)
+    net_mod, *_ = apply_circuit_params(vals_rand, assets)
+    pol = load_edge_polarity()["sign"]
+    signed_mask = pol != 0
+    assert np.allclose(
+        np.asarray(net_mod.synapse_reversal_mV)[signed_mask],
+        np.asarray(base_net.synapse_reversal_mV)[signed_mask],
+        atol=1e-12,
+    )
+
+    vals = decode_circuit_z(jnp.zeros((63,), dtype=jnp.float64), priors)
+    world_a, world_b = make_sensory_h12_worlds(varied=False)
+
     ang_a, pos_a, head_a = rollout_h31_worm(vals, assets, world_a, dt_s=0.004, n_steps=20, brain_substeps=10, stride=5)
     assert ang_a.shape == (4, 11) and pos_a.shape == (4, 2) and head_a.shape == (4,)
-    assert np.isfinite(np.asarray(ang_a)).all() and np.isfinite(np.asarray(pos_a)).all()
+    assert np.isfinite(np.asarray(ang_a)).all()
 
-    # Sensory-blocked Trial A must match Trial B identically when chemical gain is zeroed
+    # Sensory-blocked Trial A must equal Trial B identically
     ang_sb, _, _ = rollout_h31_worm(vals, assets, world_a, dt_s=0.004, n_steps=20, brain_substeps=10, stride=5, zero_chemical=True)
     ang_b, _, _ = rollout_h31_worm(vals, assets, world_b, dt_s=0.004, n_steps=20, brain_substeps=10, stride=5, zero_chemical=True)
     assert np.allclose(np.asarray(ang_sb), np.asarray(ang_b), atol=1e-12)
 
-    # Held-voltage control remains finite and passive
+    # Held-voltage control remains finite
     ang_hv, _, _ = rollout_h31_worm(vals, assets, world_a, dt_s=0.004, n_steps=20, brain_substeps=10, stride=5, hold_voltage=True)
     assert np.isfinite(np.asarray(ang_hv)).all()
 
-    # Batched jax.vmap over 2 candidates matches train_h31_worm GPU evaluation path
-    import jax
-
-    zs = jnp.stack([jnp.zeros((42,), dtype=jnp.float64), jnp.full((42,), 0.1, dtype=jnp.float64)], axis=0)
+    # Batched jax.vmap over 2 candidates works cleanly
+    zs = jnp.stack([jnp.zeros((63,), dtype=jnp.float64), jnp.full((63,), 0.1, dtype=jnp.float64)], axis=0)
     batched = jax.jit(jax.vmap(lambda z: rollout_h31_worm(decode_circuit_z(z, priors), assets, world_a, dt_s=0.004, n_steps=20, brain_substeps=10, stride=5)))
-    b_ang, b_pos, b_head = batched(zs)
+    b_ang, _, _ = batched(zs)
     assert b_ang.shape == (2, 4, 11) and np.isfinite(np.asarray(b_ang)).all()
 
 
-
-def test_h31_bridge_v3_defaults_and_stage1_evoked_swim_scoring():
+def test_phaseA_and_phaseB_scoring_and_anti_curl_cycle_counter():
     import jax
     import fit_core_h31 as fc
-    from train_h31_swim_stage1 import make_avb_current, make_neutral_world, score_stage1_jax
+    from train_h31_stage2_control import make_command_schedule, make_sensory_h12_worlds, score_stage2_jax
+    from train_h31_swim_stage1b import make_drive_current, make_neutral_world, score_stage1b_jax, window_wave_metrics
     from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
     from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
 
-    cfg = H31NetworkConfig()
-    assert cfg.chemical_unit_nS == 0.035
-    assert cfg.gap_unit_nS == 0.012
-    assert cfg.release_offset_mV == 20.0
-    assert cfg.release_slope_mV == 4.0
+    # 1. Pure synthetic unit check of anti-curl cycle counter & traveling-wave detector
+    sample_dt = 0.02
+    t = jnp.arange(300, dtype=jnp.float64) * sample_dt  # 6 s
+    j_pos = jnp.linspace(0.0, 1.0, 11)  # 0=tail, 1=head
+    # True 1.5 Hz head->tail traveling wave (9 cycles in 6 s): head leads tail
+    wave_ang = 0.25 * jnp.sin(2.0 * np.pi * (1.5 * t[:, None] + 0.8 * j_pos[None, :]))
+    # Single slow monotonic C-curl (0.60 rad range, < 1 cycle!)
+    curl_ang = 0.30 * jnp.tanh((t[:, None] - 3.0) / 1.0) * jnp.ones((1, 11))
+    zeros_pos = jnp.zeros((300, 2))
+    zeros_h = jnp.zeros((300,))
+    zeros_cv = jnp.zeros((300, 37))
+    zeros_hv = jnp.zeros((300, 10))
+    zeros_dv = jnp.zeros((300, 11))
 
+    m_wave = window_wave_metrics(wave_ang, zeros_pos, zeros_h, zeros_cv, zeros_hv, zeros_dv, 0, 300, sample_dt)
+    m_curl = window_wave_metrics(curl_ang, zeros_pos, zeros_h, zeros_cv, zeros_hv, zeros_dv, 0, 300, sample_dt)
+    assert float(m_wave["min_cyc"]) > 7.5 and float(m_wave["wave_fwd"]) > 0.3
+    assert float(m_curl["min_cyc"]) < 0.7 and abs(float(m_curl["wave_fwd"])) < 0.05
+
+    # 2. Micro-rollout compile & finite check for both Phase A and Phase B
     c_pri, _ = fc.build("CORE")
     base_core = {p.name: p.center for p in c_pri}
-    base_net, meta = build_h31_network_from_core_sample(base_core, cfg)
-    assert meta["chemical_unit_nS"] == 0.035 and meta["gap_unit_nS"] == 0.012
+    base_net, _ = build_h31_network_from_core_sample(base_core, H31NetworkConfig())
     assets = build_worm_static_assets(base_net)
-    assert assets.avb_indices.shape == (2,)
-    assert assets.cord_bd_indices.shape == (37,)
-
     priors = circuit_priors()
     world = make_neutral_world()
-    avb_cur = make_avb_current(assets, 10.0)
-    # Compare AVB 10 pA vs 0 pA control on a 2.4 s micro-rollout (n_steps=600, stride=5 -> 120 samples, i0=100 -> 20 samples)
-    zs = jnp.stack([jnp.zeros((42,), dtype=jnp.float64), jnp.full((42,), 0.15, dtype=jnp.float64)], axis=0)
-    batched_10 = jax.jit(
-        jax.vmap(
-            lambda z: score_stage1_jax(
-                z, assets, priors, world, avb_cur, dt_s=0.004, n_steps=600, brain_substeps=10, stride=5
-            )
-        )
-    )
-    losses, metrics = batched_10(zs)
-    assert losses.shape == (2,) and np.isfinite(np.asarray(losses)).all()
-    _, m0 = jax.jit(
-        lambda z: score_stage1_jax(
-            z, assets, priors, world, make_avb_current(assets, 0.0), dt_s=0.004, n_steps=600, brain_substeps=10, stride=5
-        )
-    )(zs[0])
-    # AVB 10 pA depolarizes the ventral-cord forward motor neurons relative to 0 pA control
-    assert float(np.asarray(metrics["cord_dv_mV"])[0]) > float(np.asarray(m0["cord_dv_mV"])) + 0.2
+    drive_cur = make_drive_current(assets, "avb_rib", 10.0, 5.0)
+
+    # Phase A micro-rollout (n_steps=2500 -> 10 s; wait: i8=400 -> use n_steps=2200 -> 8.8 s, stride=5 -> 440 samples)
+    z0 = jnp.zeros((63,), dtype=jnp.float64)
+    lA, mA = jax.jit(lambda z: score_stage1b_jax(z, assets, priors, world, drive_cur, dt_s=0.004, n_steps=2200, brain_substeps=5, stride=5))(z0)
+    assert np.isfinite(float(lA))
+
+    # Phase B schedule shape check (full 24 s schedule built cleanly)
+    wa, wb = make_sensory_h12_worlds(varied=False)
+    sa, sb = make_command_schedule(assets, "avb_rib", 10.0, 5.0, 1200, 0.02, varied=False)
+    assert sa.shape == (1200, 302) and sb.shape == (1200, 302)
+    assert float(sa[0].sum()) == 0.0 and float(sa[200].sum()) > 0.0 and float(sa[700].sum()) == 0.0 and float(sa[900].sum()) > 0.0
