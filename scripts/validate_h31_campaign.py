@@ -120,9 +120,9 @@ def validate_phase_a(path: str, index: int = 0) -> dict:
         "restarts_done": d.get("restarts_done", 0),
         "elapsed_s": d["elapsed_s"],
         "stored_loss": round(float(cand["loss"]), 5),
-        "reproduced_loss": round(float(repro_loss), 5),
+        "reproduced_loss": round(repro_loss_out, 5),
         "repro_diff": round(repro_diff, 8),
-        "nominal": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
+        "nominal_24s_h12": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
         "sustained_12_to_24s": _fmt(m_12_24),
         "dose_response_8_to_14s": dose,
         "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_8_to_14s": _fmt(m_fine)},
@@ -163,7 +163,22 @@ def validate_phase_b(path: str, index: int = 0) -> dict:
     repro_loss, repro_m = jax.jit(
         lambda zv: score_stage2_jax(zv, assets, priors, world_a, world_b, sched_a, sched_b, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride)
     )(z)
-    repro_diff = abs(float(repro_loss) - float(cand["loss"]))
+    if d.get("stage") == "H3.1_s2_propulsion_h12":
+        from train_h31_s2_propulsion import make_compact_h12_worlds, score_s2_propulsion_jax
+
+        wa_c, wb_c = make_compact_h12_worlds()
+        tr_repro, _ = jax.jit(
+            lambda zv: score_s2_propulsion_jax(
+                zv, assets, priors, wa_c, wb_c,
+                dt_s=dt_s, n_steps_a=int(cfg_r["train_n_steps_a"]), n_steps_b=int(cfg_r["train_n_steps_b"]),
+                brain_substeps=substeps, stride=stride,
+            )
+        )(z)
+        repro_diff = abs(float(tr_repro) - float(cand["loss"]))
+        repro_loss_out = float(tr_repro)
+    else:
+        repro_diff = abs(float(repro_loss) - float(cand["loss"]))
+        repro_loss_out = float(repro_loss)
 
     ang_a, pos_a, head_a, cv_a, hv_a, dv_a = jax.jit(
         lambda v: rollout_h31_worm(v, assets, world_a, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, injected_schedule_pA=sched_a, stride=stride, return_diagnostics=True)
@@ -215,9 +230,9 @@ def validate_phase_b(path: str, index: int = 0) -> dict:
         "restarts_done": d.get("restarts_done", 0),
         "elapsed_s": d["elapsed_s"],
         "stored_loss": round(float(cand["loss"]), 5),
-        "reproduced_loss": round(float(repro_loss), 5),
+        "reproduced_loss": round(repro_loss_out, 5),
         "repro_diff": round(repro_diff, 8),
-        "nominal": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
+        "nominal_24s_h12": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
         "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_windows": fine_summary},
         "controls_swim1": ctrls,
         "varied_timing_generalization": varied_out,
@@ -303,9 +318,9 @@ def validate_phase_p1(path: str, index: int = 0) -> dict:
         "restarts_done": d.get("restarts_done", 0),
         "elapsed_s": d["elapsed_s"],
         "stored_loss": round(float(cand["loss"]), 5),
-        "reproduced_loss": round(float(repro_loss), 5),
+        "reproduced_loss": round(repro_loss_out, 5),
         "repro_diff": round(repro_diff, 8),
-        "nominal": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
+        "nominal_24s_h12": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
         "sustained_ON_10_to_20s": _fmt(m_10_20),
         "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_6p25_to_10s": _fmt(m_fine)},
         "controls_and_ablations_ON": ctrls,

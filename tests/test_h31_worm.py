@@ -196,3 +196,31 @@ def test_locked_swim_loss_rejects_fast_buzz_and_subharmonic_mismatch():
         )
     )(jnp.zeros((63,), dtype=jnp.float64))
     assert np.isfinite(float(l0))
+
+
+def test_s2_propulsion_trainer_unlock_wave_and_compile():
+    import jax
+    import fit_core_h31 as fc
+    from train_h31_s2_propulsion import make_compact_h12_worlds, score_s2_propulsion_jax, unlock_wave_params
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+
+    priors = circuit_priors()
+    x_corner = np.full(63, -3.3, dtype=np.float64)
+    x_un = unlock_wave_params(x_corner, priors)
+    idx = {p.name: i for i, p in enumerate(priors)}
+    assert x_un[idx["b_bend_gain_VB_nS"]] == 0.6
+    assert x_un[idx["smdd_bend_gain_nS"]] == 0.5
+    assert x_un[idx["chem_sens_to_inter"]] == -3.3  # sensory routing untouched
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    assets = build_worm_static_assets(base_net)
+    wa, wb = make_compact_h12_worlds()
+    l0, m0 = jax.jit(
+        lambda z: score_s2_propulsion_jax(
+            z, assets, priors, wa, wb,
+            dt_s=0.04, n_steps_a=500, n_steps_b=200, brain_substeps=10, stride=5,
+        )
+    )(jnp.zeros((63,), dtype=jnp.float64))
+    assert np.isfinite(float(l0))
