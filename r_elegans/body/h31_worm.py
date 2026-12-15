@@ -123,7 +123,10 @@ def circuit_priors() -> list[Prior]:
     for nm in gap_blocks:
         out.append(Prior(nm, "lognormal", 1.0, 0.9, 4))
     for nm in rel_offsets:
-        out.append(Prior(nm, "normal", 20.0, 6.0, 3))
+        if nm in ("rel_off_sensory", "rel_off_inter"):
+            out.append(Prior(nm, "normal", 18.0, 4.0, 3))
+        else:
+            out.append(Prior(nm, "normal", 20.0, 6.0, 3))
     out.append(Prior("release_slope_mV", "lognormal", 4.0, 0.25, 2))  # idx 37
     # Undetermined SMD<->SMD reversal (Fenyves s=0 only; 0 of 2,921 signed edges touched)
     out.append(Prior("smd_cross_rev_mV", "normal", -55.0, 15.0, 3))  # idx 38
@@ -400,7 +403,8 @@ def rollout_h31_worm(
     nmj_denom = jnp.maximum(eff_nmj_w.sum(axis=1), 1.0)
     signed_nmj = eff_nmj_w * assets.nmj_signs
     m_thr_vec = jnp.where(assets.dorsal_muscle_mask > 0.5, m_params[0], m_params[1])
-    m_slope = m_params[2]
+    # Smooth >= 0.10 floor avoids stiff razor-sharp muscle switching (prevents batch/single repro_diff drift)
+    m_slope = jnp.maximum(m_params[2], 0.10)
 
     b_alpha = -jnp.expm1(-dt_s / b_tau_s)
     smd_alpha = -jnp.expm1(-dt_s / smd_tau_s)

@@ -22,6 +22,11 @@ from r_elegans.body.h31_worm import (
     rollout_h31_worm,
 )
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+from train_h31_paired_onoff import (
+    make_paired_command_schedules,
+    make_paired_sensory_worlds,
+    score_paired_onoff_jax,
+)
 from train_h31_stage2_control import make_command_schedule, make_sensory_h12_worlds, score_stage2_jax
 from train_h31_swim_stage1b import make_drive_current, make_neutral_world, score_stage1b_jax, window_wave_metrics
 
@@ -220,13 +225,101 @@ def validate_phase_b(path: str, index: int = 0) -> dict:
     }
 
 
+def validate_phase_p1(path: str, index: int = 0) -> dict:
+    d = json.load(open(path))
+    cand = d["candidates"][index]
+    z = jnp.asarray(cand["z"], dtype=jnp.float64)
+    cfg_r = d["config"]
+    dt_s = float(cfg_r["dt_s"])
+    n_on, n_off = int(cfg_r["n_steps_on"]), int(cfg_r["n_steps_off"])
+    substeps, stride = int(cfg_r["brain_substeps"]), int(cfg_r["stride"])
+    cmode, dmode = d["control_mode"], d["drive_mode"]
+    avb_pA, rib_pA = float(d["avb_pA"]), float(d["rib_pA"])
+
+    d_core = json.load(open(d["core_fit"]))
+    sample = sample_from_fit(d_core, int(d.get("core_index", 0)))
+    base_net, _ = build_h31_network_from_core_sample(sample, H31NetworkConfig())
+    assets = build_worm_static_assets(base_net)
+    priors = circuit_priors()
+    vals = decode_circuit_z(z, priors)
+    sample_dt = dt_s * stride
+    ix = lambda s: int(round(s / sample_dt))
+
+    if cmode == "sensory":
+        w_on, w_off = make_paired_sensory_worlds()
+        s_on = s_off = None
+    else:
+        w_on = w_off = make_neutral_world()
+        s_on, s_off = make_paired_command_schedules(assets, dmode, avb_pA, rib_pA, n_on // stride, n_off // stride, sample_dt)
+
+    repro_loss, repro_m = jax.jit(
+        lambda zv: score_paired_onoff_jax(
+            zv, assets, priors, w_on, w_off, s_on, s_off,
+            dt_s=dt_s, n_steps_on=n_on, n_steps_off=n_off, brain_substeps=substeps, stride=stride,
+        )
+    )(z)
+    repro_diff = abs(float(repro_loss) - float(cand["loss"]))
+
+    ang_on, pos_on, head_on, cv_on, hv_on, dv_on = jax.jit(
+        lambda v: rollout_h31_worm(v, assets, w_on, dt_s=dt_s, n_steps=n_on, brain_substeps=substeps, injected_schedule_pA=s_on, stride=stride, return_diagnostics=True)
+    )(vals)
+
+    # 20 s ON persistence (score 10-20 s)
+    n20 = int(round(20.0 / dt_s))
+    s_20 = None if s_on is None else make_paired_command_schedules(assets, dmode, avb_pA, rib_pA, n20 // stride, 1, sample_dt)[0]
+    a20, p20, h20, cv20, hv20, dv20 = jax.jit(
+        lambda v: rollout_h31_worm(v, assets, w_on, dt_s=dt_s, n_steps=n20, brain_substeps=substeps, injected_schedule_pA=s_20, stride=stride, return_diagnostics=True)
+    )(vals)
+    m_10_20 = window_wave_metrics(a20, p20, h20, cv20, hv20, dv20, ix(10.0), a20.shape[0], sample_dt)
+
+    # dt/2 + h/2 convergence on ON trial
+    a_f, p_f, h_f, cv_f, hv_f, dv_f = jax.jit(
+        lambda v: rollout_h31_worm(v, assets, w_on, dt_s=dt_s * 0.5, n_steps=n_on * 2, brain_substeps=substeps, injected_schedule_pA=s_on, stride=stride * 2, return_diagnostics=True)
+    )(vals)
+    dt_diff = float(np.max(np.abs(np.asarray(ang_on) - np.asarray(a_f))))
+    m_fine = window_wave_metrics(a_f, p_f, h_f, cv_f, hv_f, dv_f, ix(6.25), a_f.shape[0], sample_dt)
+
+    # Controls & ablations on ON trial (6.25-10 s)
+    ctrls = {}
+    for name, kw in (
+        ("held_voltage", {"hold_voltage": True}),
+        ("sensory_blocked", {"zero_chemical": True}),
+        ("zero_all_proprio", {"zero_proprio": True}),
+        ("zero_smd_proprio", {"zero_smd_proprio": True}),
+        ("zero_b_proprio", {"zero_b_proprio": True}),
+    ):
+        ax, px, hx, cvx, hvx, dvx = jax.jit(
+            lambda v, k=kw: rollout_h31_worm(v, assets, w_on, dt_s=dt_s, n_steps=n_on, brain_substeps=substeps, injected_schedule_pA=s_on, stride=stride, return_diagnostics=True, **k)
+        )(vals)
+        ctrls[name] = _fmt(window_wave_metrics(ax, px, hx, cvx, hvx, dvx, ix(6.25), ax.shape[0], sample_dt))
+
+    return {
+        "phase": "P1",
+        "file": path,
+        "control_mode": cmode,
+        "drive_mode": dmode,
+        "core_fit": d["core_fit"],
+        "generations_done": d["generations_done"],
+        "restarts_done": d.get("restarts_done", 0),
+        "elapsed_s": d["elapsed_s"],
+        "stored_loss": round(float(cand["loss"]), 5),
+        "reproduced_loss": round(float(repro_loss), 5),
+        "repro_diff": round(repro_diff, 8),
+        "nominal": {k: round(float(repro_m[k]), 5) for k in sorted(repro_m)},
+        "sustained_ON_10_to_20s": _fmt(m_10_20),
+        "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_6p25_to_10s": _fmt(m_fine)},
+        "controls_and_ablations_ON": ctrls,
+        "top_circuit_params": _top_params(cand["z"], np.asarray(vals), priors),
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=("A", "B"), required=True)
+    ap.add_argument("--phase", choices=("A", "P1", "B"), required=True)
     ap.add_argument("files", nargs="+")
     ap.add_argument("--index", type=int, default=0)
     a = ap.parse_args()
-    fn = validate_phase_a if a.phase == "A" else validate_phase_b
+    fn = validate_phase_a if a.phase == "A" else validate_phase_p1 if a.phase == "P1" else validate_phase_b
     out = [fn(p, a.index) for p in a.files]
     print(json.dumps(out, indent=2))
 

@@ -40,7 +40,8 @@ from r_elegans.body.h31_worm import (
     rollout_h31_worm,
 )
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
-from train_h31_swim_stage1b import _single_window_swim_loss, make_drive_current, make_neutral_world, save_atomic, window_wave_metrics
+from train_h31_paired_onoff import locked_window_swim_loss
+from train_h31_swim_stage1b import make_drive_current, make_neutral_world, save_atomic, window_wave_metrics
 
 
 def make_sensory_h12_worlds(varied: bool = False) -> tuple[ChemicalBathSchedule, ChemicalBathSchedule]:
@@ -133,7 +134,7 @@ def score_stage2_jax(
         return 12.0 * jnp.tanh((r_ex * r_ex) / 12.0) + 12.0 * jnp.tanh((v_ex * v_ex) / 12.0)
 
     quiet_loss = 0.8 * _quiet_pen(m_rest0) + 1.4 * _quiet_pen(m_stop) + 1.2 * _quiet_pen(m_nocue)
-    swim_loss = _single_window_swim_loss(m_swim1, target_cycles=6.5, target_fwd=0.30) + _single_window_swim_loss(m_swim2, target_cycles=6.5, target_fwd=0.30)
+    swim_loss = locked_window_swim_loss(m_swim1, 6.5, target_fwd=0.25) + locked_window_swim_loss(m_swim2, 6.5, target_fwd=0.25)
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
     total = quiet_loss + swim_loss + prior_pen
 
@@ -141,13 +142,17 @@ def score_stage2_jax(
     total = jnp.where(finite_ok, total, 1e5)
 
     def _active_ok(m):
+        lock_err = jnp.maximum(jnp.abs(m["head_cyc"] - m["mid_cyc"]), jnp.abs(m["mid_cyc"] - m["tail_cyc"]))
         return (
             (m["min_reg_rng"] >= 0.08)
-            & (m["min_cyc"] >= 3.0)
+            & (m["min_cyc"] >= 4.0)
+            & (m["head_cyc"] <= 17.0)
+            & (m["tail_cyc"] <= 17.0)
+            & (lock_err <= 3.5)
             & (m["max_rng"] <= 0.85)
             & (m["dom_freq"] >= 0.8)
             & (m["dom_freq"] <= 2.5)
-            & (m["band_frac"] >= 0.35)
+            & (m["band_frac"] >= 0.40)
             & (m["fwd_bl_s"] >= 0.08)
         )
 

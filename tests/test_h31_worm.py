@@ -149,3 +149,50 @@ def test_phaseA_and_phaseB_scoring_and_anti_curl_cycle_counter():
     sa, sb = make_command_schedule(assets, "avb_rib", 10.0, 5.0, 1200, 0.02, varied=False)
     assert sa.shape == (1200, 302) and sb.shape == (1200, 302)
     assert float(sa[0].sum()) == 0.0 and float(sa[200].sum()) > 0.0 and float(sa[700].sum()) == 0.0 and float(sa[900].sum()) > 0.0
+
+
+def test_locked_swim_loss_rejects_fast_buzz_and_subharmonic_mismatch():
+    from train_h31_paired_onoff import locked_window_swim_loss, make_paired_sensory_worlds, score_paired_onoff_jax
+    from train_h31_swim_stage1b import window_wave_metrics
+    import jax, fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+
+    # Synthetic 3.75 s window at 50 Hz (188 samples): compare 1:1 locked 1.6 Hz wave vs 6.4 Hz buzz vs 5.3/1.5 Hz mismatch
+    sample_dt = 0.02
+    t = jnp.arange(188, dtype=jnp.float64) * sample_dt
+    j_pos = jnp.linspace(0.0, 1.0, 11)
+    good = 0.25 * jnp.sin(2.0 * np.pi * (1.6 * t[:, None] + 0.8 * j_pos[None, :]))
+    buzz = 0.25 * jnp.sin(2.0 * np.pi * (6.4 * t[:, None] + 0.8 * j_pos[None, :]))
+    mismatch = jnp.concatenate(
+        [
+            0.25 * jnp.sin(2.0 * np.pi * 1.5 * t[:, None]) * jnp.ones((1, 7)),
+            0.25 * jnp.sin(2.0 * np.pi * 5.0 * t[:, None]) * jnp.ones((1, 4)),
+        ],
+        axis=1,
+    )
+    zpos = jnp.zeros((188, 2))
+    zh = jnp.zeros((188,))
+    zcv = jnp.zeros((188, 37))
+    zhv = jnp.zeros((188, 10))
+    zdv = jnp.zeros((188, 11))
+
+    l_good = float(locked_window_swim_loss(window_wave_metrics(good, zpos, zh, zcv, zhv, zdv, 0, 188, sample_dt), 3.75))
+    l_buzz = float(locked_window_swim_loss(window_wave_metrics(buzz, zpos, zh, zcv, zhv, zdv, 0, 188, sample_dt), 3.75))
+    l_mis = float(locked_window_swim_loss(window_wave_metrics(mismatch, zpos, zh, zcv, zhv, zdv, 0, 188, sample_dt), 3.75))
+    assert l_buzz > l_good + 30.0
+    assert l_mis > l_good + 20.0
+
+    # Fast JAX compile check of paired ON/OFF trainer
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    assets = build_worm_static_assets(base_net)
+    priors = circuit_priors()
+    won, woff = make_paired_sensory_worlds()
+    l0, m0 = jax.jit(
+        lambda z: score_paired_onoff_jax(
+            z, assets, priors, won, woff, None, None,
+            dt_s=0.04, n_steps_on=250, n_steps_off=150, brain_substeps=10, stride=5,
+        )
+    )(jnp.zeros((63,), dtype=jnp.float64))
+    assert np.isfinite(float(l0))
