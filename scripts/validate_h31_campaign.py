@@ -220,6 +220,20 @@ def validate_phase_b(path: str, index: int = 0) -> dict:
         "swim2": _fmt(window_wave_metrics(a_v, p_v, h_v, cv_v, hv_v, dv_v, ix(15.5), ix(24.0), sample_dt)),
     }
 
+    # Zero-shot transfer check on SI agar crawling body (same frozen brain & circuit weights!)
+    from r_elegans.body.calibration import physical_muscle_body_params
+
+    assets_agar = assets._replace(body_params=physical_muscle_body_params(12, medium="agar"))
+    a_ag, p_ag, h_ag, cv_ag, hv_ag, dv_ag = jax.jit(
+        lambda v: rollout_h31_worm(v, assets_agar, world_a, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, injected_schedule_pA=sched_a, stride=stride, return_diagnostics=True)
+    )(vals)
+    agar_out = {
+        "rest0": _fmt(window_wave_metrics(a_ag, p_ag, h_ag, cv_ag, hv_ag, dv_ag, ix(1.0), ix(3.0), sample_dt)),
+        "swim1": _fmt(window_wave_metrics(a_ag, p_ag, h_ag, cv_ag, hv_ag, dv_ag, ix(4.5), ix(11.0), sample_dt)),
+        "stop": _fmt(window_wave_metrics(a_ag, p_ag, h_ag, cv_ag, hv_ag, dv_ag, ix(13.5), ix(16.0), sample_dt)),
+        "swim2": _fmt(window_wave_metrics(a_ag, p_ag, h_ag, cv_ag, hv_ag, dv_ag, ix(17.5), ix(24.0), sample_dt)),
+    }
+
     return {
         "phase": "B",
         "file": path,
@@ -236,6 +250,7 @@ def validate_phase_b(path: str, index: int = 0) -> dict:
         "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_windows": fine_summary},
         "controls_swim1": ctrls,
         "varied_timing_generalization": varied_out,
+        "agar_crawl_transfer_24s": agar_out,
         "top_circuit_params": _top_params(cand["z"], np.asarray(vals), priors),
     }
 

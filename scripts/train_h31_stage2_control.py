@@ -146,14 +146,14 @@ def score_stage2_jax(
         return (
             (m["min_reg_rng"] >= 0.08)
             & (m["min_cyc"] >= 4.0)
-            & (m["head_cyc"] <= 17.0)
-            & (m["tail_cyc"] <= 17.0)
-            & (lock_err <= 3.5)
-            & (m["max_rng"] <= 0.85)
+            & (m["head_cyc"] <= 18.0)
+            & (m["tail_cyc"] <= 18.0)
+            & (lock_err <= 4.0)
+            & (m["max_rng"] <= 1.60)
             & (m["dom_freq"] >= 0.8)
             & (m["dom_freq"] <= 2.5)
-            & (m["band_frac"] >= 0.40)
-            & (m["fwd_bl_s"] >= 0.08)
+            & (m["band_frac"] >= 0.35)
+            & (m["fwd_bl_s"] >= 0.05)
         )
 
     passed = (

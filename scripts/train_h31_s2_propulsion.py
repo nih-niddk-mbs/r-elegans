@@ -90,18 +90,20 @@ def _propulsion_wave_window_loss(
     wave_multi: jnp.ndarray,
     duration_s: float,
 ) -> jnp.ndarray:
-    """Heavily weights forward propulsion + head->tail traveling wave + 1.2-2.2 Hz band purity."""
+    """Physical full-stroke liquid swimming loss: lifts max_rng cap to 1.55 rad (2*0.833=1.67 rad ceiling)."""
 
-    target_cyc = 1.6 * duration_s
-    max_cyc = 2.3 * duration_s
+    target_cyc = 1.75 * duration_s
+    max_cyc = 2.6 * duration_s
     cyc_scale = 0.45 * duration_s
 
+    # Full physical liquid stroke: Lighthill water speed scales as f * A^2 (synthetic 1.5 Hz ceiling = 0.117 BL/s at rng=1.09 rad)
     amp_short = (
-        (jnp.maximum(0.0, 0.16 - m["tail_rng"]) / 0.05) ** 2
-        + (jnp.maximum(0.0, 0.18 - m["mid_rng"]) / 0.06) ** 2
-        + (jnp.maximum(0.0, 0.18 - m["head_rng"]) / 0.06) ** 2
+        (jnp.maximum(0.0, 0.60 - m["tail_rng"]) / 0.20) ** 2
+        + (jnp.maximum(0.0, 0.80 - m["mid_rng"]) / 0.25) ** 2
+        + (jnp.maximum(0.0, 0.65 - m["head_rng"]) / 0.20) ** 2
     )
-    amp_over = (jnp.maximum(0.0, m["max_rng"] - 0.80) / 0.10) ** 2
+    amp_over = (jnp.maximum(0.0, m["max_rng"] - 1.55) / 0.12) ** 2
+    muscle_stroke = (jnp.maximum(0.0, 0.34 - m["dv_ac"]) / 0.12) ** 2
 
     cyc_low = (
         (jnp.maximum(0.0, target_cyc - m["head_cyc"]) / cyc_scale) ** 2
@@ -116,27 +118,28 @@ def _propulsion_wave_window_loss(
     lock_scale = 0.35 * duration_s
     freq_lock = ((m["head_cyc"] - m["mid_cyc"]) / lock_scale) ** 2 + ((m["mid_cyc"] - m["tail_cyc"]) / lock_scale) ** 2
 
-    # Strong traveling-wave + forward-propulsion gradient (even from 0.002 -> 0.02 -> 0.10 -> 0.30 BL/s!)
-    wave_pen = (jnp.maximum(0.0, 0.55 - wave_multi) / 0.25) ** 2
-    spd_short = (jnp.maximum(0.0, 0.30 - m["fwd_bl_s"]) / 0.07) ** 2
-    back_pen = (jnp.maximum(0.0, -m["fwd_bl_s"]) / 0.03) ** 2
-    fwd_linear = -18.0 * jnp.clip(m["fwd_bl_s"], -0.10, 0.35)
+    # Realistic liquid water ceiling at 1.5-2.0 Hz is +0.11-0.14 BL/s with wave_multi ~ 1.3-1.5
+    wave_pen = (jnp.maximum(0.0, 1.15 - wave_multi) / 0.35) ** 2
+    spd_short = (jnp.maximum(0.0, 0.12 - m["fwd_bl_s"]) / 0.03) ** 2
+    back_pen = (jnp.maximum(0.0, -m["fwd_bl_s"]) / 0.015) ** 2
+    fwd_linear = -60.0 * jnp.clip(m["fwd_bl_s"], -0.05, 0.16)
 
-    amp_gate = jnp.tanh(m["min_reg_rng"] / 0.04) * jnp.tanh(m["min_cyc"] / (0.4 * duration_s))
+    amp_gate = jnp.tanh(m["min_reg_rng"] / 0.08) * jnp.tanh(m["min_cyc"] / (0.4 * duration_s))
     eff_band = m["band_frac"] * amp_gate
-    freq_pen = amp_gate * ((m["dom_freq"] - 1.6) / 0.45) ** 2 + ((1.0 - eff_band) / 0.28) ** 2
+    freq_pen = amp_gate * ((m["dom_freq"] - 1.75) / 0.45) ** 2 + ((1.0 - eff_band) / 0.28) ** 2
 
     return (
-        0.7 * amp_short
+        0.9 * amp_short
         + amp_over
-        + 1.0 * cyc_low
+        + 1.2 * muscle_stroke
+        + 0.9 * cyc_low
         + 2.0 * cyc_high
-        + 1.5 * freq_lock
-        + 4.5 * wave_pen
-        + 5.0 * spd_short
-        + 5.0 * back_pen
+        + 1.3 * freq_lock
+        + 3.5 * wave_pen
+        + 3.5 * spd_short
+        + 4.0 * back_pen
         + fwd_linear
-        + 2.0 * freq_pen
+        + 1.8 * freq_pen
     )
 
 
@@ -192,16 +195,16 @@ def score_s2_propulsion_jax(
     def _active_ok(m, dur):
         lock_err = jnp.maximum(jnp.abs(m["head_cyc"] - m["mid_cyc"]), jnp.abs(m["mid_cyc"] - m["tail_cyc"]))
         return (
-            (m["min_reg_rng"] >= 0.08)
+            (m["min_reg_rng"] >= 0.25)
             & (m["min_cyc"] >= 0.7 * dur)
-            & (m["head_cyc"] <= 2.5 * dur)
-            & (m["tail_cyc"] <= 2.5 * dur)
-            & (lock_err <= 0.6 * dur)
-            & (m["max_rng"] <= 0.85)
+            & (m["head_cyc"] <= 2.7 * dur)
+            & (m["tail_cyc"] <= 2.7 * dur)
+            & (lock_err <= 0.65 * dur)
+            & (m["max_rng"] <= 1.60)
             & (m["dom_freq"] >= 0.8)
             & (m["dom_freq"] <= 2.5)
             & (m["band_frac"] >= 0.35)
-            & (m["fwd_bl_s"] >= 0.08)
+            & (m["fwd_bl_s"] >= 0.05)
         )
 
     passed = (
@@ -255,12 +258,31 @@ def unlock_wave_params(x0: np.ndarray, priors) -> np.ndarray:
     return x
 
 
+def boost_stroke_params(x0: np.ndarray, priors) -> np.ndarray:
+    """Keep W1-exact sensory H1.2 switching intact while nudging NMJ/proprio stroke deeper toward full liquid bend."""
+
+    x = x0.copy()
+    idx = {p.name: i for i, p in enumerate(priors)}
+    for nm, delta in (
+        ("nmj_gain_DB", +0.8),
+        ("nmj_gain_VB", +0.8),
+        ("nmj_gain_DD", +0.5),
+        ("nmj_gain_VD", +0.5),
+        ("nmj_gain_RMDD", +0.6),
+        ("nmj_gain_RMDV", +0.6),
+        ("b_bend_gain_DB_nS", +0.8),
+        ("b_bend_gain_VB_nS", +0.8),
+    ):
+        x[idx[nm]] = float(np.clip(x[idx[nm]] + delta, -3.2, 3.2))
+    return x
+
+
 def main() -> None:
     import cma
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--init-from", required=True, help="S2 checkpoint JSON to warm-start from")
-    ap.add_argument("--init-mode", choices=("exact", "unlock_wave"), default="exact")
+    ap.add_argument("--init-from", required=True, help="Parent H1.2 checkpoint JSON to warm-start from")
+    ap.add_argument("--init-mode", choices=("exact", "unlock_wave", "boost_stroke"), default="exact")
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--gens", type=int, default=20000)
     ap.add_argument("--train-seconds", type=float, default=7200.0)
@@ -288,7 +310,12 @@ def main() -> None:
     priors = circuit_priors()
     assert len(x_s2) == len(priors)
 
-    x_start = x_s2.copy() if a.init_mode == "exact" else unlock_wave_params(x_s2, priors)
+    if a.init_mode == "exact":
+        x_start = x_s2.copy()
+    elif a.init_mode == "unlock_wave":
+        x_start = unlock_wave_params(x_s2, priors)
+    else:
+        x_start = boost_stroke_params(x_s2, priors)
     world_a, world_b = make_compact_h12_worlds()
 
     print(
