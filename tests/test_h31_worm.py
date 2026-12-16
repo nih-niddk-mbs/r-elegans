@@ -304,3 +304,45 @@ def test_tonic_rms_h12_floor_medium_and_anti_transient():
         )(z0)
         assert np.isfinite(float(loss))
         assert "swim1b_rms" in m and "swim1b_brms" in m and "swim1b_fwd" in m and "decay_pen" in m
+
+
+def test_avb_cpg_non_aliasing_wave_quad_and_compile():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_avb_cpg import make_avb_onoff_schedules, quadrature_wave_fwd, score_avb_cpg_jax
+    from train_h31_swim_stage1b import make_neutral_world
+
+    # 1. Verify quadrature_wave_fwd cannot phase-alias at 2.4 Hz (where lag=0.22s aliased backward waves positive!)
+    sample_dt = 0.02
+    t = jnp.arange(200, dtype=jnp.float64) * sample_dt  # 4 s
+    j_pos = jnp.linspace(0.0, 1.0, 11)
+    for freq in (1.5, 2.4):
+        fwd = 0.35 * jnp.sin(2.0 * np.pi * (freq * t[:, None] + 0.8 * j_pos[None, :]))
+        bwd = 0.35 * jnp.sin(2.0 * np.pi * (freq * t[:, None] - 0.8 * j_pos[None, :]))
+        assert float(quadrature_wave_fwd(fwd, 0, 200, sample_dt)) > 0.85
+        assert float(quadrature_wave_fwd(bwd, 0, 200, sample_dt)) < -0.85
+
+    standing = 0.35 * jnp.sin(2.0 * np.pi * 1.5 * t[:, None]) * jnp.ones((1, 11))
+    buzz_bwd = 0.35 * jnp.sin(2.0 * np.pi * (6.0 * t[:, None] - 0.8 * j_pos[None, :]))
+    assert abs(float(quadrature_wave_fwd(standing, 0, 200, sample_dt))) < 0.05
+    assert abs(float(quadrature_wave_fwd(buzz_bwd, 0, 200, sample_dt))) < 0.05
+
+    # 2. Fast JAX compile check on agar & liquid
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    priors = circuit_priors()
+    world = make_neutral_world()
+    z0 = jnp.zeros((63,), dtype=jnp.float64)
+    for med in ("agar", "liquid"):
+        ast = build_worm_static_assets(base_net, medium=med)
+        sa, sb = make_avb_onoff_schedules(ast, n_chunks_a=55, n_chunks_b=18, sample_dt=0.20)
+        loss, m = jax.jit(
+            lambda z, a=ast, md=med, s_a=sa, s_b=sb: score_avb_cpg_jax(
+                z, a, priors, world, s_a, s_b,
+                medium=md, dt_s=0.04, n_steps_a=275, n_steps_b=90, brain_substeps=5, stride=5,
+            )
+        )(z0)
+        assert np.isfinite(float(loss))
+        assert "on_wquad" in m and "stop_rng" in m and "off_rng" in m
