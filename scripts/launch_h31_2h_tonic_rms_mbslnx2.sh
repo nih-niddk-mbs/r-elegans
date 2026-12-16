@@ -43,7 +43,7 @@ assert jax.config.x64_enabled, "float64 required"
 gpus = jax.devices("gpu")
 assert len(gpus) >= 2, f"need 2 GPUs, found {gpus}"
 d = json.load(open(os.environ["CORE1"]))
-assert d["class"] == "CORE" and len(d["candidates"]) > 0
+assert d["cls"] == "CORE" and d["candidates"][0]["response"]["all_classes_ok"] == 1
 loss0 = d["candidates"][0]["loss"]
 print(f"Dry-run GPU & CORE check ok: {len(gpus)} GPUs ({gpus[0]}), CORE-seed1 verified (loss={loss0:.2f})")
 '
@@ -68,7 +68,8 @@ nohup sh -c '
 import json, os, jax
 d = json.load(open(os.environ[\"CORE1\"]))
 tmin = os.environ[\"CHEMO_TONIC_MIN\"]
-assert jax.config.x64_enabled and len(jax.devices(\"gpu\")) >= 2 and d[\"class\"] == \"CORE\"
+assert jax.config.x64_enabled and len(jax.devices(\"gpu\")) >= 2
+assert d[\"cls\"] == \"CORE\" and d[\"candidates\"][0][\"response\"][\"all_classes_ok\"] == 1
 print(f\"preflight ok: 2x A100 float64, CORE-seed1 verified, chemo_tonic_min={tmin}, 63 circuit params (0 fixed)\")
 "
     } > "$out/preflight.log" 2>&1; then
