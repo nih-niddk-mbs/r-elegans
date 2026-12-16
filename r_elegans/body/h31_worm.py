@@ -188,7 +188,7 @@ class WormStaticAssets(NamedTuple):
     db_local_mask: Array  # (18,) 1 for DB01..07, 0 for VB01..11 inside sensory_maps.b_indices
 
 
-def build_worm_static_assets(base_net: H31NetworkModel) -> WormStaticAssets:
+def build_worm_static_assets(base_net: H31NetworkModel, *, medium: str = "liquid") -> WormStaticAssets:
     model = load_builtin_model()
     ids = tuple(model.neuron_ids)
     idx_map = {n: i for i, n in enumerate(ids)}
@@ -261,7 +261,7 @@ def build_worm_static_assets(base_net: H31NetworkModel) -> WormStaticAssets:
         m_db, m_vb, m_dd, m_vd, g["cord_A"],
     ], axis=0).astype(np.float64)
 
-    body_params = physical_muscle_body_params(12, medium="liquid")
+    body_params = physical_muscle_body_params(12, medium=medium)
     sensory_maps = build_sensory_maps(model)
     proj = build_muscle_projection(11, head_at_end=True)
     nmj = model.neuromuscular_params
@@ -368,12 +368,13 @@ def rollout_h31_worm(
     zero_b_proprio: bool = False,
     stride: int = 5,
     return_diagnostics: bool = False,
+    chemo_tonic_min: float = 0.0,
 ):
     """Simulate the closed-loop H3.1 worm and return strided body (and optional cord/head/muscle) history."""
 
     net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(vals, assets)
     chem_g_nS = jnp.where(zero_chemical, 0.0, sp[0])
-    chemo_tonic = jax.nn.sigmoid(sp[1])  # sustained plateau fraction in (0, 1)
+    chemo_tonic = chemo_tonic_min + (1.0 - chemo_tonic_min) * jax.nn.sigmoid(sp[1])  # sustained plateau fraction in [min, 1)
     b_db_g = jnp.where(zero_proprio | zero_b_proprio, 0.0, sp[2])
     b_vb_g = jnp.where(zero_proprio | zero_b_proprio, 0.0, sp[3])
     b_tau_s = jnp.clip(sp[4], 0.005, 0.5)

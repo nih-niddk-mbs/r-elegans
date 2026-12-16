@@ -226,3 +226,65 @@ def test_s2_propulsion_trainer_unlock_wave_and_compile():
         )
     )(jnp.zeros((63,), dtype=jnp.float64))
     assert np.isfinite(float(l0))
+
+
+def test_tonic_rms_h12_floor_medium_and_anti_transient():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors, decode_circuit_z, rollout_h31_worm
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_tonic_rms_h12 import (
+        MEDIUM_SPECS,
+        _sustained_window_loss,
+        make_tonic_h12_worlds,
+        score_tonic_rms_h12_jax,
+        window_rms_wave_metrics,
+    )
+
+    # 1. Sustained periodic sine wave vs single decaying onset transient of identical max-min
+    sample_dt = 0.02
+    t = jnp.arange(200, dtype=jnp.float64) * sample_dt  # 4 s
+    j_pos = jnp.linspace(0.0, 1.0, 11)
+    sustained = 0.35 * jnp.sin(2.0 * np.pi * (1.5 * t[:, None] + 0.8 * j_pos[None, :]))
+    transient = 0.70 * jnp.exp(-t[:, None] / 0.35) * jnp.sin(2.0 * np.pi * (1.5 * t[:, None] + 0.8 * j_pos[None, :]))
+    zpos = jnp.zeros((200, 2))
+    zh = jnp.zeros((200,))
+    zcv = jnp.zeros((200, 37))
+    zhv = jnp.zeros((200, 10))
+    zdv = jnp.full((200, 11), 0.0)
+
+    m_sus = window_rms_wave_metrics(sustained, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
+    m_trn = window_rms_wave_metrics(transient, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
+    assert float(m_sus["min_reg_rms"]) > 0.65  # ~0.70 rad peak-to-peak
+    assert float(m_trn["min_reg_rms"]) < 0.35  # decays sharply vs max-min!
+    l_sus = float(_sustained_window_loss(m_sus, 4.0, MEDIUM_SPECS["agar"]))
+    l_trn = float(_sustained_window_loss(m_trn, 4.0, MEDIUM_SPECS["agar"]))
+    assert l_trn > l_sus + 15.0
+
+    # 2. Medium switch (agar vs liquid) + chemo_tonic_min=0.35 + JAX compile check
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast_agar = build_worm_static_assets(base_net, medium="agar")
+    ast_liq = build_worm_static_assets(base_net, medium="liquid")
+    assert float(ast_agar.body_params.mechanics.perpendicular_drag / ast_agar.body_params.mechanics.parallel_drag) == pytest.approx(40.0)
+    assert float(ast_liq.body_params.mechanics.perpendicular_drag / ast_liq.body_params.mechanics.parallel_drag) < 2.0
+
+    priors = circuit_priors()
+    wa, wb = make_tonic_h12_worlds()
+    z0 = jnp.zeros((63,), dtype=jnp.float64)
+    # Zero-chemical control remains identical under chemo_tonic_min=0.35
+    vals = decode_circuit_z(z0, priors)
+    a_sb, _, _ = rollout_h31_worm(vals, ast_agar, wa, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=0.35)
+    a_b, _, _ = rollout_h31_worm(vals, ast_agar, wb, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=0.35)
+    assert np.allclose(np.asarray(a_sb), np.asarray(a_b), atol=1e-12)
+
+    for med, ast in (("agar", ast_agar), ("liquid", ast_liq)):
+        loss, m = jax.jit(
+            lambda z, a=ast, md=med: score_tonic_rms_h12_jax(
+                z, a, priors, wa, wb,
+                medium=md, chemo_tonic_min=0.35,
+                dt_s=0.04, n_steps_a=400, n_steps_b=125, brain_substeps=5, stride=5,
+            )
+        )(z0)
+        assert np.isfinite(float(loss))
+        assert "swim1b_rms" in m and "swim1b_fwd" in m and "decay_pen" in m
