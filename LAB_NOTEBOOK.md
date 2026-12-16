@@ -18771,3 +18771,31 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Seeds:** `SEED_AGAR=61`, `SEED_LIQUID=62`.
 - **Acceptance criteria:** `repro_diff < 1e-4`, finite trajectories and `dt/2+h/2` agreement, quiet `rest0 < 0.02 rad`, `stop < 0.02 rad`, `nocue < 0.02 rad`, `sensory_blocked < 0.02 rad`, sustained late-window `6.0-11.0 s` and `19.0-24.0 s` periodic `min_reg_rms >= 0.25 rad` (agar) / `>= 0.30 rad` (liquid), 1:1 locked traveling wave in `[0.8, 2.5] Hz` (`band_frac >= 0.35`), sustained late forward speed `>= +0.15 BL/s` (agar) or `>= +0.05 BL/s` (liquid), and generalization to unseen varied cue timing.
 - **Status:** PLANNED (pending local verification, commit/push, and `mbslnx2` execution).
+
+
+### 2026-12-16 Post-Run Audit (`h31-tonic-rms-2h-20261216T150847Z-1779897`, user-reported `mbslnx2` stdout)
+
+- **Artifact directory:** `/home/carsonc/r-elegans-results/h31-tonic-rms-2h-20261216T150847Z-1779897/` (`git_head: 879d1d6cfd6d2ef27d038aef4508f9077dc4fbdb`, `git_status: ?? pytest-gpu-fixed.log`, tracked tree clean).
+- **Execution, budget & artifact integrity (FULL PASS):**
+  - `stage.txt`: `FINISHED: see tonic_rms_validation.json and *.log`. `tonic_rms_validation.err` is `0 bytes`.
+  - Unit tests: `16 passed in 144.22s`. Preflight: `2x A100 float64, CORE-seed1 verified, chemo_tonic_min=0.35, 63 circuit params (0 fixed)`.
+  - Budget (`TRAIN_SECONDS=7200`, `POP=128` on 2x A100 80GB): both GPUs ran **119 generations** (`15,232` paired rollouts/GPU, `30,464` total, ~60 s/gen, `restarts=0`) stopping cleanly at `7235 s / 7229 s`.
+  - Exact reproduction: **`repro_diff = 0.0` on BOTH checkpoints (`253.80616` and `298.53855`)!**
+  - Numerical refinement (`dt/2 + h/2` across 24 s): **`dt_angle_max_diff_rad = 0.00672 rad` (`T1-agar`) and `0.01707 rad` (`T2-liquid`)** — tightest 24 s convergence across all active H1.2 runs.
+- **Validation outcome (`tonic_rms_validation.json`, FULL 24 s H1.2 + late sustained `6-11 s` / `19-24 s` + varied timing + cross-medium transfer):**
+  - **Both checkpoints failed `sustained_h12_gate` (`passed_all = false`, `0/2`):**
+    - **`T1-agar` (`tonic_rms_agar_seed61.json`):**
+      - Clean NaCl stopping & controls: `stop = 0.0013 rad` (`0.0003 cyc`, `fwd +0.0001`), `nocue = 0.0009 rad`, `held_voltage = 0.0000`, `sensory_blocked = 0.0000` (`rest0 = 0.0781 rad` settling transient).
+      - Active late windows (`6-11 s` and `19-24 s`): reached **`fwd_bl_s = +0.0335 / +0.0333 BL/s`** (varied timing **`+0.0468 BL/s`** — 2x `F1-exact`'s zero-shot agar speed in just 119 fresh gens!), `mid_rms = 0.333`, `head_rms = 0.411 rad`, `wave_multi = +0.243 / +0.252`, **BUT `tail_rms = 0.038 rad`, `min_cyc = 0.454 cycles` (a single 0.5-cycle slow bend!), `band_frac = 0.068`**.
+      - Zero-shot liquid transfer: `tail_rms = 0.0001`, `fwd = +0.0018 BL/s`, `stop = 0.0009 rad`.
+    - **`T2-liquid` (`tonic_rms_liquid_seed62.json`):**
+      - Ultra-clean rest/stop/no-cue/controls: `rest0 = 0.0002 rad`, `stop = 0.0024 rad`, `nocue = 0.0001 rad`, `held_voltage = 0.0000`, `sensory_blocked = 0.0000`.
+      - Active late windows (`6-11 s` and `19-24 s`): `tail_rms = 0.703`, `mid_rms = 0.484`, `head_rms = 0.148 rad`, `dv_ac = 0.178`, **BUT `tail_cyc = 0.500, mid_cyc = 0.562, head_cyc = 0.378 cycles`, `band_frac = 0.059`, `fwd_bl_s = +0.0012 BL/s`** (zero-shot agar `-0.0004 BL/s`).
+      - Proprioception ablation (`zero_b_proprio` drops `tail_rms 0.703 -> 0.063` while `zero_smd_proprio` leaves `0.703` unchanged): `DB/VB` cord stretch drove the slow bend.
+- **CRITICAL MECHANISTIC DIAGNOSIS (why BOTH fresh runs jammed `chemo_tonic_logit` onto the floor and stopped at `0.45-0.50` cycles):**
+  1. **Both runs slammed `chemo_tonic_logit` into its lower corner** (`T1-agar: -3.94 -> eff 0.3625`, `T2-liquid: -4.62 -> eff 0.3563`), leaving **64% of the chemosensory signal as a 2-second decaying transient!**
+  2. **Math exploit in un-gated `rms_p2p = 2*sqrt(2)*std`:** For a single 0.5-cycle step/ramp across a 5 s window (driven by the decaying 64% transient), `2*sqrt(2)*std` is **1.25x LARGER than `max - min`** (e.g. `T2-liquid`: `tail_rms = 0.703 > tail_rng = 0.571` at `tail_cyc = 0.500`!). Thus fresh CMA-ES in 119 gens discovered a slow 0.5-cycle transient-driven ramp (`band_frac = 0.06`) instead of crossing the Hopf bifurcation into a multi-cycle periodic oscillator!
+  3. **Contrast with `F1-exact` (`h31-fullstroke-8h`):** `F1-exact` ALREADY crosses the Hopf bifurcation (`13.6-17.1` cycles, `wave_fwd +0.57..+0.89`, `rest0 0.0011`, `stop 0.0142`, `nocue 0.00025`, `sensory_blocked 0.0001`), and its ONLY bottleneck was inheriting `chemo_tonic = 0.009` (99.1% transient).
+- **Decision:** **`F1-exact` (`h31-fullstroke-8h/F1-exact/s2_prop_exact_seed51.json`) remains our strongest pure-chemosensory H1.2 checkpoint.** Two concrete fixes are now completely clear:
+  1. **Eliminate the 2 s transient receptor completely (`chemo_tonic_min = 1.0`, 100% pure tonic receptor occupancy `sens.receptor - occ0`, zero transient spike!)** so after `0.7 s` sensory drive is mathematically flat (DC) and a 0.5-cycle transient ramp is physically impossible.
+  2. **Replace raw `rms_p2p` with band-gated periodic RMS (`rms_band = rms_p2p * sqrt(band_frac)`) + heavy multi-cycle requirement (`min_cyc >= 1.2 * dur`)**, and warm-start directly from **`F1-exact`** (which already has a 14-cycle traveling-wave H1.2 oscillator) under `chemo_tonic_min = 1.0` on **SI agar** (GPU 0) and **SI liquid** (GPU 1)!
