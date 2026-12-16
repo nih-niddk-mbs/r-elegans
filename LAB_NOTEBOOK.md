@@ -18722,3 +18722,32 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local Mac checks: synthetic liquid/agar Lighthill ceiling verified (`1.5-1.8 Hz` full stroke -> `+0.117..0.131 BL/s` in liquid, `+0.654..0.739 BL/s` in agar); `sh -n`, `py_compile`, and pytest verified before push; server GPU execution not yet evidenced.
 - Status: planned; not launched on mbslnx2.
 - Command (not run): `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_8h_fullstroke_h12_mbslnx2.sh --dry-run` (then `sh scripts/launch_h31_8h_fullstroke_h12_mbslnx2.sh`).
+
+
+## 2026-12-16 POST-RUN AUDIT (user-reported server stdout): 8-hour 2-GPU Full-Stroke Liquid H1.2 run (`h31-fullstroke-8h-20261216T040356Z-1713204`, commit `4fd6f59`)
+
+- **Source & artifacts (on `mbslnx2`, user-reported stdout; raw trajectory arrays not saved):**
+  - Directory: `/home/carsonc/r-elegans-results/h31-fullstroke-8h-20261216T040356Z-1713204/`
+  - Parent: `W1-exact` (`h31-s2prop-2h-20261215T223641Z-1697949/W1-exact/s2_prop_exact_seed41.json`, derived from qualified `CORE-seed1`).
+  - Checkpoints: `F1-exact/s2_prop_exact_seed51.json` (GPU 0), `F2-boost_stroke/s2_prop_boost_stroke_seed52.json` (GPU 1).
+  - Git provenance (`preflight.log`): `git_head: 4fd6f59623213b4c86f792a49e052186ded933bb`, `git_status: ?? pytest-gpu-fixed.log` (tracked tree clean).
+- **Execution, budget & artifact integrity (FULL PASS):**
+  - `stage.txt`: `FINISHED: see fullstroke_validation.json and *.log`. `fullstroke_validation.err` is `0 bytes`.
+  - Unit tests: `15 passed in 117.18s`. Preflight: `2x A100 float64, W1-exact H1.2 parent verified (63 params, max_rng cap lifted to 1.55 rad)`.
+  - Budget (`TRAIN_SECONDS=28800`, `POP=128` on 2x A100 80GB): both GPUs ran **358 generations** (`45,824` paired rollouts/GPU, `91,648` total, ~80 s/gen, `restarts=0`) stopping cleanly at `28845 s / 28834 s`.
+  - Exact reproduction: **`repro_diff = 0.0` on BOTH checkpoints (`145.26114` and `190.73496`)!**
+- **Validation outcome (`fullstroke_validation.json`, FULL 24 s H1.2 liquid + zero-shot agar transfer):**
+  - **`F1-exact` (`s2_prop_exact_seed51.json`, `0 pA` injected, `bias_pA = 0`, 100% frozen H3.1 single-cell params & 2,921 Fenyves signed edges) — STRONGEST PURE-CHEMOSENSORY H1.2 CHECKPOINT TO DATE (strict liquid `>= 0.05 BL/s` gate still `0/2`):**
+    - Compact training loss dropped `190.74 -> 145.26` (`repro_diff = 0.0`).
+    - **Even sharper H1.2 rest/stop/no-cue/control separation:**
+      - `rest0 = 0.00109 rad` (4.4x quieter than `W1-exact`), `stop = 0.01416 rad` (fine `tail 0.0016, mid 0.0130, head 0.0087 rad`, `0.02` cycles, `cord_ac 0.057 mV`), `nocue = 0.00025 rad` (**3,000x quieter than active!**), `held_voltage = 0.0000 rad`, `sensory_blocked = 0.0001 rad`.
+    - **2-2.8x deeper active bends & stronger forward wave:**
+      - `swim1` (`fine`): `tail/mid/head = 0.762 / 0.732 / 0.365 rad` (`max 1.109 rad`), `dv_ac = 0.182` (2x `W1-exact`), `wave_fwd = +0.571` (`+0.823` compact), `13.6-15.0` 1:1-locked cycles, `dom_freq = 0.93 Hz`, `band_frac = 0.229`, **`fwd_bl_s = +0.00576 BL/s`** (~1.8x `W1-exact`, varied timing **`+0.0074 BL/s`**).
+      - `swim2` (`fine`): `tail/mid/head = 0.756 / 0.704 / 0.353 rad` (`max 1.108 rad`), `wave_fwd = +0.894` (`+1.031` compact), `14.1-17.1` cycles, `dom_freq = 1.08 Hz`, `band_frac = 0.280`, **`fwd_bl_s = +0.00551 BL/s`**.
+    - **Numerical refinement (`dt/2 + h/2`):** `dt_angle_max_diff_rad = 0.111 rad` across 24 s; all active/stop amplitudes, waves, and speeds (`0.0057 / 0.0000 / 0.0054 BL/s`) preserved closely.
+    - **Unseen varied cue timing (`Start 2-8.5, Stop 8.5-11.5, Rest 11.5-14, Restart 14-24 s`):** generalizes cleanly (`rest0 0.0138 rad` -> `swim1 0.359..0.742 rad [wave +0.629, band 0.362, fwd +0.0074]` -> `stop 0.0142 rad [0.02 cyc]` -> `swim2 0.360..0.759 rad [wave +0.765, fwd +0.0043]`).
+    - **Zero-shot SI agar transfer (`agar_crawl_transfer_24s`, ZERO refitting!):** immediately crawls forward **4x faster** than in liquid AND retains NaCl stopping & diacetyl restart (`swim1 fwd = +0.0225 BL/s`, `stop = 0.0086 rad / +0.0005 BL/s`, `swim2 fwd = +0.0216 BL/s`; note minor initial settling `rest0 0.189 rad` in agar before steady rest).
+  - **`F2-boost_stroke` (`s2_prop_boost_stroke_seed52.json`):** never beat the `W1-exact` baseline (`190.735`) across 358 gens because `boost_stroke` jumped off the narrow `W1-exact` ridge (`start loss 222.10`). Also showed zero-shot agar crawling (`+0.0257 / +0.0245 BL/s`, `stop 0.0122 rad / 0.0000 BL/s`).
+- **Key mechanistic diagnosis (why `F1-exact` hit `max_rng = 1.11 rad` yet only `+0.0058 BL/s` in liquid / `+0.0225 BL/s` in agar instead of `+0.08-0.12` / `+0.30-0.65 BL/s`):**
+  - `F1-exact` inherited `chemo_tonic_logit = -4.68` (`z = -3.48`, **99.1% transient 2 s high-pass receptor**) from `S1`! Look at the smoking-gun evidence: `band_frac` stayed low (`0.23` in liquid, `0.09` in agar), and `zero_all_proprio` had `tail_rng = 0.63 rad` with only `0.50` cycles. Thus `max - min` (`rng = 0.76 rad`) was dominated by a **large 2 s odor-onset transient**, while the sustained periodic ripple was much smaller (`~0.10-0.15 rad`), which by Lighthill $v \propto f A^2$ yields `~0.005-0.007 BL/s` in liquid and `~0.022 BL/s` in agar.
+- **Decision:** **`F1-exact` (`s2_prop_exact_seed51.json`) becomes our new best pure-chemosensory H1.2 checkpoint** (`repro_diff = 0.0`, `rest0 0.0011`, `stop 0.0142`, `nocue 0.00025`, `sensory_blocked 0.0001`, unseen varied timing, `0.76 rad` wave, zero-shot agar crawl `+0.0225 BL/s`), while strict liquid forward propulsion (`>= 0.05 BL/s`) remains unqualified (`0/2`). **To break past `+0.006 BL/s` to true sustained `+0.05-0.12 BL/s` liquid swimming (and `+0.25-0.60 BL/s` agar crawling), we must stop optimizing `max - min` on the onset transient and instead score:** (1) **sustained RMS amplitude (`2*sqrt(2)*std(a_ac)`)** and **sustained late-window forward speed** (3+ s AFTER odor onset!), and (2) **enforce a sustained tonic receptor plateau (`chemo_tonic_frac >= 0.35`, matching Liu 2018 AWA)** — or train directly on **SI agar (`medium="agar"`, where real chemotaxis assays run and thrust is 6-10x higher)** as well as liquid!
