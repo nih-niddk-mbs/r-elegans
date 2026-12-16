@@ -18673,3 +18673,38 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - Local Mac checks: `sh -n`, `py_compile`, and pytest verified before push; server GPU execution not yet evidenced.
 - Status: planned; not launched on mbslnx2.
 - Command (not run): `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_2h_s2_propulsion_mbslnx2.sh --dry-run` (then `sh scripts/launch_h31_2h_s2_propulsion_mbslnx2.sh`).
+
+
+## 2026-12-15 POST-RUN AUDIT (user-reported server stdout): 4-hour 2-GPU S2 -> Forward-Propelling H1.2 run (`h31-s2prop-2h-20261215T223641Z-1697949`, commit `31509a9`)
+
+- **Source & artifacts (on `mbslnx2`, user-reported stdout; raw trajectory arrays not saved):**
+  - Directory: `/home/carsonc/r-elegans-results/h31-s2prop-2h-20261215T223641Z-1697949/`
+  - Parent: `S2` (`/home/carsonc/r-elegans-results/h31-ctrl5h-20261215T150546Z-1678906/S2-sensory-h12/phaseB_sensory_seed31.json`, derived from qualified `CORE-seed1`).
+  - Checkpoints: `W1-exact/s2_prop_exact_seed41.json` (GPU 0), `W2-unlock_wave/s2_prop_unlock_wave_seed42.json` (GPU 1).
+  - Git provenance (`preflight.log`): `git_head: 31509a9edb3d7e0e87fc498b91db1a578af3561a`, `git_status: ?? pytest-gpu-fixed.log` (tracked tree clean).
+- **Execution, budget & artifact integrity (FULL PASS):**
+  - `stage.txt`: `FINISHED: see s2_propulsion_validation.json and *.log`. `s2_propulsion_validation.err` is `0 bytes`.
+  - Unit tests: `15 passed in 118.88s`. Preflight: `2x A100 float64, S2 pure-chemosensory H1.2 parent verified (63 circuit params)`.
+  - Budget (`TRAIN_SECONDS=14400`, `POP=128` on 2x A100 80GB): both GPUs ran **179 generations** (`22,912` paired 20s+8s rollouts/GPU, `45,824` total, ~80 s/gen, `restarts=0`) and stopped cleanly at `14461 s / 14458 s`.
+  - Exact reproduction: **`repro_diff = 0.0` on BOTH checkpoints (`217.22055` and `214.96431`)!**
+- **Validation outcome (`s2_propulsion_validation.json`, FULL 24 s H1.2 protocol) — HUGE BREAKTHROUGH IN `W1-exact` (ALL H1.2, WAVE, BAND, CONTROL, VARIED-TIMING, AND `dt/2+h/2` GATES PASSED; ONLY `fwd_bl_s` BELOW LIQUID GATE):**
+  - **`W1-exact` (`s2_prop_exact_seed41.json`, `0 pA` injected, `bias_pA = 0`, 100% frozen H3.1 single-cell params & 2,921 Fenyves signed edges):**
+    - **Tight numerical convergence:** `repro_diff = 0.0`, **`dt_angle_max_diff_rad = 0.014883 rad`** across full 24 s under `dt/2 + h/2`!
+    - **Full H1.2 rest/stop/no-cue/controls PASS (`< 0.02 rad` EVERYWHERE!):**
+      - `rest0 = 0.00484 rad` (varied timing `0.0124 rad`)
+      - **`stop = 0.01799 rad`** (fine `0.0118-0.0194 rad`, varied timing `0.0200 rad` — cut `S2`'s `0.039 rad` tail residual in half!)
+      - **`nocue = 0.00035 rad`** (760x quieter than active!)
+      - `held_voltage = 0.0000 rad`, **`sensory_blocked (zero_chemical) = 0.0001 rad`** (`cord_ac = 0.0002 mV` — 100% chemosensory-driven!).
+    - **Full 1:1 locked traveling-wave Start & Restart PASS (nominal, `dt/2+h/2`, AND unseen varied cue timing!):**
+      - `swim1 (diacetyl ON)`: `tail/mid/head = 0.267 / 0.525 / 0.295 rad`, `1.05 Hz`, **`band_frac = 0.368` (8x higher than `S2`'s `0.048`!)**, 1:1 locked `head 7.3 / mid 6.9 / tail 8.7` cycles, **`wave_fwd = +0.343` (50x higher than `S2`'s `+0.007`!)**.
+      - `swim2 (diacetyl RESTART)`: `tail/mid/head = 0.265 / 0.500 / 0.257 rad`, **`1.44 Hz`**, `band_frac = 0.343`, 1:1 locked `head 7.7 / mid 7.9 / tail 9.6` cycles, **`wave_fwd = +0.709`**!
+      - **Unseen varied cue timing (`Start 2-8.5, Stop 8.5-11.5, Rest 11.5-14, Restart 14-24 s`):** `rest0 0.0124 rad` -> `swim1 0.265 rad (0.99 Hz, band 0.468, wave +0.323, fwd +0.0042)` -> `stop 0.0200 rad` -> `swim2 0.265 rad (1.35 Hz, band 0.402, wave +0.624, fwd +0.0024)`!
+    - **Proprioception ablation on `W1-exact`:** `zero_all_proprio` drops cycles from `7–9` to `0.92` (`cord_ac 2.06 mV`) while keeping a single slow wave (`wave_fwd +0.548`); `zero_smd_proprio` keeps `4.9–6.4` cycles (`band 0.391`, `wave_fwd +0.462`). **Proves `W1-exact` uses a hybrid sensory-gated CPG + `DB/VB` cord proprioception for repeating cycles!**
+    - **The ONE missed metric (`passed = 0.0`): `fwd_bl_s = +0.00323 BL/s` (`swim2 +0.00295`, varied `+0.0042` vs `>= 0.08 BL/s` gate).**
+  - **`W2-unlock_wave` (`s2_prop_unlock_wave_seed42.json`, `repro_diff = 0.0`, `dt_angle_max_diff = 0.0268 rad`):**
+    - Achieved even stronger traveling wave (`swim1_wave = +0.541`, `swim2_wave = +0.754`, `1.06 / 1.40 Hz`, `band 0.351 / 0.384`), but kept small residual background wobble (`rest0 0.020`, `nocue 0.020`, `sensory_blocked 0.020`, `stop 0.025 rad`) and `fwd_bl_s = +0.0022 BL/s`.
+- **CRITICAL PHYSICS BENCHMARK (local Mac verification on `physical_muscle_body_params(12, medium="liquid")`):**
+  - Benchmarking a mathematically perfect synthetic traveling sine wave (`u = 0.5 + 0.45 sin(2 pi (f t + s/lambda))`, full muscle stroke `dv_ac ~ 0.45`, `C_perp / C_par = 1.585` water drag anisotropy) in `physical_muscle_body_params(12, medium="liquid")` revealed TWO exact physical facts:
+    1. **Maximum physically attainable speed at `1.5 Hz` full stroke (`rng = 1.09 rad` peak-to-peak, `lambda = 1.0 BL`, `wave_fwd = +1.54`) is `+0.1167 BL/s`** (`+0.0823 BL/s` at `1.0 Hz`, `+0.1375 BL/s` at `2.0 Hz`).
+    2. **Our `amp_over` penalty (`max_rng <= 0.80 rad` peak-to-peak!) mistakenly capped peak-to-peak stroke at HALF of `2 * max_joint_angle = 1.667 rad`**, while `W1-exact` only used **`dv_ac = 0.089`** (~18% of full muscle stroke) -> by Lighthill $v \propto f \cdot A^2$, `(0.27/1.27)^2 * 0.082 ≈ 0.0037 BL/s` (matching `W1-exact`'s `+0.0032 BL/s` to within 15%!).
+- **Interpretation & decision:** **`W1-exact` (`s2_prop_exact_seed41.json`) is a major milestone — the first pure-chemosensory H1.2 Start -> Sustain -> Stop -> Restart + No-Cue + Sensory-Blocked + Unseen-Timing Generalization + `dt/2+h/2` (`0.015 rad`) + 1:1 locked traveling-wave (`wave_fwd +0.34..+0.71`, `1.05-1.44 Hz`, `band 0.37-0.47`) worm on the frozen H3.1 302-neuron brain!** Only physical forward speed (`+0.0032 BL/s`) remains below gate, and we now know the exact physical reason: `max_rng` was artificially capped at `0.80 rad` peak-to-peak (half-stroke) and `W1-exact`'s muscle stroke (`dv_ac = 0.089`) was 5x below the full `~0.45` stroke (`rng ~ 1.0-1.3 rad`, `wave_fwd ~ 1.3-1.5`) required by Lighthill water physics to reach `+0.08–0.13 BL/s` at `1.5–2.0 Hz`! Next step: raise the peak-to-peak amplitude window to physical liquid swimming (`target rng 0.85-1.25 rad`, `max_rng <= 1.55 rad`, `dv_ac >= 0.35`, `freq 1.5-2.0 Hz`, `wave_fwd >= 1.2`, realistic liquid target `fwd >= 0.08-0.12 BL/s`) and warm-start directly from `W1-exact`!
