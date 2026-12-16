@@ -43,6 +43,7 @@ from train_h31_tonic_rms_h12 import (
 
 def _fmt(m: dict) -> dict[str, float]:
     keys = (
+        "tail_brms", "mid_brms", "head_brms", "min_reg_brms",
         "tail_rms", "mid_rms", "head_rms", "min_reg_rms", "max_rms",
         "tail_rng", "mid_rng", "head_rng", "min_reg_rng", "max_rng",
         "tail_cyc", "mid_cyc", "head_cyc", "min_cyc",
@@ -65,6 +66,7 @@ def validate_tonic_rms(path: str, index: int = 0) -> dict:
     cfg_r = d["config"]
     medium = str(d["medium"])
     other_medium = "liquid" if medium == "agar" else "agar"
+    scoring_mode = str(d.get("scoring_mode", "rms"))
     chemo_tonic_min = float(d.get("chemo_tonic_min", 0.35))
     dt_s = float(cfg_r["dt_s"])
     substeps = int(cfg_r["brain_substeps"])
@@ -90,7 +92,7 @@ def validate_tonic_rms(path: str, index: int = 0) -> dict:
     repro_loss, repro_m = jax.jit(
         lambda zv: score_tonic_rms_h12_jax(
             zv, assets, priors, wa_tr, wb_tr,
-            medium=medium, chemo_tonic_min=chemo_tonic_min,
+            medium=medium, chemo_tonic_min=chemo_tonic_min, scoring_mode=scoring_mode,
             dt_s=dt_s, n_steps_a=int(cfg_r["train_n_steps_a"]), n_steps_b=int(cfg_r["train_n_steps_b"]),
             brain_substeps=substeps, stride=stride,
         )
@@ -169,6 +171,7 @@ def validate_tonic_rms(path: str, index: int = 0) -> dict:
     cross_24s = _summarize_24(a_o, p_o, h_o, cv_o, hv_o, dv_o)
 
     spec = MEDIUM_SPECS[medium]
+    amp_key = "min_reg_brms" if scoring_mode == "band_rms" else "min_reg_rms"
     s1 = full_24s["swim1_late_6_to_11s"]
     s2 = full_24s["swim2_late_19_to_24s"]
     v1 = varied_24s["swim1_late_5_to_8p5s"]
@@ -179,17 +182,17 @@ def validate_tonic_rms(path: str, index: int = 0) -> dict:
         "quiet_stop_lt0p02": full_24s["stop_13p5_to_16s"]["max_rng"] < 0.02,
         "quiet_nocue_lt0p02": full_24s["nocue_3_to_24s"]["max_rng"] < 0.02,
         "sensory_blocked_lt0p02": ctrls["sensory_blocked"]["max_rng"] < 0.02,
-        "late_swim1_rms_ok": s1["min_reg_rms"] >= spec["pass_min_rms"],
+        "late_swim1_rms_ok": s1[amp_key] >= spec["pass_min_rms"],
         "late_swim1_fwd_ok": s1["fwd_bl_s"] >= spec["pass_fwd"],
-        "late_swim2_rms_ok": s2["min_reg_rms"] >= spec["pass_min_rms"],
+        "late_swim2_rms_ok": s2[amp_key] >= spec["pass_min_rms"],
         "late_swim2_fwd_ok": s2["fwd_bl_s"] >= spec["pass_fwd"],
         "freq_band_ok": (0.8 <= s1["dom_freq"] <= 2.5) and (s1["band_frac"] >= 0.35),
         "varied_timing_ok": (
             varied_24s["rest0_0p5_to_2s"]["max_rng"] < 0.02
             and varied_24s["stop_11p5_to_14s"]["max_rng"] < 0.02
-            and v1["min_reg_rms"] >= spec["pass_min_rms"]
+            and v1[amp_key] >= spec["pass_min_rms"]
             and v1["fwd_bl_s"] >= spec["pass_fwd"]
-            and v2["min_reg_rms"] >= spec["pass_min_rms"]
+            and v2[amp_key] >= spec["pass_min_rms"]
             and v2["fwd_bl_s"] >= spec["pass_fwd"]
         ),
     }
@@ -198,6 +201,8 @@ def validate_tonic_rms(path: str, index: int = 0) -> dict:
         "file": path,
         "medium": medium,
         "other_medium": other_medium,
+        "scoring_mode": scoring_mode,
+        "init_from": d.get("init_from"),
         "chemo_tonic_min": chemo_tonic_min,
         "effective_chemo_tonic": round(eff_chemo_tonic, 4),
         "chemo_tonic_logit": round(tonic_logit, 4),

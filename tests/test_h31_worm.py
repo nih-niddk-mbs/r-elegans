@@ -256,12 +256,25 @@ def test_tonic_rms_h12_floor_medium_and_anti_transient():
     m_sus = window_rms_wave_metrics(sustained, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
     m_trn = window_rms_wave_metrics(transient, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
     assert float(m_sus["min_reg_rms"]) > 0.65  # ~0.70 rad peak-to-peak
+    assert float(m_sus["min_reg_brms"]) > 0.65  # Parseval exact for 1.5 Hz sine
     assert float(m_trn["min_reg_rms"]) < 0.35  # decays sharply vs max-min!
     l_sus = float(_sustained_window_loss(m_sus, 4.0, MEDIUM_SPECS["agar"]))
     l_trn = float(_sustained_window_loss(m_trn, 4.0, MEDIUM_SPECS["agar"]))
     assert l_trn > l_sus + 15.0
 
-    # 2. Medium switch (agar vs liquid) + chemo_tonic_min=0.35 + JAX compile check
+    # Parseval band_rms must reject BOTH a 0.5-cycle slow ramp (which fools raw rms_p2p!) and a 6 Hz buzz
+    ramp = 0.35 * jnp.tanh((t[:, None] - 2.0) / 0.25) * jnp.ones((1, 11))
+    buzz = 0.35 * jnp.sin(2.0 * np.pi * (6.0 * t[:, None] + 0.8 * j_pos[None, :]))
+    m_ramp = window_rms_wave_metrics(ramp, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
+    m_buzz = window_rms_wave_metrics(buzz, zpos, zh, zcv, zhv, zdv, 0, 200, sample_dt)
+    assert float(m_ramp["min_reg_rms"]) > 0.60  # raw rms fooled by step/ramp
+    assert float(m_ramp["min_reg_brms"]) < 0.20  # Parseval band_rms rejects 0.5-cycle ramp
+    assert float(m_buzz["min_reg_brms"]) < 0.05  # Parseval band_rms rejects 6 Hz buzz
+    l_sus_b = float(_sustained_window_loss(m_sus, 4.0, MEDIUM_SPECS["agar"], scoring_mode="band_rms"))
+    l_ramp_b = float(_sustained_window_loss(m_ramp, 4.0, MEDIUM_SPECS["agar"], scoring_mode="band_rms"))
+    assert l_ramp_b > l_sus_b + 80.0
+
+    # 2. Medium switch (agar vs liquid) + chemo_tonic_min=0.35/1.0 + JAX compile check
     c_pri, _ = fc.build("CORE")
     base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
     ast_agar = build_worm_static_assets(base_net, medium="agar")
@@ -272,19 +285,22 @@ def test_tonic_rms_h12_floor_medium_and_anti_transient():
     priors = circuit_priors()
     wa, wb = make_tonic_h12_worlds()
     z0 = jnp.zeros((63,), dtype=jnp.float64)
-    # Zero-chemical control remains identical under chemo_tonic_min=0.35
+    # Zero-chemical control remains identical under chemo_tonic_min=1.0
     vals = decode_circuit_z(z0, priors)
-    a_sb, _, _ = rollout_h31_worm(vals, ast_agar, wa, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=0.35)
-    a_b, _, _ = rollout_h31_worm(vals, ast_agar, wb, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=0.35)
+    a_sb, _, _ = rollout_h31_worm(vals, ast_agar, wa, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=1.0)
+    a_b, _, _ = rollout_h31_worm(vals, ast_agar, wb, dt_s=0.04, n_steps=20, brain_substeps=5, stride=5, zero_chemical=True, chemo_tonic_min=1.0)
     assert np.allclose(np.asarray(a_sb), np.asarray(a_b), atol=1e-12)
 
-    for med, ast in (("agar", ast_agar), ("liquid", ast_liq)):
+    for med, ast, tmin, smode in (
+        ("agar", ast_agar, 0.35, "rms"),
+        ("liquid", ast_liq, 1.0, "band_rms"),
+    ):
         loss, m = jax.jit(
-            lambda z, a=ast, md=med: score_tonic_rms_h12_jax(
+            lambda z, a=ast, md=med, tm=tmin, sm=smode: score_tonic_rms_h12_jax(
                 z, a, priors, wa, wb,
-                medium=md, chemo_tonic_min=0.35,
+                medium=md, chemo_tonic_min=tm, scoring_mode=sm,
                 dt_s=0.04, n_steps_a=400, n_steps_b=125, brain_substeps=5, stride=5,
             )
         )(z0)
         assert np.isfinite(float(loss))
-        assert "swim1b_rms" in m and "swim1b_fwd" in m and "decay_pen" in m
+        assert "swim1b_rms" in m and "swim1b_brms" in m and "swim1b_fwd" in m and "decay_pen" in m
