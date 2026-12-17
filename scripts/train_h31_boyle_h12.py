@@ -89,6 +89,65 @@ def window_boyle_metrics(
     return m
 
 
+UPSTREAM_CHEMO_ROUTING_PARAMS: tuple[str, ...] = (
+    "chem_global",
+    "chem_sens_to_inter",
+    "chem_inter_to_cmd",
+    "chem_inter_to_head",
+    "chem_cmd_mutual",
+    "chem_head_to_cord",
+    "chem_AVB_to_B",
+    "chem_B_to_D",
+    "chem_D_to_B",
+    "gap_sens_inter",
+    "gap_cmd_mutual",
+    "rel_off_sensory",
+    "rel_off_inter",
+    "rel_off_AVB",
+    "rel_off_AVA_RIM",
+    "chemical_gain_nS",
+    "chemo_tonic_logit",
+)
+
+
+def apply_chemo_bridge_init(x_parent: np.ndarray, priors) -> np.ndarray:
+    """Apply the locally-verified zero-latch feedforward sensory-to-command bridge onto a command-gated parent.
+
+    Sets low gap_sens_inter (-1.5) and high rel_off_sensory (+1.5 = +24 mV) + low chem_global (-1.0) +
+    high rel_off_AVA_RIM (+3.3) so 5 uM diacetyl drives AVB/DB01/VB01 (+39/+25/+20 mV) while 100 mM NaCl
+    and neutral rest return cleanly to -71.5 mV with zero interneuron/sensory latch, compensating the
+    downstream cord chemical blocks (chem_B_to_D, chem_D_to_B, chem_AVB_to_B, chem_head_to_cord) for the
+    chem_global shift so the parent's motor CPG starts intact at generation 0.
+    """
+
+    idx = {p.name: i for i, p in enumerate(priors)}
+    x = np.array(x_parent, dtype=np.float64, copy=True)
+    old_cg = float(x[idx["chem_global"]])
+    new_cg = -1.0
+    delta_cg = old_cg - new_cg
+
+    # Compensate downstream cord chemical blocks for the chem_global shift so motor CPG conductances stay intact
+    for nm in ("chem_B_to_D", "chem_D_to_B", "chem_AVB_to_B", "chem_head_to_cord"):
+        x[idx[nm]] = float(np.clip(x[idx[nm]] + delta_cg, -3.3, 3.3))
+
+    # Zero-latch feedforward AWA -> RIF/ADA/AIZ -> AVB routing (verified locally on H3.1 CORE network)
+    z_overrides = {
+        "chem_global": new_cg,
+        "chem_sens_to_inter": 3.3,
+        "chem_inter_to_cmd": 3.3,
+        "chem_cmd_mutual": -2.8,
+        "gap_sens_inter": -1.5,
+        "rel_off_sensory": 1.5,
+        "rel_off_inter": -1.5,
+        "rel_off_AVA_RIM": 3.3,
+        "chemical_gain_nS": 2.5,
+        "chemo_tonic_logit": 1.0,
+    }
+    for nm, zv in z_overrides.items():
+        x[idx[nm]] = float(zv)
+    return np.clip(x, -3.45, 3.45)
+
+
 def make_boyle_init_z(priors, *, control_mode: str = "command") -> np.ndarray:
     """Physically principled Boyle-2012 initialization right at the +0.17 BL/s, OFF=0.0002 rad Hopf boundary."""
 
@@ -273,7 +332,7 @@ def score_boyle_h12_jax(
     m_swim1 = window_boyle_metrics(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, ix(4.5), ix(8.5), sample_dt)
     m_stop = window_boyle_metrics(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, ix(10.0), ix(11.5), sample_dt)
     m_swim2 = window_boyle_metrics(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, ix(13.5), ix(16.0), sample_dt)
-    m_nocue = window_boyle_metrics(ang_b, pos_b, head_b, cv_b, hv_b, dv_b, ix(1.5), ix(5.0), sample_dt)
+    m_nocue = window_boyle_metrics(ang_b, pos_b, head_b, cv_b, hv_b, dv_b, ix(1.5), int(ang_b.shape[0]), sample_dt)
 
     # Balanced quiet/stop penalty: strong enough (~180 total ceiling, ~80 on stop alone) that autonomous
     # always-ON oscillators cannot win, while keeping z_boyle_init well below the motionless basin!
@@ -373,6 +432,17 @@ def main() -> None:
     ap.add_argument("--core-fit", default=None, help="Qualified H3.1 CORE fit JSON (inferred from --init-from if omitted)")
     ap.add_argument("--core-index", type=int, default=0)
     ap.add_argument("--init-from", default=None, help="Optional Boyle-2012 parent checkpoint JSON to warm-start from")
+    ap.add_argument(
+        "--init-mode",
+        choices=("default", "chemo_bridge"),
+        default="default",
+        help="Initialization strategy when warm-starting from a parent checkpoint",
+    )
+    ap.add_argument(
+        "--freeze-motor",
+        action="store_true",
+        help="Freeze the 46 motor-CPG/proprioception/NMJ/muscle params at x0 and float only the 17 upstream chemo-routing params",
+    )
     ap.add_argument("--control-mode", choices=("command", "sensory"), required=True)
     ap.add_argument("--medium", choices=("agar", "liquid"), default="agar")
     ap.add_argument("--avb-pA", type=float, default=20.0)
@@ -400,18 +470,22 @@ def main() -> None:
         assert len(x0) == len(priors)
         core_fit = a.core_fit or d_init["core_fit"]
         core_index = int(d_init.get("core_index", a.core_index))
-        # When transitioning from command -> sensory, nudge sensory routing gains into active regime
-        if a.control_mode == "sensory" and d_init.get("control_mode") == "command":
-            idx = {p.name: i for i, p in enumerate(priors)}
-            for nm, target in (
-                ("chemical_gain_nS", 2.0),
-                ("chemo_tonic_logit", 0.5),
-                ("chem_sens_to_inter", 4.0),
-                ("chem_inter_to_cmd", 8.0),
-            ):
-                p = priors[idx[nm]]
-                x0[idx[nm]] = float(np.clip((target - p.center) / p.sd if p.kind == "normal" else np.log(target / p.center) / p.sd, -3.2, 3.2))
-        init_label = f"warm({os.path.basename(a.init_from)})"
+        if a.init_mode == "chemo_bridge":
+            x0 = apply_chemo_bridge_init(x0, priors)
+            init_label = f"chemo_bridge({os.path.basename(a.init_from)})"
+        else:
+            # When transitioning from command -> sensory, nudge sensory routing gains into active regime
+            if a.control_mode == "sensory" and d_init.get("control_mode") == "command":
+                idx = {p.name: i for i, p in enumerate(priors)}
+                for nm, target in (
+                    ("chemical_gain_nS", 2.0),
+                    ("chemo_tonic_logit", 0.5),
+                    ("chem_sens_to_inter", 4.0),
+                    ("chem_inter_to_cmd", 8.0),
+                ):
+                    p = priors[idx[nm]]
+                    x0[idx[nm]] = float(np.clip((target - p.center) / p.sd if p.kind == "normal" else np.log(target / p.center) / p.sd, -3.2, 3.2))
+            init_label = f"warm({os.path.basename(a.init_from)})"
     else:
         assert a.core_fit is not None
         x0 = make_boyle_init_z(priors, control_mode=a.control_mode)
@@ -435,9 +509,24 @@ def main() -> None:
         world_a, world_b = make_tonic_h12_worlds()
         sched_a = sched_b = None
 
+    if a.freeze_motor:
+        p_idx_map = {p.name: i for i, p in enumerate(priors)}
+        active_idx = np.array([p_idx_map[nm] for nm in UPSTREAM_CHEMO_ROUTING_PARAMS], dtype=np.int32)
+        frozen_names = [p.name for i, p in enumerate(priors) if i not in set(active_idx.tolist())]
+        freeze_reason = (
+            "H3.1 evidenced freeze: 46 downstream motor-CPG/proprioception/NMJ/muscle parameters held at "
+            "qualified 11/11 H1.2 parent G0A-cmd-agar (+0.44 BL/s, 0.011 rad stop, 0.0067 rad 21s no-cue); "
+            "unfreezing all 63 params during command->sensory transition (G0B) destroyed stopping into an autonomous oscillator."
+        )
+    else:
+        active_idx = np.arange(len(priors), dtype=np.int32)
+        frozen_names = []
+        freeze_reason = None
+
     print(
         f"Boyle-2012 H1.2 trainer | mode={a.control_mode} | init={init_label} | medium={a.medium} | "
-        f"proprio=boyle2012 | chemo_tonic_min={a.chemo_tonic_min:.2f} | device={jax.devices()[0]} | "
+        f"proprio=boyle2012 | chemo_tonic_min={a.chemo_tonic_min:.2f} | "
+        f"free={len(active_idx)}/{len(priors)} (frozen={len(frozen_names)}) | device={jax.devices()[0]} | "
         f"popsize={a.popsize} steps={a.n_steps_a}+{a.n_steps_b} train_s={a.train_seconds:.0f}",
         flush=True,
     )
@@ -470,9 +559,14 @@ def main() -> None:
     ]
     out_path = os.path.join(a.out, f"boyle_{a.control_mode}_{a.medium}_seed{a.seed}.json")
 
-    def _new_es(center, sigma, s_idx):
+    def _embed(sub_batch: list[np.ndarray]) -> np.ndarray:
+        full = np.repeat(x0[None, :], len(sub_batch), axis=0)
+        full[:, active_idx] = np.asarray(sub_batch, dtype=np.float64)
+        return full
+
+    def _new_es(center_sub, sigma, s_idx):
         return cma.CMAEvolutionStrategy(
-            center,
+            center_sub,
             sigma,
             {
                 "popsize": a.popsize,
@@ -483,25 +577,26 @@ def main() -> None:
             },
         )
 
-    es = _new_es(x0, a.sigma0, 0)
+    es = _new_es(x0[active_idx], a.sigma0, 0)
     gens_done = 0
 
     for g in range(a.gens):
         if es.stop():
             restarts += 1
             best_z = np.asarray(best_pool[0][1], dtype=np.float64)
-            center = np.clip(best_z + rng.normal(0.0, 0.40, size=len(priors)), -3.0, 3.0)
-            es = _new_es(center, a.sigma0, restarts)
+            center_sub = np.clip(best_z[active_idx] + rng.normal(0.0, 0.35, size=len(active_idx)), -3.0, 3.0)
+            es = _new_es(center_sub, a.sigma0, restarts)
             print(f"gen {g}: CMA-ES warm restart #{restarts}", flush=True)
 
-        xs = es.ask()
-        losses_j, metrics_j = eval_batch(jnp.asarray(xs, dtype=jnp.float64))
+        xs_sub = es.ask()
+        xs_full = _embed(xs_sub)
+        losses_j, metrics_j = eval_batch(jnp.asarray(xs_full, dtype=jnp.float64))
         losses = [float(v) for v in np.asarray(losses_j)]
         metrics_np = {k: np.asarray(v) for k, v in metrics_j.items()}
-        es.tell(xs, losses)
+        es.tell(xs_sub, losses)
         gens_done = g + 1
 
-        for i, (z, loss) in enumerate(zip(xs, losses)):
+        for i, (z, loss) in enumerate(zip(xs_full, losses)):
             m_i = {k: float(metrics_np[k][i]) for k in metrics_np}
             best_pool.append((loss, [float(v) for v in z], m_i))
         best_pool.sort(key=lambda r: r[0])
@@ -529,6 +624,11 @@ def main() -> None:
                 "pvc_pA": a.pvc_pA,
                 "chemo_tonic_min": a.chemo_tonic_min,
                 "init_from": a.init_from,
+                "init_mode": a.init_mode,
+                "freeze_motor": bool(a.freeze_motor),
+                "free_params": [priors[int(i)].name for i in active_idx],
+                "frozen_params": frozen_names,
+                "freeze_reason": freeze_reason,
                 "core_fit": core_fit,
                 "core_index": core_index,
                 "bridge_meta": bridge_meta,

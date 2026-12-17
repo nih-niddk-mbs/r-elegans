@@ -404,3 +404,54 @@ def test_boyle2012_proprio_mode_adj_wquad_and_h12_compile():
         )
     )(z_sen)
     assert np.isfinite(float(l_sen)) and "swim1b_fwd" in m_sen
+
+
+
+def test_chemo_bridge_init_freeze_motor_and_10s_nocue():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_boyle_h12 import (
+        UPSTREAM_CHEMO_ROUTING_PARAMS,
+        apply_chemo_bridge_init,
+        make_boyle_init_z,
+        score_boyle_h12_jax,
+    )
+    from train_h31_tonic_rms_h12 import make_tonic_h12_worlds
+
+    priors = circuit_priors()
+    idx = {p.name: i for i, p in enumerate(priors)}
+    assert len(UPSTREAM_CHEMO_ROUTING_PARAMS) == 17
+    assert all(nm in idx for nm in UPSTREAM_CHEMO_ROUTING_PARAMS)
+
+    # Simulate G0A parent with deaf rel_off_sensory (+3.44) and chem_global (+0.2)
+    z_g0a = make_boyle_init_z(priors, control_mode="command")
+    z_g0a[idx["rel_off_sensory"]] = 3.44
+    z_g0a[idx["chem_global"]] = 0.2
+    z_g0a[idx["chem_B_to_D"]] = 0.5
+    z_bridge = apply_chemo_bridge_init(z_g0a, priors)
+
+    # Deaf sensory reset, gap_sens_inter lowered to prevent latch, chem_B_to_D compensated by +(0.2 - (-1.0))=+1.2
+    assert abs(z_bridge[idx["rel_off_sensory"]] - 1.5) < 1e-9
+    assert abs(z_bridge[idx["gap_sens_inter"]] - (-1.5)) < 1e-9
+    assert abs(z_bridge[idx["chem_global"]] - (-1.0)) < 1e-9
+    assert abs(z_bridge[idx["chem_B_to_D"]] - 1.7) < 1e-9
+    # All 46 frozen motor-CPG params untouched identically
+    active_set = set(UPSTREAM_CHEMO_ROUTING_PARAMS)
+    for p in priors:
+        if p.name not in active_set:
+            assert z_bridge[idx[p.name]] == z_g0a[idx[p.name]], f"frozen param {p.name} was modified"
+
+    # Verify 10 s No-Cue (n_steps_b = 250 in coarse dt=0.04s -> 10.0s) compiles and scores finite
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast_boy = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    wa, wb = make_tonic_h12_worlds()
+    l_10s, m_10s = jax.jit(
+        lambda z: score_boyle_h12_jax(
+            z, ast_boy, priors, wa, wb, None, None,
+            medium="agar", chemo_tonic_min=0.50, dt_s=0.04, n_steps_a=400, n_steps_b=250, brain_substeps=5, stride=5,
+        )
+    )(jnp.asarray(z_bridge, dtype=jnp.float64))
+    assert np.isfinite(float(l_10s)) and np.isfinite(float(m_10s["nocue_rng"]))
