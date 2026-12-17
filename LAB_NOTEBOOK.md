@@ -18858,3 +18858,20 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Seeds:** `SEED_AGAR=81`, `SEED_LIQUID=82`.
 - **Acceptance criteria:** `repro_diff < 1e-4`, finite trajectories and `dt/2+h/2` agreement, quiet `rest0 / stop / nocue < 0.02 rad`, sustained late-window `6-11 s` and `19-24 s` Parseval in-band `min_reg_brms >= 0.25 rad` (agar) / `>= 0.30 rad` (liquid), non-aliasing forward wave `wave_quad >= +0.40`, `dom_freq in [0.8, 2.5] Hz`, `band_frac >= 0.35`, sustained forward speed `>= +0.15 BL/s` (agar) or `>= +0.05 BL/s` (liquid), and unseen varied command timing generalization.
 - **Status:** PLANNED (pending local verification, commit/push, and `mbslnx2` execution).
+
+
+### 2026-12-16 Post-Run Audit (`h31-avb-cpg-3h-20261216T221851Z-1803679`, user-reported `mbslnx2` stdout)
+
+- **Artifact directory:** `/home/carsonc/r-elegans-results/h31-avb-cpg-3h-20261216T221851Z-1803679/` (`git_head: 30d9d3701da75d047f7d7517db7f076b7c4618d9`, `git_status: ?? pytest-gpu-fixed.log`, tracked tree clean).
+- **Execution, budget & artifact integrity (FULL PASS):**
+  - `stage.txt`: `FINISHED: see avb_cpg_validation.json and *.log`. `avb_cpg_validation.err` is `0 bytes`.
+  - Unit tests: `17 passed in 160.52s`. Preflight: `2x A100 float64, CORE-seed1 verified, Phase 1 AVB/RIB ON/OFF Motor-CPG (non-aliasing wave_quad)`.
+  - Budget (`TRAIN_SECONDS=10800`, `POP=128` on 2x A100 80GB): both GPUs ran **259 generations** (`33,152` paired rollouts/GPU, `66,304` total, ~41 s/gen, `restarts=0`) stopping cleanly at `10810 s / 10803 s`.
+  - Exact reproduction: **`repro_diff = 0.0` on BOTH checkpoints (`308.86492` and `338.50021`)!** `dt/2 + h/2`: `0.0083 rad` (`M1-agar`) and `0.0041 rad` (`M2-liquid`).
+- **Validation outcome (`avb_cpg_validation.json`, `avb_cpg_gate`: `0/2`):**
+  - **Neither GPU escaped the motionless basin in 259 fresh generations:**
+    - **`M1-agar` (`avb_cpg_agar_seed81.json`):** `stop_rng = 0.0082`, `nocue = 0.0102`, `swim1_late` `min_reg_brms = 0.0000`, `max_rng = 0.0083 rad`, `head_ac = 0.0001 mV`, `cord_ac = 0.377 mV`, `fwd = 0.0000 BL/s`.
+    - **`M2-liquid` (`avb_cpg_liquid_seed82.json`):** `rest0 = 0.0022`, `stop = 0.0021`, `nocue = 0.0021`, `swim1_late` `min_reg_brms = 0.0000`, `max_rng = 0.0119 rad`, `cord_ac = 2.04 mV`, `head_ac = 0.419 mV` (high-freq `>3 Hz` ripple, `band_frac = 0.000`, `fwd = 0.0000 BL/s`; note `AVB` command DID modulate `cord_ac` from `0.85 mV` OFF to `2.04 mV` ON and `3.17 mV` at `0.5x`, collapsing at `1.5x`).
+- **Root-cause diagnosis:**
+  - Unlike `A1`/`A2` (`h31-camp8h`), which escaped the motionless basin in gen 0–20 with no OFF penalty, adding the strong uncapped `quiet_loss` (`180 * max_rng`) + `quiet_gate` at gen 0 from fresh `z = 0` penalized every exploratory candidate that crossed the Hopf bifurcation (because initial Hopf-crossing candidates also oscillate slightly at `0 pA`), causing CMA-ES's covariance to collapse inside the dead-still `off_rng = 0.002 / on_brms = 0.000` basin!
+- **Decision:** Stop blind fresh 63-D CMA-ES runs and run a direct mechanistic diagnostic on the frozen `CORE` network + `h31_worm.py` connectome/proprioception/NMJ loop locally first to verify (a) exact `AVB/RIB -> SMD/RMD/DB/VB` voltage gating and (b) exact proprioceptive loop gain & wave propagation mechanics before launching any further GPU run.
