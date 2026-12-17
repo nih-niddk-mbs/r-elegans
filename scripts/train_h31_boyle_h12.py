@@ -148,8 +148,8 @@ def apply_chemo_bridge_init(x_parent: np.ndarray, priors) -> np.ndarray:
     return np.clip(x, -3.45, 3.45)
 
 
-def make_boyle_init_z(priors, *, control_mode: str = "command") -> np.ndarray:
-    """Physically principled Boyle-2012 initialization right at the +0.17 BL/s, OFF=0.0002 rad Hopf boundary."""
+def make_boyle_init_z(priors, *, control_mode: str = "command", medium: str = "agar") -> np.ndarray:
+    """Physically principled Boyle-2012 initialization right at the agar (+0.17 BL/s) or liquid (2.2 Hz, +0.043 BL/s) Hopf boundary."""
 
     idx = {p.name: i for i, p in enumerate(priors)}
     ov = {
@@ -181,6 +181,21 @@ def make_boyle_init_z(priors, *, control_mode: str = "command") -> np.ndarray:
         "muscle_threshold_V": 0.0,
         "muscle_slope": 0.10,
     }
+    if medium == "liquid":
+        # Locally-verified SI liquid swimming operating point (24,543x lower drag than agar -> stronger B-stretch + longer tau -> ~2.0 Hz)
+        ov.update({
+            "b_bend_gain_DB_nS": 1.80,
+            "b_bend_gain_VB_nS": 1.80,
+            "b_bend_tau_s": 0.13,
+            "nmj_gain_DB": 16.0,
+            "nmj_gain_VB": 7.5,
+            "nmj_gain_DD": 10.0,
+            "nmj_gain_VD": 6.0,
+            "nmj_release_offset_cord_mV": 24.0,
+            "rel_off_DB": 24.0,
+            "rel_off_VB": 24.0,
+            "release_slope_mV": 2.5,
+        })
     if control_mode == "sensory":
         # Strong sensory-to-interneuron-to-command drive while keeping rest thresholds unshunted (18 mV)
         ov.update({
@@ -488,7 +503,7 @@ def main() -> None:
             init_label = f"warm({os.path.basename(a.init_from)})"
     else:
         assert a.core_fit is not None
-        x0 = make_boyle_init_z(priors, control_mode=a.control_mode)
+        x0 = make_boyle_init_z(priors, control_mode=a.control_mode, medium=a.medium)
         core_fit = a.core_fit
         core_index = a.core_index
         init_label = f"boyle_init({a.control_mode})"

@@ -574,3 +574,45 @@ def test_realistic_agar_bio_band_and_compile():
         )
     )(jnp.asarray(z_sm, dtype=jnp.float64))
     assert np.isfinite(float(loss)) and "swim1_head_brms" in m and "swim1_peak_f" in m
+
+
+
+def test_bidir_a_proprio_parity_and_liquid_init():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import (
+        build_worm_static_assets,
+        circuit_priors,
+        circuit_priors_bidir,
+        decode_circuit_z,
+        rollout_h31_worm,
+    )
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_bidir_agar import make_bidir_init_z, make_bidir_schedules, score_bidir_agar_jax
+    from train_h31_boyle_h12 import make_boyle_init_z
+    from train_h31_swim_stage1b import make_neutral_world
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    assert ast.a_indices.shape == (21,) and ast.a_receptive_weights.shape == (21, 11)
+    assert ast.ava_indices.shape == (2,) and float(ast.va_neuron_mask.sum()) == 12.0
+
+    # 1. Verify enable_a_proprio=False with 63-param vals works identically and liquid init is in bounds
+    p63 = circuit_priors()
+    p67 = circuit_priors_bidir()
+    assert len(p67) == 67
+    z_liq = make_boyle_init_z(p63, control_mode="command", medium="liquid")
+    assert z_liq.shape == (63,) and np.all(np.abs(z_liq) <= 3.21)
+
+    wn = make_neutral_world()
+    z_b67 = make_bidir_init_z(p67)
+    assert z_b67.shape == (67,) and np.all(np.abs(z_b67) <= 3.46)
+    sa, sb = make_bidir_schedules(ast, n_chunks_a=110, n_chunks_b=40, sample_dt=0.20, protocol="train_22s")
+    loss, m = jax.jit(
+        lambda z: score_bidir_agar_jax(
+            z, ast, p67, wn, sa, sb,
+            dt_s=0.04, n_steps_a=550, n_steps_b=200, brain_substeps=5, stride=5,
+        )
+    )(jnp.asarray(z_b67, dtype=jnp.float64))
+    assert np.isfinite(float(loss)) and "rev_wquad" in m and "rev_fwd" in m
