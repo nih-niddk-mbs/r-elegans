@@ -46,6 +46,7 @@ from r_elegans.body.neuromuscular import (
     BODY_WALL_MUSCLE_NAMES,
     MuscleProjection,
     build_muscle_projection,
+    muscle_longitudinal_positions,
     project_muscles_to_joints,
 )
 from r_elegans.brain.conductance_network_h31 import (
@@ -182,13 +183,20 @@ class WormStaticAssets(NamedTuple):
     head_motor_mask: Array  # (302,)
     avb_indices: Array  # (2,) AVBL, AVBR
     rib_indices: Array  # (2,) RIBL, RIBR
+    pvc_indices: Array  # (2,) PVCL, PVCR
     cord_bd_indices: Array  # (37,) DB, VB, DD, VD
     head_osc_indices: Array  # (10,) RMDD/V/L/R + SMDD/V
     smdv_indices: Array  # (2,) SMDVL, SMDVR
     db_local_mask: Array  # (18,) 1 for DB01..07, 0 for VB01..11 inside sensory_maps.b_indices
+    proprio_curv_sign: float  # +1.0 legacy; -1.0 boyle2012 (dorsal contraction -> negative joint_angles)
 
 
-def build_worm_static_assets(base_net: H31NetworkModel, *, medium: str = "liquid") -> WormStaticAssets:
+def build_worm_static_assets(
+    base_net: H31NetworkModel,
+    *,
+    medium: str = "liquid",
+    proprio_mode: str = "legacy",
+) -> WormStaticAssets:
     model = load_builtin_model()
     ids = tuple(model.neuron_ids)
     idx_map = {n: i for i, n in enumerate(ids)}
@@ -263,12 +271,32 @@ def build_worm_static_assets(base_net: H31NetworkModel, *, medium: str = "liquid
 
     body_params = physical_muscle_body_params(12, medium=medium)
     sensory_maps = build_sensory_maps(model)
+    if proprio_mode == "boyle2012":
+        # Non-overlapping Boyle, Berri & Cohen (2012) posterior-shifted DB/VB stretch receptive fields
+        # (matching posteriorly-extending asynapic B-neuron processes, eliminating 80% self-latch overlap)
+        b_names = tuple([f"DB{i:02d}" for i in range(1, 8)] + [f"VB{i:02d}" for i in range(1, 12)])
+        b_idx_arr = np.array([idx_map[n] for n in b_names])
+        nmj_b = np.asarray(model.neuromuscular_params.synapse_weights)[:, b_idx_arr]
+        muscle_s = 1.0 - np.asarray(muscle_longitudinal_positions())
+        centers = muscle_s @ nmj_b / nmj_b.sum(axis=0)
+        rc = np.clip(centers - 0.16, 0.0, 1.0)
+        joint_s = np.arange(1, 12) / 12.0
+        w_post = np.exp(-0.5 * ((joint_s[None, :] - rc[:, None]) / 0.06) ** 2)
+        w_post /= w_post.sum(axis=1, keepdims=True)
+        sensory_maps = sensory_maps._replace(b_receptive_weights=jnp.asarray(w_post, dtype=jnp.float64))
+        curv_sign = -1.0  # dorsal=1, ventral=0 bends joint_angles negative in muscle_body_step
+    elif proprio_mode == "legacy":
+        curv_sign = 1.0
+    else:
+        raise ValueError(f"Unknown proprio_mode: {proprio_mode!r}")
+
     proj = build_muscle_projection(11, head_at_end=True)
     nmj = model.neuromuscular_params
     dorsal_muscle_mask = np.array([nm.startswith("dBWM") for nm in BODY_WALL_MUSCLE_NAMES], dtype=np.float64)
 
     avb_idx = np.array([idx_map["AVBL"], idx_map["AVBR"]], dtype=np.int32)
     rib_idx = np.array([idx_map["RIBL"], idx_map["RIBR"]], dtype=np.int32)
+    pvc_idx = np.array([idx_map["PVCL"], idx_map["PVCR"]], dtype=np.int32)
     cord_bd_idx = np.array([i for i, n in enumerate(ids) if n.startswith(("DB", "VB", "DD", "VD"))], dtype=np.int32)
     head_osc_idx = np.array([i for i, n in enumerate(ids) if n.startswith(("RMD", "SMD"))], dtype=np.int32)
     smdv_idx = np.array([idx_map["SMDVL"], idx_map["SMDVR"]], dtype=np.int32)
@@ -291,10 +319,12 @@ def build_worm_static_assets(base_net: H31NetworkModel, *, medium: str = "liquid
         head_motor_mask=jnp.asarray(g["head_motor"].astype(np.float64), dtype=jnp.float64),
         avb_indices=jnp.asarray(avb_idx, dtype=jnp.int32),
         rib_indices=jnp.asarray(rib_idx, dtype=jnp.int32),
+        pvc_indices=jnp.asarray(pvc_idx, dtype=jnp.int32),
         cord_bd_indices=jnp.asarray(cord_bd_idx, dtype=jnp.int32),
         head_osc_indices=jnp.asarray(head_osc_idx, dtype=jnp.int32),
         smdv_indices=jnp.asarray(smdv_idx, dtype=jnp.int32),
         db_local_mask=jnp.asarray(db_local, dtype=jnp.float64),
+        proprio_curv_sign=curv_sign,
     )
 
 
@@ -396,7 +426,7 @@ def rollout_h31_worm(
     j_idx = jnp.arange(11, dtype=jnp.float64)
     body0 = body0._replace(joint_angles=0.05 * jnp.sin(2.0 * math.pi * j_idx / 11.0))
     sens0 = initial_embodied_sensory_state(body0, assets.body_params, world, s_cfg)
-    curv0 = body0.joint_angles / assets.body_params.mechanics.segment_length
+    curv0 = assets.proprio_curv_sign * body0.joint_angles / assets.body_params.mechanics.segment_length
     head0 = assets.sensory_maps.head_weights @ curv0 / s_cfg.curvature_reference_per_m
     state0 = H31WormState(brain0, body0, sens0, curv0, head0)
 
@@ -440,8 +470,8 @@ def rollout_h31_worm(
             s_cfg.inhibitory_reversal_mV * tonic_inh_awc
         )
 
-        # Lag-filtered Wen 2012 DB/VB anterior proprioception (separate DB & VB gains)
-        actual_curv = st.body.joint_angles / assets.body_params.mechanics.segment_length
+        # Lag-filtered DB/VB proprioception (separate DB & VB gains; proprio_curv_sign=-1.0 in boyle2012 mode)
+        actual_curv = assets.proprio_curv_sign * st.body.joint_angles / assets.body_params.mechanics.segment_length
         b_curv1 = st.b_curv_filt + b_alpha * (actual_curv - st.b_curv_filt)
         local_bend = (assets.sensory_maps.b_receptive_weights @ b_curv1) / s_cfg.curvature_reference_per_m
         b_act = jnp.maximum(jnp.tanh(assets.sensory_maps.b_dorsal_sign * local_bend), 0.0)

@@ -346,3 +346,61 @@ def test_avb_cpg_non_aliasing_wave_quad_and_compile():
         )(z0)
         assert np.isfinite(float(loss))
         assert "on_wquad" in m and "stop_rng" in m and "off_rng" in m
+
+
+def test_boyle2012_proprio_mode_adj_wquad_and_h12_compile():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_boyle_h12 import (
+        adjacent_quadrature_wave_fwd,
+        make_avb_pvc_h12_schedules,
+        make_boyle_init_z,
+        score_boyle_h12_jax,
+    )
+    from train_h31_swim_stage1b import make_neutral_world
+    from train_h31_tonic_rms_h12 import make_tonic_h12_worlds
+
+    # 1. Verify adjacent_quadrature_wave_fwd is positive across 0.7..1.6 waves/BL and negative for backward waves
+    sample_dt = 0.02
+    t = jnp.arange(200, dtype=jnp.float64) * sample_dt
+    j_pos = jnp.linspace(0.0, 1.0, 11)
+    for freq, waves in ((1.3, 0.8), (1.3, 1.4), (2.4, 1.1)):
+        fwd = 0.35 * jnp.sin(2.0 * np.pi * (freq * t[:, None] + waves * j_pos[None, :]))
+        bwd = 0.35 * jnp.sin(2.0 * np.pi * (freq * t[:, None] - waves * j_pos[None, :]))
+        assert float(adjacent_quadrature_wave_fwd(fwd, 0, 200, sample_dt)) > 0.65
+        assert float(adjacent_quadrature_wave_fwd(bwd, 0, 200, sample_dt)) < -0.65
+
+    # 2. Verify boyle2012 vs legacy proprio_mode assets & fast JAX compile for both command and sensory
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast_leg = build_worm_static_assets(base_net, medium="agar", proprio_mode="legacy")
+    ast_boy = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    assert ast_leg.proprio_curv_sign == 1.0 and ast_boy.proprio_curv_sign == -1.0
+    assert ast_boy.pvc_indices.shape == (2,)
+    assert not np.allclose(np.asarray(ast_leg.sensory_maps.b_receptive_weights), np.asarray(ast_boy.sensory_maps.b_receptive_weights))
+
+    priors = circuit_priors()
+    z_cmd = jnp.asarray(make_boyle_init_z(priors, control_mode="command"), dtype=jnp.float64)
+    z_sen = jnp.asarray(make_boyle_init_z(priors, control_mode="sensory"), dtype=jnp.float64)
+    assert z_cmd.shape == (63,) and np.all(np.abs(np.asarray(z_cmd)) <= 3.21)
+
+    wn = make_neutral_world()
+    sa, sb = make_avb_pvc_h12_schedules(ast_boy, n_chunks_a=80, n_chunks_b=25, sample_dt=0.20)
+    l_cmd, m_cmd = jax.jit(
+        lambda z: score_boyle_h12_jax(
+            z, ast_boy, priors, wn, wn, sa, sb,
+            medium="agar", dt_s=0.04, n_steps_a=400, n_steps_b=125, brain_substeps=5, stride=5,
+        )
+    )(z_cmd)
+    assert np.isfinite(float(l_cmd)) and "swim1_wquad" in m_cmd
+
+    wa, wb = make_tonic_h12_worlds()
+    l_sen, m_sen = jax.jit(
+        lambda z: score_boyle_h12_jax(
+            z, ast_boy, priors, wa, wb, None, None,
+            medium="agar", chemo_tonic_min=0.50, dt_s=0.04, n_steps_a=400, n_steps_b=125, brain_substeps=5, stride=5,
+        )
+    )(z_sen)
+    assert np.isfinite(float(l_sen)) and "swim1b_fwd" in m_sen
