@@ -530,3 +530,47 @@ def test_h31_movie_rollout_parity_and_render_smoke(tmp_path):
     p_m2 = render_brain_and_body(tr, tmp_path / "m2.gif", fps=4, speed=0.5, dpi=50, t_end=0.8)
     for p in (p_ov, p_cp, p_m1, p_m2):
         assert p.exists() and p.stat().st_size > 1000
+
+
+
+def test_realistic_agar_bio_band_and_compile():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_boyle_h12 import make_boyle_init_z
+    from train_h31_realistic_agar import (
+        adjacent_quadrature_wave_band,
+        apply_realistic_agar_init,
+        make_bio_agar_h12_worlds,
+        score_realistic_agar_h12_jax,
+    )
+
+    # 1. Verify [0.35, 1.15] Hz adjacent quadrature wave detects 0.65 Hz forward vs backward waves
+    sample_dt = 0.02
+    t = jnp.arange(250, dtype=jnp.float64) * sample_dt
+    j_pos = jnp.linspace(0.0, 1.0, 11)
+    fwd = 0.50 * jnp.sin(2.0 * np.pi * (0.65 * t[:, None] + 1.2 * j_pos[None, :]))
+    bwd = 0.50 * jnp.sin(2.0 * np.pi * (0.65 * t[:, None] - 1.2 * j_pos[None, :]))
+    assert float(adjacent_quadrature_wave_band(fwd, 0, 250, sample_dt, 0.35, 1.15)) > 0.70
+    assert float(adjacent_quadrature_wave_band(bwd, 0, 250, sample_dt, 0.35, 1.15)) < -0.70
+
+    # 2. Verify smooth & head_active inits and fast JAX compile
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    priors = circuit_priors()
+    z_base = make_boyle_init_z(priors, control_mode="sensory")
+    z_sm = apply_realistic_agar_init(z_base, priors, mode="smooth")
+    z_ha = apply_realistic_agar_init(z_base, priors, mode="head_active")
+    assert z_sm.shape == (63,) and z_ha.shape == (63,)
+    assert not np.allclose(z_sm, z_ha)
+
+    wa, wb = make_bio_agar_h12_worlds()
+    loss, m = jax.jit(
+        lambda z: score_realistic_agar_h12_jax(
+            z, ast, priors, wa, wb,
+            chemo_tonic_min=0.50, dt_s=0.04, n_steps_a=450, n_steps_b=250, brain_substeps=5, stride=5,
+        )
+    )(jnp.asarray(z_sm, dtype=jnp.float64))
+    assert np.isfinite(float(loss)) and "swim1_head_brms" in m and "swim1_peak_f" in m
