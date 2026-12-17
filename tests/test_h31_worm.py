@@ -455,3 +455,78 @@ def test_chemo_bridge_init_freeze_motor_and_10s_nocue():
         )
     )(jnp.asarray(z_bridge, dtype=jnp.float64))
     assert np.isfinite(float(l_10s)) and np.isfinite(float(m_10s["nocue_rng"]))
+
+
+
+def test_h31_movie_rollout_parity_and_render_smoke(tmp_path):
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import (
+        build_worm_static_assets,
+        circuit_priors,
+        decode_circuit_z,
+        rollout_h31_worm,
+    )
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from r_elegans.model import load_builtin_model
+    from render_h31_movies import (
+        compute_forward_speed,
+        render_behavior_cinema,
+        render_brain_and_body,
+        render_overview_png,
+        rollout_h31_full_trace,
+    )
+    from scripts import render_neurons as rn
+    from train_h31_boyle_h12 import make_boyle_init_z
+    from train_h31_stage2_control import make_sensory_h12_worlds
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    priors = circuit_priors()
+    vals = decode_circuit_z(jnp.asarray(make_boyle_init_z(priors, control_mode="sensory"), dtype=jnp.float64), priors)
+    wa, _ = make_sensory_h12_worlds(varied=False)
+
+    # 1. Bit-for-bit parity with rollout_h31_worm
+    ang_ref, pos_ref, head_ref = jax.jit(
+        lambda v: rollout_h31_worm(
+            v, ast, wa, dt_s=0.02, n_steps=50, brain_substeps=5, stride=5, chemo_tonic_min=0.50,
+        )
+    )(vals)
+    tr_raw = rollout_h31_full_trace(
+        vals, ast, wa, dt_s=0.02, n_steps=50, brain_substeps=5, stride=5, chemo_tonic_min=0.50,
+    )
+    assert np.max(np.abs(np.asarray(ang_ref) - tr_raw["angles"])) < 1e-12
+    assert np.max(np.abs(np.asarray(pos_ref) - tr_raw["position"])) < 1e-12
+    assert np.max(np.abs(np.asarray(head_ref) - tr_raw["heading"])) < 1e-12
+    assert tr_raw["voltage"].shape == (10, 302) and tr_raw["indicator"].shape == (10, 302)
+
+    # 2. Smoke-test overview PNG, 302-neuron carpet PNG, behavior cinema GIF, and brain-and-body GIF
+    sample_dt = 0.10
+    spd, cum_bl = compute_forward_speed(tr_raw["position"], tr_raw["heading"], sample_dt, win_s=0.2)
+    tr = {
+        **tr_raw,
+        "angles_full": tr_raw["angles"].astype(np.float32),
+        "h_rmdr": np.zeros(len(tr_raw["t"]), dtype=np.float32),
+        "fwd_speed_bl_s": spd.astype(np.float32),
+        "cum_fwd_bl": cum_bl.astype(np.float32),
+        "ids": list(load_builtin_model().neuron_ids),
+        "meta": {
+            "schema": 2,
+            "id": "smoke",
+            "case": "nominal",
+            "control_mode": "sensory",
+            "medium": "agar",
+            "proprio_mode": "boyle2012",
+            "dt": sample_dt,
+            "events": [[0.2, 0.6, "start"], [0.6, 0.9, "stop"]],
+            "cue_labels": {"start": "5 uM Diacetyl", "stop": "100 mM NaCl"},
+            "metrics": {"control_passed": True, "on": [], "off": []},
+        },
+    }
+    p_ov = render_overview_png(tr, tr, tmp_path / "ov.png", tr_sb=tr)
+    p_cp = rn.carpet(tr, tmp_path / "carpet.png")
+    p_m1 = render_behavior_cinema([tr, tr], ["A", "B"], tmp_path / "m1.gif", fps=4, speed=0.5, dpi=50, t_end=0.8)
+    p_m2 = render_brain_and_body(tr, tmp_path / "m2.gif", fps=4, speed=0.5, dpi=50, t_end=0.8)
+    for p in (p_ov, p_cp, p_m1, p_m2):
+        assert p.exists() and p.stat().st_size > 1000
