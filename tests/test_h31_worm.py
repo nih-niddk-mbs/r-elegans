@@ -616,3 +616,18 @@ def test_bidir_a_proprio_parity_and_liquid_init():
         )
     )(jnp.asarray(z_b67, dtype=jnp.float64))
     assert np.isfinite(float(loss)) and "rev_wquad" in m and "rev_fwd" in m
+
+    # 2. Regression check: validator-style JIT wrapper works for distinct n_steps without ConcretizationTypeError
+    import validate_h31_bidir_agar as vb
+    assert hasattr(vb, "validate_bidir_agar")
+    vals67 = decode_circuit_z(jnp.asarray(z_b67, dtype=jnp.float64), p67)
+    def _vrun(v, n_st: int, sc):
+        return jax.jit(
+            lambda vv, ss: rollout_h31_worm(
+                vv, ast, wn, dt_s=0.04, n_steps=n_st, brain_substeps=5,
+                injected_schedule_pA=ss, enable_a_proprio=True, stride=5, return_diagnostics=True,
+            )
+        )(v, sc)
+    a1 = _vrun(vals67, 50, sa[:10])[0]
+    a2 = _vrun(vals67, 25, sb[:5])[0]
+    assert a1.shape == (10, 11) and a2.shape == (5, 11)

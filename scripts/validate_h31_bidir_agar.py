@@ -93,12 +93,13 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
         n_chunks_a=n_steps_30 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="varied_30s",
     )
 
-    @jax.jit
-    def _run(v, n_st, sc):
-        return rollout_h31_worm(
-            v, assets, wn, dt_s=dt_s, n_steps=n_st, brain_substeps=substeps,
-            injected_schedule_pA=sc, enable_a_proprio=True, stride=stride, return_diagnostics=True,
-        )
+    def _run(v, n_st: int, sc):
+        return jax.jit(
+            lambda vv, ss: rollout_h31_worm(
+                vv, assets, wn, dt_s=dt_s, n_steps=n_st, brain_substeps=substeps,
+                injected_schedule_pA=ss, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+            )
+        )(v, sc)
 
     wm = lambda a, p, h, c, hv, dv, s0, s1: _fmt(
         window_bio_agar_metrics(a, p, h, c, hv, dv, ix(s0), ix(s1), sample_dt, f_lo=f_lo, f_hi=f_hi)
