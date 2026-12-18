@@ -18,6 +18,7 @@ from ablate_core_h31 import sample_from_fit
 from r_elegans.body.h31_worm import (
     build_worm_static_assets,
     circuit_priors,
+    circuit_priors_chemotaxis,
     decode_circuit_z,
     rollout_h31_worm,
 )
@@ -70,6 +71,9 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     substeps = int(cfg_r["brain_substeps"])
     stride = int(cfg_r["stride"])
     n_tr = int(cfg_r["train_n_steps"])
+    n_tr_z = int(cfg_r.get("train_n_steps_zero", 1500))
+    enable_ria = bool(d.get("enable_ria_compartments", False))
+    has_zero = "train_n_steps_zero" in cfg_r
     tonic_min = float(d.get("chemo_tonic_min", 0.15))
     src_x, src_y = float(arena["src_x_mm"]), float(arena["src_y_mm"])
     peak_um, width_mm = float(arena["peak_um"]), float(arena["width_mm"])
@@ -79,17 +83,18 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     sample = sample_from_fit(d_core, int(d.get("core_index", 0)))
     base_net, _ = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
-    priors = circuit_priors()
+    priors = circuit_priors_chemotaxis() if enable_ria else circuit_priors()
     vals = decode_circuit_z(z, priors)
     vals_np = np.asarray(vals)
 
     # 1. Exact reproduction
-    wl, wr, wf = make_chemotaxis_worlds(src_x, src_y, peak_um, width_mm)
+    wl, wr, wf, wz = make_chemotaxis_worlds(src_x, src_y, peak_um, width_mm)
     repro_loss, _ = jax.jit(
         lambda zv: score_chemotaxis_2d_jax(
-            zv, assets, priors, wl, wr, wf,
+            zv, assets, priors, wl, wr, wf, wz if has_zero else None,
             src_x_mm=src_x, src_y_mm=src_y, chemo_tonic_min=tonic_min,
-            dt_s=dt_s, n_steps=n_tr, brain_substeps=substeps, stride=stride,
+            enable_ria_compartments=enable_ria,
+            dt_s=dt_s, n_steps=n_tr, n_steps_zero=n_tr_z, brain_substeps=substeps, stride=stride,
         )
     )(z)
     repro_diff = abs(float(repro_loss) - float(cand["loss"]))
@@ -98,6 +103,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
         return jax.jit(
             lambda vv, ww: rollout_h31_worm(
                 vv, assets, ww, dt_s=dt, n_steps=n_st, brain_substeps=substeps,
+                enable_ria_compartments=enable_ria,
                 stride=st, return_diagnostics=True, chemo_tonic_min=tonic_min, **kw,
             )
         )(v, w)
@@ -141,11 +147,14 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
 
     # 4. Mechanistic controls on LEFT & RIGHT
     ctrls = {}
-    for name, kw in (
+    ctrl_specs = [
         ("zero_chemical", {"zero_chemical": True}),
         ("held_voltage", {"hold_voltage": True}),
         ("zero_smd_proprio", {"zero_smd_proprio": True}),
-    ):
+    ]
+    if enable_ria:
+        ctrl_specs.append(("zero_ria_compartments", {"zero_ria_compartments": True}))
+    for name, kw in ctrl_specs:
         axl, pxl, hxl, cxl, hvxl, dvxl = _run(vals, wl, n_15, **kw)
         axr, pxr, hxr, cxr, hvxr, dvxr = _run(vals, wr, n_15, **kw)
         ctrls[name] = {
@@ -187,6 +196,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
 
     return {
         "file": path,
+        "enable_ria_compartments": enable_ria,
         "init_from": d.get("init_from"),
         "core_fit": d["core_fit"],
         "generations_done": d["generations_done"],

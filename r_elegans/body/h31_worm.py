@@ -177,6 +177,18 @@ def circuit_priors_bidir() -> list[Prior]:
     return out
 
 
+def circuit_priors_chemotaxis() -> list[Prior]:
+    """66 structured circuit priors: base 63 + 3 opt-in Hendricks 2012 RIA nrD/nrV axonal compartment steering params."""
+
+    out = list(circuit_priors())
+    out.extend([
+        Prior("ria_steer_gain_nS", "normal", 0.0, 2.5, 4),     # idx 63 (signed RIA nrD/nrV -> SMD/RMD conductance)
+        Prior("ria_tau_s", "lognormal", 0.60, 0.5, 3),         # idx 64 (slow RIA baseline adaptation time constant)
+        Prior("ria_gate_slope", "lognormal", 3.0, 0.5, 3),     # idx 65 (nrD/nrV head-bend gating sharpness)
+    ])
+    return out
+
+
 class WormStaticAssets(NamedTuple):
     """Precomputed static masks and body/NMJ arrays for fast GPU-batched rollouts."""
 
@@ -207,6 +219,9 @@ class WormStaticAssets(NamedTuple):
     a_receptive_weights: Array  # (21, 11) White 1986 anterior-shifted stretch fields (centers + 0.16 BL)
     da_local_mask: Array  # (21,) 1 for DA01..09, 0 for VA01..12
     va_neuron_mask: Array  # (302,) 1 for VA01..12
+    ria_indices: Array  # (2,) RIAL, RIAR
+    head_dorsal_indices: Array  # (4,) SMDDL, SMDDR, RMDDL, RMDDR
+    head_ventral_indices: Array  # (4,) SMDVL, SMDVR, RMDVL, RMDVR
     proprio_curv_sign: float  # +1.0 legacy; -1.0 boyle2012 (dorsal contraction -> negative joint_angles)
 
 
@@ -335,6 +350,9 @@ def build_worm_static_assets(
     a_dorsal = np.array([1.0] * 9 + [-1.0] * 12, dtype=np.float64)
     da_local = np.array([1.0] * 9 + [0.0] * 12, dtype=np.float64)
     va_mask = np.array([n.startswith("VA") for n in ids], dtype=np.float64)
+    ria_idx = np.array([idx_map["RIAL"], idx_map["RIAR"]], dtype=np.int32)
+    head_d_idx = np.array([idx_map[n] for n in ("SMDDL", "SMDDR", "RMDDL", "RMDDR")], dtype=np.int32)
+    head_v_idx = np.array([idx_map[n] for n in ("SMDVL", "SMDVR", "RMDVL", "RMDVR")], dtype=np.int32)
 
     return WormStaticAssets(
         base_net=base_net,
@@ -364,6 +382,9 @@ def build_worm_static_assets(
         a_receptive_weights=jnp.asarray(w_ant, dtype=jnp.float64),
         da_local_mask=jnp.asarray(da_local, dtype=jnp.float64),
         va_neuron_mask=jnp.asarray(va_mask, dtype=jnp.float64),
+        ria_indices=jnp.asarray(ria_idx, dtype=jnp.int32),
+        head_dorsal_indices=jnp.asarray(head_d_idx, dtype=jnp.int32),
+        head_ventral_indices=jnp.asarray(head_v_idx, dtype=jnp.int32),
         proprio_curv_sign=curv_sign,
     )
 
@@ -440,6 +461,8 @@ def rollout_h31_worm(
     zero_b_proprio: bool = False,
     enable_a_proprio: bool = False,
     zero_a_proprio: bool = False,
+    enable_ria_compartments: bool = False,
+    zero_ria_compartments: bool = False,
     stride: int = 5,
     return_diagnostics: bool = False,
     chemo_tonic_min: float = 0.0,
@@ -466,6 +489,16 @@ def rollout_h31_worm(
         a_alpha = 1.0
         a_gains_21 = jnp.zeros((21,), dtype=jnp.float64)
 
+    if enable_ria_compartments:
+        ria_gain = jnp.where(zero_ria_compartments, 0.0, vals[63])
+        ria_tau_s = jnp.clip(vals[64], 0.05, 4.0)
+        ria_alpha = -jnp.expm1(-dt_s / ria_tau_s)
+        ria_slope = jnp.clip(vals[65], 0.2, 20.0)
+    else:
+        ria_gain = 0.0
+        ria_alpha = 1.0
+        ria_slope = 3.0
+
     # Zero out b_bend/smdd inside EmbodiedSensoryConfig so we apply our lag-filtered opposing SMDD/SMDV + D/V DB/VB cleanly
     s_cfg = EmbodiedSensoryConfig(
         chemical_gain_nS=1.0,
@@ -482,6 +515,7 @@ def rollout_h31_worm(
     curv0 = assets.proprio_curv_sign * body0.joint_angles / assets.body_params.mechanics.segment_length
     head0 = assets.sensory_maps.head_weights @ curv0 / s_cfg.curvature_reference_per_m
     state0 = H31WormState(brain0, body0, sens0, curv0, head0)
+    ria_slow0 = jnp.mean(brain0.voltage_mV[assets.ria_indices])
 
     eff_nmj_w = assets.nmj_weights * nmj_gain[None, :]
     nmj_denom = jnp.maximum(eff_nmj_w.sum(axis=1), 1.0)
@@ -498,7 +532,7 @@ def rollout_h31_worm(
     occ0 = sens0.receptor
 
     def _one_step(carry, i_ext_step):
-        st, a_curv_f = carry
+        st, a_curv_f, ria_slow = carry
         sens1, mem, _ = transduce_sensory_signals(
             st.sensory,
             st.body,
@@ -546,6 +580,26 @@ def rollout_h31_worm(
         smdv_g = smdv_g_nS * jnp.maximum(jnp.tanh(smd_head1), 0.0)
         mem_g = mem_g.at[assets.sensory_maps.smdd_indices].add(smdd_g)
         mem_g = mem_g.at[assets.smdv_indices].add(smdv_g)
+
+        if enable_ria_compartments:
+            # Hendricks et al. (2012, Nature) RIA dorsal (nrD) & ventral (nrV) axonal compartment integration:
+            # strictly causal from 302-neuron somatic V_RIA(t) x local head bend -> SMDD/RMDD vs SMDV/RMDV.
+            ria_v = jnp.mean(st.brain.voltage_mV[assets.ria_indices])
+            ria_slow1 = ria_slow + ria_alpha * (ria_v - ria_slow)
+            ria_sig = ria_gain * jnp.tanh((ria_v - ria_slow1) / 2.0)
+            nr_d = jax.nn.sigmoid(ria_slope * smd_head1)
+            nr_v = jax.nn.sigmoid(-ria_slope * smd_head1)
+            exc_s = jnp.maximum(ria_sig, 0.0)
+            inh_s = jnp.maximum(-ria_sig, 0.0)
+            g_d_exc, g_v_exc = exc_s * nr_d, exc_s * nr_v
+            g_d_inh, g_v_inh = inh_s * nr_d, inh_s * nr_v
+            mem_g = mem_g.at[assets.head_dorsal_indices].add(g_d_exc + g_d_inh)
+            mem_g = mem_g.at[assets.head_ventral_indices].add(g_v_exc + g_v_inh)
+            mem_wr = mem_wr.at[assets.head_dorsal_indices].add(s_cfg.inhibitory_reversal_mV * g_d_inh)
+            mem_wr = mem_wr.at[assets.head_ventral_indices].add(s_cfg.inhibitory_reversal_mV * g_v_inh)
+        else:
+            ria_slow1 = ria_slow
+
         mem = mem._replace(conductance_nS=mem_g, weighted_reversal_pA=mem_wr)
 
         brain1 = (
@@ -567,7 +621,7 @@ def rollout_h31_worm(
         dorsal, ventral = project_muscles_to_joints(muscles, assets.muscle_projection)
         body1 = muscle_body_step(st.body, assets.body_params, dorsal, ventral, dt_s)
         dv_cmd = dorsal - ventral
-        return (H31WormState(brain1, body1, sens1, b_curv1, smd_head1), a_curv1), dv_cmd
+        return (H31WormState(brain1, body1, sens1, b_curv1, smd_head1), a_curv1, ria_slow1), dv_cmd
 
     n_chunks = n_steps // stride
     if injected_schedule_pA is not None:
@@ -589,7 +643,9 @@ def rollout_h31_worm(
             dv_seq[-1],
         )
 
-    _, (angles, pos, head, cord_v, head_v, dv_cmd) = jax.lax.scan(_chunk, (state0, curv0), chunk_currents, length=n_chunks)
+    _, (angles, pos, head, cord_v, head_v, dv_cmd) = jax.lax.scan(
+        _chunk, (state0, curv0, ria_slow0), chunk_currents, length=n_chunks
+    )
     if return_diagnostics:
         return angles, pos, head, cord_v, head_v, dv_cmd
     return angles, pos, head

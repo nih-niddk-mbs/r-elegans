@@ -670,25 +670,41 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     z_from_rev = make_bidir_init_z(p67, parent_z=z_rev, mode="bidir")
     assert z_from_rev.shape == (67,) and np.allclose(z_from_rev[63:], z_rev[63:])
 
-    # 2. Pure 0 pA 2D spatial chemotaxis (ChemicalWorld LEFT/RIGHT/FLAT) + ChemicalBathSchedule H1.2 parity
-    z_s = apply_chemo_steer_init(make_boyle_init_z(p63, control_mode="sensory"), p63)
-    wl, wr, wf = make_chemotaxis_worlds()
+    # 2. Pure 0 pA 2D spatial chemotaxis (66-param Hendricks 2012 RIA nrD/nrV + NO-ODOR control + ChemicalBathSchedule parity)
+    from r_elegans.body.h31_worm import circuit_priors_chemotaxis
+    p66 = circuit_priors_chemotaxis()
+    assert len(p66) == 66 and ast.ria_indices.shape == (2,)
+    z_s = apply_chemo_steer_init(make_boyle_init_z(p63, control_mode="sensory"), p66, enable_ria=True)
+    wl, wr, wf, wz = make_chemotaxis_worlds()
     l_c, m_c = jax.jit(
         lambda z: score_chemotaxis_2d_jax(
-            z, ast, p63, wl, wr, wf, dt_s=0.04, n_steps=375, brain_substeps=5, stride=5
+            z, ast, p66, wl, wr, wf, wz, enable_ria_compartments=True,
+            dt_s=0.04, n_steps=375, n_steps_zero=150, brain_substeps=5, stride=5,
         )
     )(jnp.asarray(z_s, dtype=jnp.float64))
-    assert np.isfinite(float(l_c)) and "ci_L" in m_c and "lat_sep_mm" in m_c
+    assert np.isfinite(float(l_c)) and "ci_L" in m_c and "lat_sep_mm" in m_c and "zero_rng" in m_c
 
-    # Verify validator _arena_summary works on ChemicalWorld and rollout works on ChemicalBathSchedule
-    vals63 = decode_circuit_z(jnp.asarray(z_s, dtype=jnp.float64), p63)
+    # Verify validator _arena_summary works with RIA compartments + zero_ria_compartments and ChemicalBathSchedule
+    vals66 = decode_circuit_z(jnp.asarray(z_s, dtype=jnp.float64), p66)
     res_w = jax.jit(
-        lambda v, w: rollout_h31_worm(v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5, stride=5, return_diagnostics=True)
-    )(vals63, wl)
+        lambda v, w: rollout_h31_worm(
+            v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5,
+            enable_ria_compartments=True, stride=5, return_diagnostics=True,
+        )
+    )(vals66, wl)
+    res_z = jax.jit(
+        lambda v, w: rollout_h31_worm(
+            v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5,
+            enable_ria_compartments=True, zero_ria_compartments=True, stride=5, return_diagnostics=True,
+        )
+    )(vals66, wl)
     summ = vc._arena_summary(*res_w, 1.8, 1.4, 0.20)
-    assert "ci_end" in summ and np.isfinite(summ["end_x_mm"])
+    assert "ci_end" in summ and np.isfinite(summ["end_x_mm"]) and res_z[0].shape == (20, 11)
     wa_h12, _ = make_sensory_h12_worlds()
     res_b = jax.jit(
-        lambda v, w: rollout_h31_worm(v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5, stride=5, return_diagnostics=True)
-    )(vals63, wa_h12)
+        lambda v, w: rollout_h31_worm(
+            v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5,
+            enable_ria_compartments=True, stride=5, return_diagnostics=True,
+        )
+    )(vals66, wa_h12)
     assert res_b[0].shape == (20, 11)

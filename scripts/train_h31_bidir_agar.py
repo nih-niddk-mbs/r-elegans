@@ -99,13 +99,15 @@ def make_bidir_init_z(priors_67, parent_z: np.ndarray | None = None, *, mode: st
     else:
         z[:63] = make_boyle_init_z(priors_67[:63], control_mode="command", medium="agar")
 
-    # Exact Boyle-2012 mirror for A-class backward CPG (tau=0.04s, moderate gap_AVA_A + chem_AVA_to_A so 0 pA rest stays quiet)
-    _set("gap_AVA_A", 12.0)
-    _set("chem_AVA_to_A", 2.0)
+    # Exact Boyle-2012 mirror for A-class backward CPG: AVA rests at -30.3 mV vs DA/VA -63.3 mV in CORE-seed1,
+    # so gap_AVA_A MUST be low (0.08) to prevent 0 pA rest leak, while chemical chem_AVA_to_A (10.0) with
+    # rel_off_AVA_RIM = +20 mV (rel_thr = -10.3 mV) gives 0 release at rest and 100% drive under AVA = +20 pA!
+    _set("gap_AVA_A", 0.08)
+    _set("chem_AVA_to_A", 10.0)
     _set("chem_A_to_D", 5.0)
     _set("chem_D_to_A", 5.0)
     _set("gap_A_A", 0.08)
-    _set("rel_off_AVA_RIM", 24.0)
+    _set("rel_off_AVA_RIM", 20.0)
     _set("rel_off_cord_A", 20.0)
     _set("nmj_gain_A", 7.5)
     _set("nmj_gain_VA_scale", 0.55)

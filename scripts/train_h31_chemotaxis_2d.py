@@ -39,6 +39,7 @@ from r_elegans.body.h31_worm import (
     WormStaticAssets,
     build_worm_static_assets,
     circuit_priors,
+    circuit_priors_chemotaxis,
     decode_circuit_z,
     rollout_h31_worm,
 )
@@ -72,23 +73,30 @@ def make_chemotaxis_worlds(
     y_mm: float = 1.4,
     peak_um: float = 4.0,
     width_mm: float = 1.6,
-) -> tuple[ChemicalWorld, ChemicalWorld, ChemicalWorld]:
-    """Paired LEFT (+y), RIGHT (-y), and zero-gradient FLAT uniform diacetyl worlds."""
+) -> tuple[ChemicalWorld, ChemicalWorld, ChemicalWorld, ChemicalWorld]:
+    """Paired LEFT (+y), RIGHT (-y), zero-gradient FLAT uniform diacetyl, and NO-ODOR quiet control worlds."""
 
     w_left = make_2d_diacetyl_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm)
     w_right = make_2d_diacetyl_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm)
     w_flat = make_2d_diacetyl_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0)
-    return w_left, w_right, w_flat
+    w_zero = make_2d_diacetyl_plume(0.0, 0.0, peak_um=0.0, width_mm=1000.0)
+    return w_left, w_right, w_flat, w_zero
 
 
-def apply_chemo_steer_init(z_parent: np.ndarray, priors) -> np.ndarray:
-    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA/AIZ->SMD head steering."""
+def apply_chemo_steer_init(z_parent: np.ndarray, priors, *, enable_ria: bool = False) -> np.ndarray:
+    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA nrD/nrV steering."""
 
     idx = {p.name: i for i, p in enumerate(priors)}
-    z = np.array(z_parent, dtype=np.float64, copy=True)
+    z = np.zeros(len(priors), dtype=np.float64)
+    n_copy = min(len(z_parent), len(priors))
+    z[:n_copy] = np.asarray(z_parent[:n_copy], dtype=np.float64)
     # Unlock strong phasic dC/dt (chemo_tonic_logit < 0) and inter->head (AIY/AIZ/RIA->SMD/RMD) coupling
     z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -0.8)
     z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
+    if enable_ria and "ria_steer_gain_nS" in idx:
+        z[idx["ria_steer_gain_nS"]] = 1.0  # +2.5 nS initial RIA nrD/nrV coupling (floats freely over [-8.75, +8.75] nS)
+        z[idx["ria_tau_s"]] = 0.0
+        z[idx["ria_gate_slope"]] = 0.0
     return np.clip(z, -3.45, 3.45)
 
 
@@ -99,29 +107,51 @@ def score_chemotaxis_2d_jax(
     w_left: ChemicalWorld,
     w_right: ChemicalWorld,
     w_flat: ChemicalWorld,
+    w_zero: ChemicalWorld | None = None,
     *,
     src_x_mm: float = 1.8,
     src_y_mm: float = 1.4,
     chemo_tonic_min: float = 0.15,
+    enable_ria_compartments: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 3750,
+    n_steps_zero: int = 1500,
     brain_substeps: int = 20,
     stride: int = 5,
 ):
-    """Score one z [63] on paired LEFT (+y), RIGHT (-y), and FLAT 2D diacetyl arenas (0 pA injected)."""
+    """Score one z [63 or 66] on paired LEFT (+y), RIGHT (-y), FLAT, and optional NO-ODOR 2D arenas (0 pA injected)."""
 
     vals = decode_circuit_z(z, priors)
     sample_dt = dt_s * stride
 
-    def _roll(w):
+    def _roll(w, n_st=n_steps):
         return rollout_h31_worm(
-            vals, assets, w, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps,
+            vals, assets, w, dt_s=dt_s, n_steps=n_st, brain_substeps=brain_substeps,
+            enable_ria_compartments=enable_ria_compartments,
             stride=stride, return_diagnostics=True, chemo_tonic_min=chemo_tonic_min,
         )
 
     a_l, p_l, h_l, c_l, hv_l, dv_l = _roll(w_left)
     a_r, p_r, h_r, c_r, hv_r, dv_r = _roll(w_right)
     a_f, p_f, h_f, c_f, hv_f, dv_f = _roll(w_flat)
+
+    # Quiet no-odor control (prevents autonomous crawling cheat under zero_chemical)
+    if w_zero is not None:
+        a_z, p_z, h_z, c_z, hv_z, dv_z = _roll(w_zero, n_st=n_steps_zero)
+        m_z = window_bio_agar_metrics(
+            a_z, p_z, h_z, c_z, hv_z, dv_z, int(round(1.0 / sample_dt)), int(a_z.shape[0]), sample_dt, f_lo=0.35, f_hi=1.40
+        )
+        zero_rng = m_z["max_rng"]
+        r_over = jnp.maximum(0.0, zero_rng - 0.008)
+        zero_loss = (
+            45.0 * jnp.tanh(((r_over / 0.03) ** 2) / 10.0)
+            + 65.0 * jnp.tanh(jnp.maximum(0.0, zero_rng - 0.02) / 0.25)
+        )
+        quiet_gate = 0.25 + 0.75 * jnp.exp(-jnp.maximum(0.0, zero_rng - 0.02) / 0.12)
+    else:
+        zero_rng = jnp.asarray(0.0, dtype=jnp.float64)
+        zero_loss = jnp.asarray(0.0, dtype=jnp.float64)
+        quiet_gate = jnp.asarray(1.0, dtype=jnp.float64)
 
     # Positions in mm (body length = 1.0 mm)
     pm_l = p_l * 1e3
@@ -177,9 +207,9 @@ def score_chemotaxis_2d_jax(
     steer_loss = (
         18.0 * (jnp.maximum(0.0, 1.0 - lat_l) ** 2 + jnp.maximum(0.0, 1.0 - lat_r) ** 2)
         + 24.0 * jnp.maximum(0.0, 0.90 - lat_min) ** 2
-        - 16.0 * jnp.minimum(lat_sep, 3.2)
-        - 14.0 * (hd_l + hd_r)
-        - 12.0 * hd_min
+        - 16.0 * quiet_gate * jnp.minimum(lat_sep, 3.2)
+        - 14.0 * quiet_gate * (hd_l + hd_r)
+        - 12.0 * quiet_gate * hd_min
     )
     flat_loss = (
         16.0 * (jnp.maximum(0.0, flat_abs_y - 0.15) / 0.35) ** 2
@@ -194,7 +224,7 @@ def score_chemotaxis_2d_jax(
         + 5.0 * (jnp.maximum(0.0, 0.55 - m_f["band_frac"]) / 0.25) ** 2
     )
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
-    total = dist_loss + steer_loss + flat_loss + gait_loss + prior_pen
+    total = zero_loss + dist_loss + steer_loss + flat_loss + gait_loss + prior_pen
 
     finite_ok = (
         jnp.isfinite(total)
@@ -206,6 +236,7 @@ def score_chemotaxis_2d_jax(
 
     passed = (
         finite_ok
+        & (zero_rng < 0.03)
         & (ci_end_l >= 0.45)
         & (ci_end_r >= 0.45)
         & (lat_l >= 0.45)
@@ -218,6 +249,7 @@ def score_chemotaxis_2d_jax(
     out = {
         "loss": total,
         "passed": passed.astype(jnp.float64),
+        "zero_rng": zero_rng,
         "ci_L": ci_end_l,
         "ci_R": ci_end_r,
         "ci_best_L": ci_best_l,
@@ -244,6 +276,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--init-from", required=True, help="Qualified pure-chemosensory agar crawler (e.g. R2-head_active)")
     ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
+    ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
     ap.add_argument("--src-x-mm", type=float, default=1.8)
@@ -253,11 +286,12 @@ def main() -> None:
     ap.add_argument("--chemo-tonic-min", type=float, default=0.15)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--gens", type=int, default=20000)
-    ap.add_argument("--train-seconds", type=float, default=14400.0)
+    ap.add_argument("--train-seconds", type=float, default=10800.0)
     ap.add_argument("--sigma0", type=float, default=0.45)
-    ap.add_argument("--seed", type=int, default=132)
+    ap.add_argument("--seed", type=int, default=142)
     ap.add_argument("--dt-s", type=float, default=0.004)
     ap.add_argument("--n-steps", type=int, default=3750)
+    ap.add_argument("--n-steps-zero", type=int, default=1500)
     ap.add_argument("--brain-substeps", type=int, default=20)
     ap.add_argument("--stride", type=int, default=5)
     ap.add_argument("--keep", type=int, default=50)
@@ -265,10 +299,14 @@ def main() -> None:
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
-    priors = circuit_priors()
+    priors = circuit_priors_chemotaxis() if a.ria_compartments else circuit_priors()
     d_init = json.load(open(a.init_from))
-    z_parent = np.asarray(d_init["candidates"][0]["z"][:63], dtype=np.float64)
-    x0 = apply_chemo_steer_init(z_parent, priors) if a.init_mode == "chemo_steer" else z_parent.copy()
+    z_parent = np.asarray(d_init["candidates"][0]["z"], dtype=np.float64)
+    x0 = (
+        apply_chemo_steer_init(z_parent, priors, enable_ria=a.ria_compartments)
+        if a.init_mode == "chemo_steer"
+        else np.pad(z_parent[:63], (0, len(priors) - 63))
+    )
     core_fit = a.core_fit or d_init["core_fit"]
     core_index = int(d_init.get("core_index", a.core_index))
 
@@ -276,12 +314,13 @@ def main() -> None:
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
-    w_left, w_right, w_flat = make_chemotaxis_worlds(a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm)
+    w_left, w_right, w_flat, w_zero = make_chemotaxis_worlds(a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm)
 
     print(
-        f"2D Spatial Chemotaxis trainer (0 pA) | init={a.init_mode}({os.path.basename(a.init_from)}) | "
+        f"2D Spatial Chemotaxis trainer (0 pA) | ria_compartments={a.ria_compartments} | "
+        f"init={a.init_mode}({os.path.basename(a.init_from)}) | "
         f"plume=(+{a.src_x_mm},+/-{a.src_y_mm})mm peak={a.peak_um}uM w={a.width_mm}mm | tonic_min={a.chemo_tonic_min} | "
-        f"63/63 free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps} train_s={a.train_seconds:.0f}",
+        f"{len(priors)}/{len(priors)} free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps}+{a.n_steps_zero} train_s={a.train_seconds:.0f}",
         flush=True,
     )
 
@@ -289,9 +328,11 @@ def main() -> None:
     def eval_batch(z_batch: jnp.ndarray):
         return jax.vmap(
             lambda z: score_chemotaxis_2d_jax(
-                z, assets, priors, w_left, w_right, w_flat,
+                z, assets, priors, w_left, w_right, w_flat, w_zero,
                 src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
-                chemo_tonic_min=a.chemo_tonic_min, dt_s=a.dt_s, n_steps=a.n_steps,
+                chemo_tonic_min=a.chemo_tonic_min,
+                enable_ria_compartments=a.ria_compartments,
+                dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
         )(z_batch)
@@ -301,7 +342,7 @@ def main() -> None:
     l0_b, m0_b = eval_batch(jnp.asarray(probe, dtype=jnp.float64))
     jax.block_until_ready(l0_b)
     disp_keys = (
-        "loss", "passed", "ci_L", "ci_R", "lat_L_mm", "lat_R_mm", "lat_sep_mm",
+        "loss", "passed", "zero_rng", "ci_L", "ci_R", "lat_L_mm", "lat_R_mm", "lat_sep_mm",
         "hd_L", "hd_R", "flat_x_mm", "flat_y_mm", "flat_freq", "flat_wquad",
     )
     m0_disp = {k: round(float(np.asarray(m0_b[k])[0]), 4) for k in disp_keys}
@@ -355,6 +396,7 @@ def main() -> None:
                 "control_mode": "sensory",
                 "medium": "agar",
                 "proprio_mode": "boyle2012",
+                "enable_ria_compartments": bool(a.ria_compartments),
                 "chemo_tonic_min": a.chemo_tonic_min,
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,
@@ -370,6 +412,7 @@ def main() -> None:
                 "config": {
                     "dt_s": a.dt_s,
                     "train_n_steps": a.n_steps,
+                    "train_n_steps_zero": a.n_steps_zero,
                     "brain_substeps": a.brain_substeps,
                     "stride": a.stride,
                     "popsize": a.popsize,
