@@ -110,6 +110,30 @@ UPSTREAM_CHEMO_ROUTING_PARAMS: tuple[str, ...] = (
 )
 
 
+def transplant_upstream_sensory_z(x_motor: np.ndarray, x_upstream: np.ndarray, priors) -> np.ndarray:
+    """Transplant a proven zero-latch upstream sensory circuit (e.g. R2-head_active, 0.0034 rad NaCl stop)
+    onto a command-gated motor CPG (e.g. M8-liquid-swim-4h, 0.0000 rad stop), compensating upstream chem/gap
+    blocks for the global chem_global/gap_global ratio so BOTH halves keep their exact effective conductances!
+    """
+
+    idx = {p.name: i for i, p in enumerate(priors)}
+    xm = np.array(x_motor, dtype=np.float64, copy=True)
+    xu = np.asarray(x_upstream, dtype=np.float64)
+    c_delta = float(xu[idx["chem_global"]] - xm[idx["chem_global"]])
+    g_delta = float(xu[idx["gap_global"]] - xm[idx["gap_global"]])
+
+    for nm in (
+        "rel_off_sensory", "rel_off_inter", "rel_off_AVB", "rel_off_AVA_RIM",
+        "chemical_gain_nS", "chemo_tonic_logit",
+    ):
+        xm[idx[nm]] = float(xu[idx[nm]])
+    for nm in ("chem_sens_to_inter", "chem_inter_to_cmd", "chem_inter_to_head", "chem_cmd_mutual"):
+        xm[idx[nm]] = float(np.clip(xu[idx[nm]] + c_delta, -3.35, 3.35))
+    for nm in ("gap_sens_inter", "gap_cmd_mutual"):
+        xm[idx[nm]] = float(np.clip(xu[idx[nm]] + g_delta, -3.35, 3.35))
+    return np.clip(xm, -3.45, 3.45)
+
+
 def apply_chemo_bridge_init(x_parent: np.ndarray, priors) -> np.ndarray:
     """Apply the locally-verified zero-latch feedforward sensory-to-command bridge onto a command-gated parent.
 
@@ -449,9 +473,14 @@ def main() -> None:
     ap.add_argument("--init-from", default=None, help="Optional Boyle-2012 parent checkpoint JSON to warm-start from")
     ap.add_argument(
         "--init-mode",
-        choices=("default", "chemo_bridge", "chemo_bridge_head"),
+        choices=("default", "chemo_bridge", "chemo_bridge_head", "upstream_transplant"),
         default="default",
         help="Initialization strategy when warm-starting from a parent checkpoint",
+    )
+    ap.add_argument(
+        "--upstream-from",
+        default=None,
+        help="Proven pure-chemosensory parent (e.g. R2-head_active) for --init-mode upstream_transplant",
     )
     ap.add_argument(
         "--freeze-motor",
@@ -485,7 +514,13 @@ def main() -> None:
         assert len(x0) == len(priors)
         core_fit = a.core_fit or d_init["core_fit"]
         core_index = int(d_init.get("core_index", a.core_index))
-        if a.init_mode in ("chemo_bridge", "chemo_bridge_head"):
+        if a.init_mode == "upstream_transplant":
+            assert a.upstream_from is not None, "--init-mode upstream_transplant requires --upstream-from"
+            d_up = json.load(open(a.upstream_from))
+            x_up = np.asarray(d_up["candidates"][0]["z"][: len(priors)], dtype=np.float64)
+            x0 = transplant_upstream_sensory_z(x0, x_up, priors)
+            init_label = f"transplant({os.path.basename(a.init_from)}<-{os.path.basename(a.upstream_from)})"
+        elif a.init_mode in ("chemo_bridge", "chemo_bridge_head"):
             x0 = apply_chemo_bridge_init(x0, priors)
             if a.init_mode == "chemo_bridge_head":
                 # Also wake up active SMDD/SMDV head sweep (for liquid swimmer M8 whose SMD gain dropped to 0.037 nS)

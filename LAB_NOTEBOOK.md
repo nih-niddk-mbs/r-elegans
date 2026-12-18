@@ -19193,3 +19193,19 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Still missed `stop` (`0.903 / 0.974 rad`) and `head_brms` (`0.121 rad`) because `apply_chemo_bridge_init`'s heuristic upstream guesses latched `AVB` ON during `100 mM` NaCl in only 72 gens (1.5h) — whereas transplanting **`R2-head_active`'s ALREADY-PROVEN `0.0034 rad`-stop 17 upstream sensory params** directly onto `M8-liquid-swim-4h`'s 46 motor params avoids the heuristic latch completely!
 - **Decision:**
   - **Promote `M2B-bidir-chem`** (`/home/carsonc/r-elegans-results/h31-6h-fixes-20261218T123111Z-2095431/M2B-bidir-chem/bidir_agar_seed143.json`) as our **first qualified `MOV-02` Backward Crawling / Escape Reversal prototype (`-0.167 / -0.200 BL/s`, `0.86 Hz`, `94.1%` sinusoidal, `-0.869` tail-to-head wave, `zero_a_proprio` dissociation proven)**; do NOT promote `M3-chemo-ria` or `M8-liq-s1/s2` yet.
+
+
+## 2026-12-18 PLANNED: 4-hour 2-GPU Splice & Transplant Campaign (`h31-4h-polish2` — Unified Bidir Splice || R2->M8 Liquid Transplant + Head-Sweep 2D Chemotaxis)
+
+- **Question:** Using exact global-gain-compensated circuit splicing/transplantation of our ALREADY-QUALIFIED H3.1 `CORE-seed1` modules over 4 hours (no automatic movies), can we land:
+  1. **GPU 0 (`U1-bidir-splice`, 4.0h, seed `151`):** `14/14` Unified Bi-Directional Forward (`AVB 30 pA, PVC 0`) + Stop + Backward Escape Reversal (`AVA 20 pA`) + Forward Restart (`67/67` free, `0` fixed) by splicing `G0A-cmd-agar`'s `+0.440 BL/s` B-class forward circuit onto `M2B-bidir-chem`'s `-0.167 BL/s` A-class backward circuit with exact `gap_global`/`chem_global` compensation?
+  2. **GPU 1 Stage 1A (`L1-liq-transplant-s1` 0.75h `--freeze-motor` seed `152` -> `L2-liq-transplant-s2` 1.25h `63/63` free seed `153`):** `12/12` Pure `0 pA` Chemosensory + Active-Head SI Liquid Swimming by directly transplanting `R2-head_active`'s proven `0.0034 rad`-NaCl-stop 17 upstream sensory params onto `M8-liquid-swim-4h`'s `0.0000 rad`-stop `1.99 Hz` liquid motor CPG (global-gain compensated)?
+  3. **GPU 1 Stage 1B (`C1-chemo-sweep`, 2.0h, seed `154`):** Pure `0 pA` 2D Spatial Chemotaxis (`66/66` free, Hendricks 2012 `RIA nrD/nrV` + `NO-ODOR` control) with an explicit **`head_brms >= 0.35 rad`** nose-sweep floor, faster `ria_tau_s` (`~0.36 s`), and steeper `width = 1.1 mm` plume (`+1.6, +/-1.1 mm`)?
+- **Parent models & frozen / trainable parameters (H3.1 accounting):**
+  - Frozen: all 194 H3.1 `CORE-seed1` single-cell params (`/home/carsonc/r-elegans-results/h31-core-8h-20261214T035824Z-1495083/CORE-seed1/fit_CORE_h31_seed1.json`), Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill mechanics.
+  - Warm-start parents: `M2B-bidir-chem` + `G0A-cmd-agar` (GPU 0 splice); `M8-liquid-swim-4h` + `R2-head_active` (GPU 1 Stage 1A transplant); `R2-head_active` (GPU 1 Stage 1B).
+  - Trainable: `67/67` free on `U1`; `17/63` free (46 evidenced-frozen motor params at `M8-liquid-swim-4h`) on `L1` -> `63/63` free (`0` fixed) on `L2`; `66/66` free (`0` fixed) on `C1`.
+- **Command:** `sh scripts/launch_h31_4h_polish2_mbslnx2.sh` (dry-run: `sh scripts/launch_h31_4h_polish2_mbslnx2.sh --dry-run`).
+- **Seeds:** `SEED_BIDIR=151`, `SEED_LIQ1=152`, `SEED_LIQ2=153`, `SEED_CHEMO=154`.
+- **Acceptance criteria:** `U1`: 14/14 `bidir_h12_gate` (`fwd >= +0.15`, `rev <= -0.15`, quiet `< 0.02`, `zero_b`/`zero_a` dissociation). `L2`: 12/12 pure `0 pA` liquid `boyle_h12_gate` (`stop < 0.02`, `nocue < 0.02`, `sensory_blocked < 0.02`, `head_brms >= 0.25`). `C1`: 9/9 `chemotaxis_gate` (`ci_end >= 0.45` & `|y| >= 0.45 mm` bilaterally, `FLAT` straight, `zero_chemical < 0.05`, `head_brms >= 0.30`).
+- **Status:** PLANNED (pending local verification, commit/push, and `mbslnx2.niddk.nih.gov` execution).

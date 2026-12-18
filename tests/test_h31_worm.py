@@ -658,8 +658,16 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     p67 = circuit_priors_bidir()
     wn = make_neutral_world()
 
-    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init
+    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + global-gain-compensated splice & upstream transplant
+    from train_h31_bidir_agar import splice_fwd_onto_rev_z
+    from train_h31_boyle_h12 import transplant_upstream_sensory_z
     z_rev = make_bidir_init_z(p67, mode="rev_only")
+    z_fwd = make_boyle_init_z(p63, control_mode="command", medium="agar")
+    z_spliced = splice_fwd_onto_rev_z(p67, z_rev, z_fwd)
+    assert z_spliced.shape == (67,) and np.all(np.abs(z_spliced) <= 3.46)
+    z_up = make_boyle_init_z(p63, control_mode="sensory", medium="agar")
+    z_tr = transplant_upstream_sensory_z(z_fwd, z_up, p63)
+    assert z_tr.shape == (63,) and np.all(np.abs(z_tr) <= 3.46)
     sa_r, sb_r = make_bidir_schedules(ast, n_chunks_a=80, n_chunks_b=50, sample_dt=0.20, protocol="rev_train_16s")
     l_r, m_r = jax.jit(
         lambda z: score_rev_only_agar_jax(

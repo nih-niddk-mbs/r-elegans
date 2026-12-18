@@ -95,7 +95,7 @@ def apply_chemo_steer_init(z_parent: np.ndarray, priors, *, enable_ria: bool = F
     z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
     if enable_ria and "ria_steer_gain_nS" in idx:
         z[idx["ria_steer_gain_nS"]] = 1.0  # +2.5 nS initial RIA nrD/nrV coupling (floats freely over [-8.75, +8.75] nS)
-        z[idx["ria_tau_s"]] = 0.0
+        z[idx["ria_tau_s"]] = -1.0  # ~0.36 s: fast adaptation past 0.2 s DC onset while passing 0.80 Hz head sweeps
         z[idx["ria_gate_slope"]] = 0.0
     return np.clip(z, -3.45, 3.45)
 
@@ -219,7 +219,8 @@ def score_chemotaxis_2d_jax(
     )
     gait_loss = (
         8.0 * (jnp.maximum(0.0, 0.45 - m_f["adj_wquad"]) / 0.25) ** 2
-        + 6.0 * (jnp.maximum(0.0, 0.22 - m_f["min_reg_brms"]) / 0.12) ** 2
+        + 6.0 * (jnp.maximum(0.0, 0.25 - m_f["min_reg_brms"]) / 0.12) ** 2
+        + 22.0 * (jnp.maximum(0.0, 0.38 - m_f["head_brms"]) / 0.14) ** 2
         + 6.0 * (jnp.maximum(0.0, m_f["max_rng"] - 1.35) / 0.15) ** 2
         + 5.0 * (jnp.maximum(0.0, 0.55 - m_f["band_frac"]) / 0.25) ** 2
     )
@@ -265,6 +266,7 @@ def score_chemotaxis_2d_jax(
         "flat_freq": m_f["dom_freq"],
         "flat_wquad": m_f["adj_wquad"],
         "flat_brms": m_f["min_reg_brms"],
+        "flat_head_brms": m_f["head_brms"],
         "prior_pen": prior_pen,
     }
     return total, out
@@ -343,7 +345,7 @@ def main() -> None:
     jax.block_until_ready(l0_b)
     disp_keys = (
         "loss", "passed", "zero_rng", "ci_L", "ci_R", "lat_L_mm", "lat_R_mm", "lat_sep_mm",
-        "hd_L", "hd_R", "flat_x_mm", "flat_y_mm", "flat_freq", "flat_wquad",
+        "hd_L", "hd_R", "flat_x_mm", "flat_y_mm", "flat_head_brms", "flat_freq",
     )
     m0_disp = {k: round(float(np.asarray(m0_b[k])[0]), 4) for k in disp_keys}
     print(f"JIT compiled in {time.time() - t0:.1f}s | init baseline: {m0_disp}", flush=True)

@@ -60,6 +60,40 @@ BIDIR_SPEC: dict[str, float] = {
 }
 
 
+def splice_fwd_onto_rev_z(priors_67, z_rev_67: np.ndarray, z_fwd_63: np.ndarray) -> np.ndarray:
+    """Splice qualified forward B-class params (G0A) onto qualified backward A-class params (M2B) with global-gain compensation."""
+
+    idx = {p.name: i for i, p in enumerate(priors_67)}
+    zr = np.asarray(z_rev_67, dtype=np.float64)
+    zf = np.asarray(z_fwd_63[:63], dtype=np.float64)
+    z = zr.copy()
+
+    # Meet halfway on gap_global so neither gap_AVB_B (high) nor gap_AVA_A (low) saturates its +/-3.3 z-bound
+    g_old_r = float(zr[idx["gap_global"]])
+    g_old_f = float(zf[idx["gap_global"]])
+    g_mid = 0.5 * (g_old_r + g_old_f)
+    z[idx["gap_global"]] = g_mid
+
+    # Compensate retained A-class gap blocks for the gap_global shift (preserving exact M2B effective gap conductances!)
+    for nm in ("gap_AVA_A", "gap_A_A"):
+        z[idx[nm]] = float(np.clip(zr[idx[nm]] + (g_old_r - g_mid), -3.35, 3.35))
+
+    # Splice G0A B-class forward params directly and compensate its chem/gap blocks for M2B's chem_global & g_mid
+    c_delta = float(zf[idx["chem_global"]] - zr[idx["chem_global"]])
+    g_delta = float(g_old_f - g_mid)
+    for nm in (
+        "rel_off_AVB", "rel_off_DB", "rel_off_VB",
+        "b_bend_gain_DB_nS", "b_bend_gain_VB_nS", "b_bend_tau_s",
+        "nmj_gain_DB", "nmj_gain_VB",
+    ):
+        z[idx[nm]] = float(zf[idx[nm]])
+    for nm in ("chem_AVB_to_B", "chem_B_to_D", "chem_D_to_B", "chem_B_to_B"):
+        z[idx[nm]] = float(np.clip(zf[idx[nm]] + c_delta, -3.35, 3.35))
+    for nm in ("gap_AVB_B", "gap_B_B"):
+        z[idx[nm]] = float(np.clip(zf[idx[nm]] + g_delta, -3.35, 3.35))
+    return np.clip(z, -3.45, 3.45)
+
+
 def make_bidir_init_z(priors_67, parent_z: np.ndarray | None = None, *, mode: str = "bidir") -> np.ndarray:
     """Build 67-D init for either pure MOV-02 reversal (`rev_only`) or unified `bidir` (from fresh, 63-D fwd, or 67-D rev)."""
 
@@ -449,7 +483,8 @@ def main() -> None:
     ap.add_argument("--mode", choices=("bidir", "rev_only"), default="bidir")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
-    ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only parent")
+    ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only/bidir parent")
+    ap.add_argument("--splice-fwd-from", default=None, help="Optional 63-D forward parent (e.g. G0A) whose B-class circuit is spliced onto --init-from (M2B)")
     ap.add_argument("--avb-pA", type=float, default=30.0)
     ap.add_argument("--pvc-pA", type=float, default=0.0)
     ap.add_argument("--ava-pA", type=float, default=20.0)
@@ -485,7 +520,14 @@ def main() -> None:
         core_index = a.core_index
         init_label = f"{a.mode}_fresh"
 
-    x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
+    if a.splice_fwd_from is not None:
+        assert parent_z is not None and len(parent_z) == len(priors), "--splice-fwd-from requires a 67-D --init-from rev parent"
+        d_fwd = json.load(open(a.splice_fwd_from))
+        z_fwd = np.asarray(d_fwd["candidates"][0]["z"][:63], dtype=np.float64)
+        x0 = splice_fwd_onto_rev_z(priors, parent_z, z_fwd)
+        init_label = f"splice({os.path.basename(a.init_from)}+{os.path.basename(a.splice_fwd_from)})"
+    else:
+        x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
     d_core = json.load(open(core_fit))
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
