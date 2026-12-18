@@ -22,7 +22,7 @@ from r_elegans.body.h31_worm import (
     rollout_h31_worm,
 )
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
-from train_h31_bidir_agar import BIDIR_SPEC, make_bidir_schedules, score_bidir_agar_jax
+from train_h31_bidir_agar import BIDIR_SPEC, make_bidir_schedules, score_bidir_agar_jax, score_rev_only_agar_jax
 from train_h31_realistic_agar import window_bio_agar_metrics
 from train_h31_swim_stage1b import make_neutral_world
 
@@ -68,30 +68,21 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
     wn = make_neutral_world()
 
     # 1. Exact reproduction
+    mode = str(d.get("mode", "bidir"))
     n_tr_a, n_tr_b = int(cfg_r["train_n_steps_a"]), int(cfg_r["train_n_steps_b"])
+    tr_proto = "rev_train_16s" if mode == "rev_only" else "train_22s"
+    score_fn = score_rev_only_agar_jax if mode == "rev_only" else score_bidir_agar_jax
     sa_tr, sb_tr = make_bidir_schedules(
         assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-        n_chunks_a=n_tr_a // stride, n_chunks_b=n_tr_b // stride, sample_dt=sample_dt, protocol="train_22s",
+        n_chunks_a=n_tr_a // stride, n_chunks_b=n_tr_b // stride, sample_dt=sample_dt, protocol=tr_proto,
     )
     repro_loss, _ = jax.jit(
-        lambda zv: score_bidir_agar_jax(
+        lambda zv: score_fn(
             zv, assets, priors, wn, sa_tr, sb_tr,
             dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
         )
     )(z)
     repro_diff = abs(float(repro_loss) - float(cand["loss"]))
-
-    # 2. Full 30 s nominal bi-directional protocol + 24 s No-Cue
-    n_steps_30 = int(round(30.0 / dt_s))
-    n_steps_24 = int(round(24.0 / dt_s))
-    sa_30, sb_24 = make_bidir_schedules(
-        assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-        n_chunks_a=n_steps_30 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="val_30s",
-    )
-    sv_30, _ = make_bidir_schedules(
-        assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-        n_chunks_a=n_steps_30 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="varied_30s",
-    )
 
     def _run(v, n_st: int, sc):
         return jax.jit(
@@ -103,6 +94,113 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
 
     wm = lambda a, p, h, c, hv, dv, s0, s1: _fmt(
         window_bio_agar_metrics(a, p, h, c, hv, dv, ix(s0), ix(s1), sample_dt, f_lo=f_lo, f_hi=f_hi)
+    )
+
+    if mode == "rev_only":
+        n_steps_24 = int(round(24.0 / dt_s))
+        sa_24, sb_24 = make_bidir_schedules(
+            assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+            n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_val_24s",
+        )
+        sv_24, _ = make_bidir_schedules(
+            assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+            n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_varied_24s",
+        )
+        aa, pa, ha, ca, hva, dva = _run(vals, n_steps_24, sa_24)
+        ab, pb, hb, cb, hvb, dvb = _run(vals, n_steps_24, sb_24)
+        full_24s = {
+            "rest0_1_to_3s": wm(aa, pa, ha, ca, hva, dva, 1.0, 3.0),
+            "rev1_late_6_to_11s": wm(aa, pa, ha, ca, hva, dva, 6.0, 11.0),
+            "stop_13p5_to_16s": wm(aa, pa, ha, ca, hva, dva, 13.5, 16.0),
+            "rev2_late_19_to_24s": wm(aa, pa, ha, ca, hva, dva, 19.0, 24.0),
+            "nocue_3_to_24s": wm(ab, pb, hb, cb, hvb, dvb, 3.0, 24.0),
+        }
+        af, pf, hf, cf, hvf, dvf = jax.jit(
+            lambda v: rollout_h31_worm(
+                v, assets, wn, dt_s=dt_s * 0.5, n_steps=n_steps_24 * 2, brain_substeps=substeps,
+                injected_schedule_pA=sa_24, enable_a_proprio=True, stride=stride * 2, return_diagnostics=True,
+            )
+        )(vals)
+        dt_diff = float(np.max(np.abs(np.asarray(aa) - np.asarray(af))))
+        fine_24s = {
+            "rev1_late_6_to_11s": wm(af, pf, hf, cf, hvf, dvf, 6.0, 11.0),
+            "stop_13p5_to_16s": wm(af, pf, hf, cf, hvf, dvf, 13.5, 16.0),
+            "rev2_late_19_to_24s": wm(af, pf, hf, cf, hvf, dvf, 19.0, 24.0),
+        }
+        ctrls = {}
+        for name, kw in (
+            ("held_voltage", {"hold_voltage": True}),
+            ("zero_all_proprio", {"zero_proprio": True}),
+            ("zero_a_proprio", {"zero_a_proprio": True}),
+            ("zero_b_proprio", {"zero_b_proprio": True}),
+        ):
+            ax, px, hx, cx, hvx, dvx = jax.jit(
+                lambda v, k=kw: rollout_h31_worm(
+                    v, assets, wn, dt_s=dt_s, n_steps=n_steps_24, brain_substeps=substeps,
+                    injected_schedule_pA=sa_24, enable_a_proprio=True, stride=stride, return_diagnostics=True, **k,
+                )
+            )(vals)
+            ctrls[name] = wm(ax, px, hx, cx, hvx, dvx, 6.0, 11.0)
+        av, pv, hv, cv, hvv, dvv = _run(vals, n_steps_24, sv_24)
+        varied_24s = {
+            "rest0_0p5_to_2s": wm(av, pv, hv, cv, hvv, dvv, 0.5, 2.0),
+            "rev1_late_5_to_8p5s": wm(av, pv, hv, cv, hvv, dvv, 5.0, 8.5),
+            "stop_11p5_to_14s": wm(av, pv, hv, cv, hvv, dvv, 11.5, 14.0),
+            "rev2_late_17_to_24s": wm(av, pv, hv, cv, hvv, dvv, 17.0, 24.0),
+        }
+        r1, r2 = full_24s["rev1_late_6_to_11s"], full_24s["rev2_late_19_to_24s"]
+        vr1, vr2 = varied_24s["rev1_late_5_to_8p5s"], varied_24s["rev2_late_17_to_24s"]
+        checks = {
+            "repro_ok": repro_diff < 1e-4,
+            "quiet_rest0_lt0p02": full_24s["rest0_1_to_3s"]["max_rng"] < 0.02,
+            "quiet_stop_lt0p02": full_24s["stop_13p5_to_16s"]["max_rng"] < 0.02,
+            "quiet_nocue_lt0p02": full_24s["nocue_3_to_24s"]["max_rng"] < 0.02,
+            "rev1_brms_ge0p25": r1["min_reg_brms"] >= 0.25,
+            "rev1_wquad_neg": r1["adj_wquad"] <= -0.40,
+            "rev1_speed_neg": r1["fwd_bl_s"] <= -0.15,
+            "rev2_brms_ge0p25": r2["min_reg_brms"] >= 0.25,
+            "rev2_speed_neg": r2["fwd_bl_s"] <= -0.15,
+            "freq_band_ok": 0.45 <= r1["dom_freq"] <= 1.75 and r1["band_frac"] >= 0.45,
+            "varied_timing_ok": (
+                varied_24s["rest0_0p5_to_2s"]["max_rng"] < 0.02
+                and varied_24s["stop_11p5_to_14s"]["max_rng"] < 0.02
+                and vr1["fwd_bl_s"] <= -0.15
+                and vr2["fwd_bl_s"] <= -0.15
+            ),
+            "a_proprio_mechanism_ok": (
+                ctrls["zero_a_proprio"]["max_rng"] < 0.05
+                and ctrls["zero_b_proprio"]["fwd_bl_s"] <= -0.10
+            ),
+        }
+        return {
+            "file": path,
+            "mode": mode,
+            "init_from": d.get("init_from"),
+            "core_fit": d["core_fit"],
+            "generations_done": d["generations_done"],
+            "restarts_done": d.get("restarts_done", 0),
+            "elapsed_s": d["elapsed_s"],
+            "stored_loss": round(float(cand["loss"]), 5),
+            "reproduced_loss": round(float(repro_loss), 5),
+            "repro_diff": round(repro_diff, 8),
+            "rev_h12_gate": {"passed_all": all(checks.values()), "checks": checks},
+            "full_24s_rev": full_24s,
+            "half_step_convergence": {"dt_angle_max_diff_rad": round(dt_diff, 6), "fine_windows": fine_24s},
+            "controls_6_to_11s": ctrls,
+            "varied_timing_24s": varied_24s,
+            "top_circuit_params": _top_params(cand["z"], vals_np, priors),
+        }
+
+    # 2. Full 30 s nominal bi-directional protocol + 24 s No-Cue
+    n_steps_30 = int(round(30.0 / dt_s))
+    n_steps_24 = int(round(24.0 / dt_s))
+    sa_30, sb_24 = make_bidir_schedules(
+        assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+        n_chunks_a=n_steps_30 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="val_30s",
+    )
+    sv_30, _ = make_bidir_schedules(
+        assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+        n_chunks_a=n_steps_30 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="varied_30s",
     )
 
     aa, pa, ha, ca, hva, dva = _run(vals, n_steps_30, sa_30)

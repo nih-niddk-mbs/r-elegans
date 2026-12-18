@@ -1,0 +1,397 @@
+"""GPU-batched CMA-ES trainer: Pure 0 pA 2D Spatial Chemotaxis & Bilateral Weathervane Steering (CHE-02 + MOV-03).
+
+Warm-starts from our qualified 0.80 Hz pure-chemosensory SI agar crawler R2-head_active (bio_agar_head_active_seed112.json)
+and places it in paired 2D Gaussian diacetyl plumes (ChemicalWorld, sampled causally at the swinging anterior nose tip
+via sensory_head_position in embodied_sensory.py):
+  - LEFT  plume: peak 4.0 uM at (+1.8 mm, +1.4 mm), width 1.6 mm -> must curve LEFT  (+y) toward peak.
+  - RIGHT plume: peak 4.0 uM at (+1.8 mm, -1.4 mm), width 1.6 mm -> must curve RIGHT (-y) toward peak.
+  - FLAT  control: uniform 1.5 uM diacetyl bath (zero spatial gradient) -> must crawl forward & STRAIGHT.
+
+Biophysical mechanism (Iino & Yoshida 2009; Izquierdo & Lockery 2010):
+  - No artificial bearing/distance ever enters the brain; only scalar nose-tip C(x_head, y_head) drives AWA
+    with phasic dC/dt = receptor - adapted (tau_rec=0.1s, tau_adapt=2.0s tuned to 0.80 Hz head sweeps) plus
+    sustained tonic plateau (chemo_tonic_min=0.15).
+  - Phase-locked dC/dt through real Cook 2019 / Fenyves 2020 AWA -> AIY/AIZ -> RIA -> SMDD/SMDV & RMDD/RMDV
+    synapses amplifies whichever dorsal/ventral head motor neuron is active during upswings toward the peak.
+
+All 194 H3.1 CORE single-cell params, Bridge v3, all 2,921 Fenyves signed edges, Wang 2024 NMJ signs,
+bias_pA = 0.0, injected_current = 0 pA, and SI Lighthill agar mechanics remain 100% frozen. All 63 circuit params float.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+jax.config.update("jax_enable_x64", True)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ablate_core_h31 import sample_from_fit
+from r_elegans.body.embodied_sensory import ChemicalWorld
+from r_elegans.body.h31_worm import (
+    WormStaticAssets,
+    build_worm_static_assets,
+    circuit_priors,
+    decode_circuit_z,
+    rollout_h31_worm,
+)
+from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+from train_h31_realistic_agar import window_bio_agar_metrics
+from train_h31_swim_stage1b import save_atomic
+
+
+def make_2d_diacetyl_plume(
+    x_mm: float,
+    y_mm: float,
+    *,
+    peak_um: float = 4.0,
+    width_mm: float = 1.6,
+    onset_s: float = 0.2,
+) -> ChemicalWorld:
+    """2D SI Gaussian diacetyl plume (channel 0 = AWA); NaCl held at 50 mM neutral background."""
+
+    return ChemicalWorld(
+        source_position_m=jnp.array([[x_mm * 1e-3, y_mm * 1e-3], [0.0, 0.0], [0.0, 0.0]], dtype=jnp.float64),
+        width_m=jnp.array([width_mm * 1e-3, 1.0, 1.0], dtype=jnp.float64),
+        background_um=jnp.array([0.0, 0.0, 50000.0], dtype=jnp.float64),
+        peak_um=jnp.array([peak_um, 0.0, 0.0], dtype=jnp.float64),
+        onset_s=jnp.array([onset_s, 1e6, 1e6], dtype=jnp.float64),
+        washout_s=jnp.array([1e6, 2e6, 2e6], dtype=jnp.float64),
+    )
+
+
+def make_chemotaxis_worlds(
+    x_mm: float = 1.8,
+    y_mm: float = 1.4,
+    peak_um: float = 4.0,
+    width_mm: float = 1.6,
+) -> tuple[ChemicalWorld, ChemicalWorld, ChemicalWorld]:
+    """Paired LEFT (+y), RIGHT (-y), and zero-gradient FLAT uniform diacetyl worlds."""
+
+    w_left = make_2d_diacetyl_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm)
+    w_right = make_2d_diacetyl_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm)
+    w_flat = make_2d_diacetyl_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0)
+    return w_left, w_right, w_flat
+
+
+def apply_chemo_steer_init(z_parent: np.ndarray, priors) -> np.ndarray:
+    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA/AIZ->SMD head steering."""
+
+    idx = {p.name: i for i, p in enumerate(priors)}
+    z = np.array(z_parent, dtype=np.float64, copy=True)
+    # Unlock strong phasic dC/dt (chemo_tonic_logit < 0) and inter->head (AIY/AIZ/RIA->SMD/RMD) coupling
+    z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -0.8)
+    z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
+    return np.clip(z, -3.45, 3.45)
+
+
+def score_chemotaxis_2d_jax(
+    z: jnp.ndarray,
+    assets: WormStaticAssets,
+    priors,
+    w_left: ChemicalWorld,
+    w_right: ChemicalWorld,
+    w_flat: ChemicalWorld,
+    *,
+    src_x_mm: float = 1.8,
+    src_y_mm: float = 1.4,
+    chemo_tonic_min: float = 0.15,
+    dt_s: float = 0.004,
+    n_steps: int = 3750,
+    brain_substeps: int = 20,
+    stride: int = 5,
+):
+    """Score one z [63] on paired LEFT (+y), RIGHT (-y), and FLAT 2D diacetyl arenas (0 pA injected)."""
+
+    vals = decode_circuit_z(z, priors)
+    sample_dt = dt_s * stride
+
+    def _roll(w):
+        return rollout_h31_worm(
+            vals, assets, w, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps,
+            stride=stride, return_diagnostics=True, chemo_tonic_min=chemo_tonic_min,
+        )
+
+    a_l, p_l, h_l, c_l, hv_l, dv_l = _roll(w_left)
+    a_r, p_r, h_r, c_r, hv_r, dv_r = _roll(w_right)
+    a_f, p_f, h_f, c_f, hv_f, dv_f = _roll(w_flat)
+
+    # Positions in mm (body length = 1.0 mm)
+    pm_l = p_l * 1e3
+    pm_r = p_r * 1e3
+    pm_f = p_f * 1e3
+    tgt_l = jnp.array([src_x_mm, +src_y_mm], dtype=jnp.float64)
+    tgt_r = jnp.array([src_x_mm, -src_y_mm], dtype=jnp.float64)
+    dist0 = jnp.sqrt(src_x_mm ** 2 + src_y_mm ** 2)
+
+    d_l = jnp.sqrt(jnp.sum((pm_l - tgt_l[None, :]) ** 2, axis=1) + 1e-12)
+    d_r = jnp.sqrt(jnp.sum((pm_r - tgt_r[None, :]) ** 2, axis=1) + 1e-12)
+
+    # End, best (closest approach), and time-averaged chemotaxis indices in (-inf, 1]
+    ci_end_l = (dist0 - d_l[-1]) / dist0
+    ci_end_r = (dist0 - d_r[-1]) / dist0
+    ci_best_l = (dist0 - jnp.min(d_l)) / dist0
+    ci_best_r = (dist0 - jnp.min(d_r)) / dist0
+    ci_mean_l = (dist0 - jnp.mean(d_l[int(round(3.0 / sample_dt)) :])) / dist0
+    ci_mean_r = (dist0 - jnp.mean(d_r[int(round(3.0 / sample_dt)) :])) / dist0
+
+    # Signed lateral steering toward each target (mm): positive = steered toward peak!
+    lat_l = pm_l[-1, 1]
+    lat_r = -pm_r[-1, 1]
+    lat_sep = pm_l[-1, 1] - pm_r[-1, 1]  # bilateral separation in mm
+    lat_min = jnp.minimum(lat_l, lat_r)
+    ci_min = jnp.minimum(ci_end_l, ci_end_r)
+    ci_best_min = jnp.minimum(ci_best_l, ci_best_r)
+
+    # Mid-trajectory heading turn toward left (+sin h) vs right (-sin h)
+    i_m0 = int(round(3.0 / sample_dt))
+    i_m1 = int(round(11.0 / sample_dt))
+    hd_l = jnp.mean(jnp.sin(h_l[i_m0:i_m1] - h_l[0]))
+    hd_r = -jnp.mean(jnp.sin(h_r[i_m0:i_m1] - h_r[0]))
+    hd_min = jnp.minimum(hd_l, hd_r)
+
+    # FLAT uniform-bath control: must crawl forward and STRAIGHT (prevents hard-coded turning bias!)
+    flat_x = pm_f[-1, 0]
+    flat_abs_y = jnp.abs(pm_f[-1, 1])
+    flat_abs_h = jnp.abs(h_f[-1] - h_f[0])
+    flat_max_abs_y = jnp.max(jnp.abs(pm_f[:, 1]))
+
+    # Biological gait quality on FLAT (3.0 s .. end)
+    m_f = window_bio_agar_metrics(a_f, p_f, h_f, c_f, hv_f, dv_f, i_m0, int(a_f.shape[0]), sample_dt, f_lo=0.35, f_hi=1.40)
+
+    # Smooth bilateral chemotaxis objective (equal + worst-side bottleneck so BOTH left & right must steer!)
+    dist_loss = (
+        22.0 * (jnp.maximum(0.0, 0.85 - ci_end_l) ** 2 + jnp.maximum(0.0, 0.85 - ci_end_r) ** 2)
+        + 26.0 * jnp.maximum(0.0, 0.80 - ci_min) ** 2
+        + 14.0 * (jnp.maximum(0.0, 0.85 - ci_best_l) ** 2 + jnp.maximum(0.0, 0.85 - ci_best_r) ** 2)
+        + 12.0 * jnp.maximum(0.0, 0.80 - ci_best_min) ** 2
+        - 18.0 * (ci_mean_l + ci_mean_r)
+    )
+    steer_loss = (
+        18.0 * (jnp.maximum(0.0, 1.0 - lat_l) ** 2 + jnp.maximum(0.0, 1.0 - lat_r) ** 2)
+        + 24.0 * jnp.maximum(0.0, 0.90 - lat_min) ** 2
+        - 16.0 * jnp.minimum(lat_sep, 3.2)
+        - 14.0 * (hd_l + hd_r)
+        - 12.0 * hd_min
+    )
+    flat_loss = (
+        16.0 * (jnp.maximum(0.0, flat_abs_y - 0.15) / 0.35) ** 2
+        + 10.0 * (jnp.maximum(0.0, flat_max_abs_y - 0.25) / 0.40) ** 2
+        + 10.0 * (jnp.maximum(0.0, flat_abs_h - 0.20) / 0.35) ** 2
+        + 12.0 * (jnp.maximum(0.0, 1.8 - flat_x) / 0.6) ** 2
+    )
+    gait_loss = (
+        8.0 * (jnp.maximum(0.0, 0.45 - m_f["adj_wquad"]) / 0.25) ** 2
+        + 6.0 * (jnp.maximum(0.0, 0.22 - m_f["min_reg_brms"]) / 0.12) ** 2
+        + 6.0 * (jnp.maximum(0.0, m_f["max_rng"] - 1.35) / 0.15) ** 2
+        + 5.0 * (jnp.maximum(0.0, 0.55 - m_f["band_frac"]) / 0.25) ** 2
+    )
+    prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
+    total = dist_loss + steer_loss + flat_loss + gait_loss + prior_pen
+
+    finite_ok = (
+        jnp.isfinite(total)
+        & jnp.all(jnp.isfinite(pm_l))
+        & jnp.all(jnp.isfinite(pm_r))
+        & jnp.all(jnp.isfinite(pm_f))
+    )
+    total = jnp.where(finite_ok, total, 1e5)
+
+    passed = (
+        finite_ok
+        & (ci_end_l >= 0.45)
+        & (ci_end_r >= 0.45)
+        & (lat_l >= 0.45)
+        & (lat_r >= 0.45)
+        & (flat_abs_y <= 0.40)
+        & (flat_x >= 1.50)
+        & (m_f["adj_wquad"] >= 0.35)
+    )
+
+    out = {
+        "loss": total,
+        "passed": passed.astype(jnp.float64),
+        "ci_L": ci_end_l,
+        "ci_R": ci_end_r,
+        "ci_best_L": ci_best_l,
+        "ci_best_R": ci_best_r,
+        "lat_L_mm": lat_l,
+        "lat_R_mm": lat_r,
+        "lat_sep_mm": lat_sep,
+        "hd_L": hd_l,
+        "hd_R": hd_r,
+        "flat_x_mm": flat_x,
+        "flat_y_mm": pm_f[-1, 1],
+        "flat_h_rad": h_f[-1] - h_f[0],
+        "flat_freq": m_f["dom_freq"],
+        "flat_wquad": m_f["adj_wquad"],
+        "flat_brms": m_f["min_reg_brms"],
+        "prior_pen": prior_pen,
+    }
+    return total, out
+
+
+def main() -> None:
+    import cma
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--init-from", required=True, help="Qualified pure-chemosensory agar crawler (e.g. R2-head_active)")
+    ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
+    ap.add_argument("--core-fit", default=None)
+    ap.add_argument("--core-index", type=int, default=0)
+    ap.add_argument("--src-x-mm", type=float, default=1.8)
+    ap.add_argument("--src-y-mm", type=float, default=1.4)
+    ap.add_argument("--peak-um", type=float, default=4.0)
+    ap.add_argument("--width-mm", type=float, default=1.6)
+    ap.add_argument("--chemo-tonic-min", type=float, default=0.15)
+    ap.add_argument("--popsize", type=int, default=128)
+    ap.add_argument("--gens", type=int, default=20000)
+    ap.add_argument("--train-seconds", type=float, default=14400.0)
+    ap.add_argument("--sigma0", type=float, default=0.45)
+    ap.add_argument("--seed", type=int, default=132)
+    ap.add_argument("--dt-s", type=float, default=0.004)
+    ap.add_argument("--n-steps", type=int, default=3750)
+    ap.add_argument("--brain-substeps", type=int, default=20)
+    ap.add_argument("--stride", type=int, default=5)
+    ap.add_argument("--keep", type=int, default=50)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+
+    os.makedirs(a.out, exist_ok=True)
+    priors = circuit_priors()
+    d_init = json.load(open(a.init_from))
+    z_parent = np.asarray(d_init["candidates"][0]["z"][:63], dtype=np.float64)
+    x0 = apply_chemo_steer_init(z_parent, priors) if a.init_mode == "chemo_steer" else z_parent.copy()
+    core_fit = a.core_fit or d_init["core_fit"]
+    core_index = int(d_init.get("core_index", a.core_index))
+
+    d_core = json.load(open(core_fit))
+    sample = sample_from_fit(d_core, core_index)
+    base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
+    assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    w_left, w_right, w_flat = make_chemotaxis_worlds(a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm)
+
+    print(
+        f"2D Spatial Chemotaxis trainer (0 pA) | init={a.init_mode}({os.path.basename(a.init_from)}) | "
+        f"plume=(+{a.src_x_mm},+/-{a.src_y_mm})mm peak={a.peak_um}uM w={a.width_mm}mm | tonic_min={a.chemo_tonic_min} | "
+        f"63/63 free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps} train_s={a.train_seconds:.0f}",
+        flush=True,
+    )
+
+    @jax.jit
+    def eval_batch(z_batch: jnp.ndarray):
+        return jax.vmap(
+            lambda z: score_chemotaxis_2d_jax(
+                z, assets, priors, w_left, w_right, w_flat,
+                src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
+                chemo_tonic_min=a.chemo_tonic_min, dt_s=a.dt_s, n_steps=a.n_steps,
+                brain_substeps=a.brain_substeps, stride=a.stride,
+            )
+        )(z_batch)
+
+    t0 = time.time()
+    probe = np.repeat(x0[None, :], a.popsize, axis=0)
+    l0_b, m0_b = eval_batch(jnp.asarray(probe, dtype=jnp.float64))
+    jax.block_until_ready(l0_b)
+    disp_keys = (
+        "loss", "passed", "ci_L", "ci_R", "lat_L_mm", "lat_R_mm", "lat_sep_mm",
+        "hd_L", "hd_R", "flat_x_mm", "flat_y_mm", "flat_freq", "flat_wquad",
+    )
+    m0_disp = {k: round(float(np.asarray(m0_b[k])[0]), 4) for k in disp_keys}
+    print(f"JIT compiled in {time.time() - t0:.1f}s | init baseline: {m0_disp}", flush=True)
+
+    rng = np.random.default_rng(a.seed)
+    restarts = 0
+    best_pool: list[tuple[float, list[float], dict[str, float]]] = [
+        (float(np.asarray(l0_b)[0]), [float(v) for v in x0], {k: float(np.asarray(m0_b[k])[0]) for k in m0_b})
+    ]
+    out_path = os.path.join(a.out, f"chemotaxis_2d_seed{a.seed}.json")
+
+    def _new_es(center, sigma, s_idx):
+        return cma.CMAEvolutionStrategy(
+            center, sigma,
+            {"popsize": a.popsize, "seed": a.seed + 10007 * s_idx, "bounds": [-3.5, 3.5], "verb_disp": 0, "verb_log": 0},
+        )
+
+    es = _new_es(x0, a.sigma0, 0)
+    gens_done = 0
+
+    for g in range(a.gens):
+        if es.stop():
+            restarts += 1
+            best_z = np.asarray(best_pool[0][1], dtype=np.float64)
+            center = np.clip(best_z + rng.normal(0.0, 0.30, size=len(priors)), -3.0, 3.0)
+            es = _new_es(center, a.sigma0, restarts)
+            print(f"gen {g}: CMA-ES warm restart #{restarts}", flush=True)
+
+        xs = es.ask()
+        losses_j, metrics_j = eval_batch(jnp.asarray(xs, dtype=jnp.float64))
+        losses = [float(v) for v in np.asarray(losses_j)]
+        metrics_np = {k: np.asarray(v) for k, v in metrics_j.items()}
+        es.tell(xs, losses)
+        gens_done = g + 1
+
+        for i, (z, loss) in enumerate(zip(xs, losses)):
+            m_i = {k: float(metrics_np[k][i]) for k in metrics_np}
+            best_pool.append((loss, [float(v) for v in z], m_i))
+        best_pool.sort(key=lambda r: r[0])
+        best_pool = best_pool[: a.keep]
+
+        b_loss, _, b_m = best_pool[0]
+        elapsed = time.time() - t0
+        disp = {k: round(b_m[k], 4) for k in disp_keys}
+        print(f"gen {g} (r{restarts}) best {b_loss:.2f} {disp} t {elapsed:.0f}s", flush=True)
+
+        if g % 5 == 0 or g == a.gens - 1 or (a.train_seconds > 0 and elapsed >= a.train_seconds):
+            payload = {
+                "stage": "H3.1_chemotaxis_2d",
+                "control_mode": "sensory",
+                "medium": "agar",
+                "proprio_mode": "boyle2012",
+                "chemo_tonic_min": a.chemo_tonic_min,
+                "init_from": a.init_from,
+                "init_mode": a.init_mode,
+                "arena": {
+                    "src_x_mm": a.src_x_mm,
+                    "src_y_mm": a.src_y_mm,
+                    "peak_um": a.peak_um,
+                    "width_mm": a.width_mm,
+                },
+                "core_fit": core_fit,
+                "core_index": core_index,
+                "bridge_meta": bridge_meta,
+                "config": {
+                    "dt_s": a.dt_s,
+                    "train_n_steps": a.n_steps,
+                    "brain_substeps": a.brain_substeps,
+                    "stride": a.stride,
+                    "popsize": a.popsize,
+                    "seed": a.seed,
+                    "train_seconds": a.train_seconds,
+                    "sigma0": a.sigma0,
+                },
+                "priors": [p.__dict__ for p in priors],
+                "generations_done": gens_done,
+                "restarts_done": restarts,
+                "elapsed_s": round(elapsed, 2),
+                "candidates": [{"loss": l, "z": z, "metrics": m} for l, z, m in best_pool],
+            }
+            save_atomic(out_path, payload)
+
+        if a.train_seconds > 0 and elapsed >= a.train_seconds:
+            print(
+                f"reached train_seconds={a.train_seconds:.0f}s cleanly after generation {gens_done} (restarts={restarts})",
+                flush=True,
+            )
+            break
+
+
+if __name__ == "__main__":
+    main()

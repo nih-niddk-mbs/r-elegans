@@ -60,55 +60,94 @@ BIDIR_SPEC: dict[str, float] = {
 }
 
 
-def make_bidir_init_z(priors_67, parent_63: np.ndarray | None = None) -> np.ndarray:
-    """Build 67-D bi-directional init from qualified G0A-cmd-agar (or Boyle agar init) + A-class anterior stretch."""
+def make_bidir_init_z(priors_67, parent_z: np.ndarray | None = None, *, mode: str = "bidir") -> np.ndarray:
+    """Build 67-D init for either pure MOV-02 reversal (`rev_only`) or unified `bidir` (from fresh, 63-D fwd, or 67-D rev)."""
 
     idx = {p.name: i for i, p in enumerate(priors_67)}
     z = np.zeros(len(priors_67), dtype=np.float64)
-    if parent_63 is not None:
-        z[:63] = np.asarray(parent_63, dtype=np.float64)
-    else:
-        z[:63] = make_boyle_init_z(priors_67[:63], control_mode="command", medium="agar")
 
     def _set(nm: str, val: float):
         p = priors_67[idx[nm]]
         zv = (val - p.center) / p.sd if p.kind == "normal" else np.log(val / p.center) / p.sd
         z[idx[nm]] = float(np.clip(zv, -3.3, 3.3))
 
-    # Activate AVA -> DA/VA pathway cleanly while keeping 0 pA rest quiet (moderate gap_AVA_A, strong chem_AVA_to_A)
-    _set("gap_AVA_A", 2.0)
-    _set("chem_AVA_to_A", 12.0)
+    if parent_z is not None and len(parent_z) == len(priors_67):
+        # Warm-start unified bidir directly from a 67-D Stage 0A reversing parent: keep ALL A-class params intact,
+        # and activate orthogonal AVB -> DB/VB Boyle posterior stretch for forward crawling!
+        z[:] = np.asarray(parent_z, dtype=np.float64)
+        if mode == "bidir":
+            for nm, val in (
+                ("gap_AVB_B", 16.0),
+                ("chem_AVB_to_B", 3.5),
+                ("chem_B_to_D", 5.0),
+                ("chem_D_to_B", 5.0),
+                ("gap_B_B", 0.08),
+                ("rel_off_AVB", 20.0),
+                ("rel_off_DB", 20.0),
+                ("rel_off_VB", 20.0),
+                ("b_bend_gain_DB_nS", 0.75),
+                ("b_bend_gain_VB_nS", 0.75),
+                ("b_bend_tau_s", 0.04),
+                ("nmj_gain_DB", 10.0),
+                ("nmj_gain_VB", 4.2),
+            ):
+                _set(nm, val)
+        return np.clip(z, -3.45, 3.45)
+
+    if parent_z is not None:
+        z[:63] = np.asarray(parent_z[:63], dtype=np.float64)
+    else:
+        z[:63] = make_boyle_init_z(priors_67[:63], control_mode="command", medium="agar")
+
+    # Exact Boyle-2012 mirror for A-class backward CPG (tau=0.04s, moderate gap_AVA_A + chem_AVA_to_A so 0 pA rest stays quiet)
+    _set("gap_AVA_A", 12.0)
+    _set("chem_AVA_to_A", 2.0)
     _set("chem_A_to_D", 5.0)
     _set("chem_D_to_A", 5.0)
     _set("gap_A_A", 0.08)
-    _set("rel_off_AVA_RIM", 18.0)
+    _set("rel_off_AVA_RIM", 24.0)
     _set("rel_off_cord_A", 20.0)
     _set("nmj_gain_A", 7.5)
-    _set("a_bend_gain_DA_nS", 0.70)
-    _set("a_bend_gain_VA_nS", 0.70)
-    _set("a_bend_tau_s", 0.14)
-    _set("nmj_gain_VA_scale", 0.75)
+    _set("nmj_gain_VA_scale", 0.55)
+    _set("a_bend_gain_DA_nS", 0.80)
+    _set("a_bend_gain_VA_nS", 0.80)
+    _set("a_bend_tau_s", 0.04)
+    if mode == "bidir":
+        _set("gap_AVB_B", 16.0)
+        _set("chem_AVB_to_B", 3.5)
     return np.clip(z, -3.45, 3.45)
 
 
 def make_bidir_schedules(
     assets: WormStaticAssets,
     *,
-    avb_pA: float = 20.0,
-    pvc_pA: float = 20.0,
+    avb_pA: float = 30.0,
+    pvc_pA: float = 0.0,
     ava_pA: float = 20.0,
     n_chunks_a: int = 1100,
     n_chunks_b: int = 400,
     sample_dt: float = 0.02,
     protocol: str = "train_22s",
 ) -> tuple[jnp.ndarray, jnp.ndarray]:
-    """Build [n_chunks, 302] bi-directional command schedules: Rest -> Forward -> Stop -> Reverse -> (Stop) -> Forward."""
+    """Build [n_chunks, 302] command schedules for pure MOV-02 reversal (`rev_*`) or unified bi-directional crawling."""
 
     fwd_vec = jnp.zeros((302,), dtype=jnp.float64).at[assets.avb_indices].set(avb_pA).at[assets.pvc_indices].set(pvc_pA)
     rev_vec = jnp.zeros((302,), dtype=jnp.float64).at[assets.ava_indices].set(ava_pA)
     t_a = jnp.arange(n_chunks_a, dtype=jnp.float64) * sample_dt
 
-    if protocol == "train_22s":
+    if protocol == "rev_train_16s":
+        # Pure MOV-02 H1.2: 0-1.5 Rest | 1.5-8.5 Rev1 | 8.5-11.5 Stop | 11.5-16.0 Rev2
+        fwd_m = jnp.zeros((n_chunks_a, 1), dtype=jnp.float64)
+        rev_m = (((t_a >= 1.5) & (t_a < 8.5)) | (t_a >= 11.5)).astype(jnp.float64)[:, None]
+    elif protocol == "rev_val_24s":
+        # Pure MOV-02 24s H1.2: 0-3.0 Rest | 3.0-11.0 Rev1 | 11.0-16.0 Stop | 16.0-24.0 Rev2
+        fwd_m = jnp.zeros((n_chunks_a, 1), dtype=jnp.float64)
+        rev_m = (((t_a >= 3.0) & (t_a < 11.0)) | (t_a >= 16.0)).astype(jnp.float64)[:, None]
+    elif protocol == "rev_varied_24s":
+        # Unseen timing: 0-2.0 Rest | 2.0-8.5 Rev1 | 8.5-14.0 Stop | 14.0-24.0 Rev2
+        fwd_m = jnp.zeros((n_chunks_a, 1), dtype=jnp.float64)
+        rev_m = (((t_a >= 2.0) & (t_a < 8.5)) | (t_a >= 14.0)).astype(jnp.float64)[:, None]
+    elif protocol == "train_22s":
         # 0-1.5 Rest | 1.5-7.5 Fwd | 7.5-10.0 Stop | 10.0-16.0 Rev | 16.0-18.0 Stop2 | 18.0-22.0 Fwd2
         fwd_m = (((t_a >= 1.5) & (t_a < 7.5)) | (t_a >= 18.0)).astype(jnp.float64)[:, None]
         rev_m = ((t_a >= 10.0) & (t_a < 16.0)).astype(jnp.float64)[:, None]
@@ -233,10 +272,21 @@ def score_bidir_agar_jax(
     )
     quiet_gate = 0.25 + 0.75 * jnp.exp(-jnp.maximum(0.0, off_max - 0.02) / 0.12)
 
+    # Balanced weights + anti-collapse worst-direction bottleneck so CMA-ES cannot drop REV to chase FWD
+    worst_spd = jnp.minimum(jnp.minimum(m_fwd1["fwd_bl_s"], -m_rev["fwd_bl_s"]), m_fwd2["fwd_bl_s"])
+    worst_brms = jnp.minimum(jnp.minimum(m_fwd1["min_reg_brms"], m_rev["min_reg_brms"]), m_fwd2["min_reg_brms"])
+    worst_wq = jnp.minimum(jnp.minimum(m_fwd1["adj_wquad"], -m_rev["adj_wquad"]), m_fwd2["adj_wquad"])
+    bottleneck_pen = (
+        6.0 * (jnp.maximum(0.0, spec["target_fwd"] - worst_spd) / spec["spd_scale"]) ** 2
+        + 4.0 * (jnp.maximum(0.0, 0.30 - worst_brms) / 0.12) ** 2
+        + 4.0 * (jnp.maximum(0.0, 0.60 - worst_wq) / 0.25) ** 2
+        - 35.0 * quiet_gate * jnp.maximum(0.0, jnp.minimum(worst_spd, spec["fwd_clip_hi"]))
+    )
     active_loss = (
-        0.95 * _dir_window_loss(m_fwd1, 4.0, +1.0, spec, quiet_gate)
-        + 1.25 * _dir_window_loss(m_rev, 4.0, -1.0, spec, quiet_gate)
-        + 0.85 * _dir_window_loss(m_fwd2, 2.8, +1.0, spec, quiet_gate)
+        0.80 * _dir_window_loss(m_fwd1, 4.0, +1.0, spec, quiet_gate)
+        + 1.45 * _dir_window_loss(m_rev, 4.0, -1.0, spec, quiet_gate)
+        + 0.65 * _dir_window_loss(m_fwd2, 2.8, +1.0, spec, quiet_gate)
+        + bottleneck_pen
     )
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
     total = quiet_loss + active_loss + prior_pen
@@ -287,70 +337,180 @@ def score_bidir_agar_jax(
     return total, out
 
 
+def score_rev_only_agar_jax(
+    z: jnp.ndarray,
+    assets: WormStaticAssets,
+    priors_67,
+    world_n,
+    sched_a: jnp.ndarray,
+    sched_b: jnp.ndarray,
+    *,
+    dt_s: float = 0.004,
+    n_steps_a: int = 4000,
+    n_steps_b: int = 2500,
+    brain_substeps: int = 20,
+    stride: int = 5,
+):
+    """Score one z [67] on pure MOV-02 backward H1.2: 16 s Rest->Rev1->Stop->Rev2 + 10 s No-Cue."""
+
+    spec = BIDIR_SPEC
+    f_lo, f_hi = spec["f_lo_hz"], spec["f_hi_hz"]
+    vals = decode_circuit_z(z, priors_67)
+    ang_a, pos_a, head_a, cv_a, hv_a, dv_a = rollout_h31_worm(
+        vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_a, brain_substeps=brain_substeps,
+        injected_schedule_pA=sched_a, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+    )
+    ang_b, pos_b, head_b, cv_b, hv_b, dv_b = rollout_h31_worm(
+        vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_b, brain_substeps=brain_substeps,
+        injected_schedule_pA=sched_b, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+    )
+
+    sample_dt = dt_s * stride
+    ix = lambda s: int(round(s / sample_dt))
+    wm = lambda a, p, h, c, hv, d, s0, s1: window_bio_agar_metrics(
+        a, p, h, c, hv, d, ix(s0), ix(s1), sample_dt, f_lo=f_lo, f_hi=f_hi
+    )
+
+    m_rest0 = wm(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, 0.5, 1.5)
+    m_rev1a = wm(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, 2.5, 5.5)
+    m_rev1b = wm(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, 5.5, 8.5)
+    m_stop = wm(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, 9.8, 11.5)
+    m_rev2 = wm(ang_a, pos_a, head_a, cv_a, hv_a, dv_a, 12.8, 16.0)
+    m_nocue = window_bio_agar_metrics(
+        ang_b, pos_b, head_b, cv_b, hv_b, dv_b, ix(1.5), int(ang_b.shape[0]), sample_dt, f_lo=f_lo, f_hi=f_hi
+    )
+
+    def _qpen(m, tol=0.008):
+        r_over = jnp.maximum(0.0, m["max_rng"] - tol)
+        v_over = jnp.maximum(0.0, jnp.abs(m["fwd_bl_s"]) - 0.006)
+        return (
+            35.0 * jnp.tanh(((r_over / 0.03) ** 2) / 10.0)
+            + 50.0 * jnp.tanh(jnp.maximum(0.0, m["max_rng"] - 0.02) / 0.25)
+            + 16.0 * jnp.tanh(((v_over / 0.025) ** 2) / 6.0)
+        )
+
+    quiet_loss = 1.0 * _qpen(m_rest0) + 1.3 * _qpen(m_stop) + 1.3 * _qpen(m_nocue)
+    off_max = jnp.maximum(jnp.maximum(m_rest0["max_rng"], m_stop["max_rng"]), m_nocue["max_rng"])
+    quiet_gate = 0.25 + 0.75 * jnp.exp(-jnp.maximum(0.0, off_max - 0.02) / 0.12)
+
+    active_loss = (
+        0.55 * _dir_window_loss(m_rev1a, 3.0, -1.0, spec, quiet_gate)
+        + 1.30 * _dir_window_loss(m_rev1b, 3.0, -1.0, spec, quiet_gate)
+        + 1.15 * _dir_window_loss(m_rev2, 3.2, -1.0, spec, quiet_gate)
+    )
+    prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
+    total = quiet_loss + active_loss + prior_pen
+    finite_ok = jnp.isfinite(total) & jnp.all(jnp.isfinite(ang_a)) & jnp.all(jnp.isfinite(ang_b))
+    total = jnp.where(finite_ok, total, 1e5)
+
+    def _rev_ok(m):
+        return (
+            (m["min_reg_brms"] >= spec["pass_min_brms"])
+            & (m["adj_wquad"] <= -0.40)
+            & (m["fwd_bl_s"] <= -spec["pass_fwd"])
+            & (m["dom_freq"] >= spec["pass_f_lo_hz"])
+            & (m["dom_freq"] <= spec["pass_f_hi_hz"])
+            & (m["band_frac"] >= 0.45)
+        )
+
+    passed = (
+        finite_ok
+        & (m_rest0["max_rng"] < 0.02)
+        & (m_stop["max_rng"] < 0.02)
+        & (m_nocue["max_rng"] < 0.02)
+        & _rev_ok(m_rev1b)
+        & _rev_ok(m_rev2)
+    )
+
+    out = {
+        "loss": total,
+        "passed": passed.astype(jnp.float64),
+        "rest0_rng": m_rest0["max_rng"],
+        "stop_rng": m_stop["max_rng"],
+        "nocue_rng": m_nocue["max_rng"],
+        "rev1_brms": m_rev1b["min_reg_brms"],
+        "rev1_wquad": m_rev1b["adj_wquad"],
+        "rev1_fwd": m_rev1b["fwd_bl_s"],
+        "rev1_freq": m_rev1b["dom_freq"],
+        "rev1_band": m_rev1b["band_frac"],
+        "rev2_brms": m_rev2["min_reg_brms"],
+        "rev2_fwd": m_rev2["fwd_bl_s"],
+        "prior_pen": prior_pen,
+    }
+    return total, out
+
+
 def main() -> None:
     import cma
 
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=("bidir", "rev_only"), default="bidir")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
-    ap.add_argument("--init-from", default=None, help="Optional qualified 63-param forward parent (e.g. G0A-cmd-agar)")
-    ap.add_argument("--avb-pA", type=float, default=20.0)
-    ap.add_argument("--pvc-pA", type=float, default=20.0)
+    ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only parent")
+    ap.add_argument("--avb-pA", type=float, default=30.0)
+    ap.add_argument("--pvc-pA", type=float, default=0.0)
     ap.add_argument("--ava-pA", type=float, default=20.0)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--gens", type=int, default=20000)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
-    ap.add_argument("--sigma0", type=float, default=0.55)
+    ap.add_argument("--sigma0", type=float, default=0.60)
     ap.add_argument("--seed", type=int, default=121)
     ap.add_argument("--dt-s", type=float, default=0.004)
-    ap.add_argument("--n-steps-a", type=int, default=5500)
-    ap.add_argument("--n-steps-b", type=int, default=2000)
+    ap.add_argument("--n-steps-a", type=int, default=None)
+    ap.add_argument("--n-steps-b", type=int, default=None)
     ap.add_argument("--brain-substeps", type=int, default=20)
     ap.add_argument("--stride", type=int, default=5)
     ap.add_argument("--keep", type=int, default=50)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
+    n_steps_a = a.n_steps_a if a.n_steps_a is not None else (4000 if a.mode == "rev_only" else 5500)
+    n_steps_b = a.n_steps_b if a.n_steps_b is not None else (2500 if a.mode == "rev_only" else 2000)
+
     os.makedirs(a.out, exist_ok=True)
     priors = circuit_priors_bidir()
-    parent_63 = None
+    parent_z = None
     if a.init_from is not None:
         d_init = json.load(open(a.init_from))
-        parent_63 = np.asarray(d_init["candidates"][0]["z"][:63], dtype=np.float64)
+        parent_z = np.asarray(d_init["candidates"][0]["z"], dtype=np.float64)
         core_fit = a.core_fit or d_init["core_fit"]
         core_index = int(d_init.get("core_index", a.core_index))
-        init_label = f"bidir_from({os.path.basename(a.init_from)})"
+        init_label = f"{a.mode}_from({os.path.basename(a.init_from)})"
     else:
         assert a.core_fit is not None
         core_fit = a.core_fit
         core_index = a.core_index
-        init_label = "bidir_fresh"
+        init_label = f"{a.mode}_fresh"
 
-    x0 = make_bidir_init_z(priors, parent_63=parent_63)
+    x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
     d_core = json.load(open(core_fit))
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
     world_n = make_neutral_world()
     sample_dt = a.dt_s * a.stride
+    proto = "rev_train_16s" if a.mode == "rev_only" else "train_22s"
     sched_a, sched_b = make_bidir_schedules(
         assets, avb_pA=a.avb_pA, pvc_pA=a.pvc_pA, ava_pA=a.ava_pA,
-        n_chunks_a=a.n_steps_a // a.stride, n_chunks_b=a.n_steps_b // a.stride,
-        sample_dt=sample_dt, protocol="train_22s",
+        n_chunks_a=n_steps_a // a.stride, n_chunks_b=n_steps_b // a.stride,
+        sample_dt=sample_dt, protocol=proto,
     )
 
     print(
-        f"Bi-Directional Fwd+Rev Agar trainer | init={init_label} | 67/67 free (0 fixed) | "
-        f"device={jax.devices()[0]} | popsize={a.popsize} steps={a.n_steps_a}+{a.n_steps_b} train_s={a.train_seconds:.0f}",
+        f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA | "
+        f"67/67 free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps={n_steps_a}+{n_steps_b} train_s={a.train_seconds:.0f}",
         flush=True,
     )
+
+    score_fn = score_rev_only_agar_jax if a.mode == "rev_only" else score_bidir_agar_jax
 
     @jax.jit
     def eval_batch(z_batch: jnp.ndarray):
         return jax.vmap(
-            lambda z: score_bidir_agar_jax(
+            lambda z: score_fn(
                 z, assets, priors, world_n, sched_a, sched_b,
-                dt_s=a.dt_s, n_steps_a=a.n_steps_a, n_steps_b=a.n_steps_b,
+                dt_s=a.dt_s, n_steps_a=n_steps_a, n_steps_b=n_steps_b,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
         )(z_batch)
@@ -360,8 +520,9 @@ def main() -> None:
     l0_b, m0_b = eval_batch(jnp.asarray(probe, dtype=jnp.float64))
     jax.block_until_ready(l0_b)
     disp_keys = (
-        "loss", "passed", "rest0_rng", "stop1_rng", "stop2_rng", "nocue_rng",
-        "fwd1_fwd", "fwd1_wquad", "rev_fwd", "rev_wquad", "rev_brms", "rev_freq", "fwd2_fwd",
+        ("loss", "passed", "rest0_rng", "stop_rng", "nocue_rng", "rev1_brms", "rev1_wquad", "rev1_fwd", "rev1_freq", "rev1_band", "rev2_fwd")
+        if a.mode == "rev_only"
+        else ("loss", "passed", "rest0_rng", "stop1_rng", "stop2_rng", "nocue_rng", "fwd1_fwd", "fwd1_wquad", "rev_fwd", "rev_wquad", "rev_brms", "rev_freq", "fwd2_fwd")
     )
     m0_disp = {k: round(float(np.asarray(m0_b[k])[0]), 4) for k in disp_keys}
     print(f"JIT compiled in {time.time() - t0:.1f}s | {init_label} baseline: {m0_disp}", flush=True)
@@ -371,7 +532,8 @@ def main() -> None:
     best_pool: list[tuple[float, list[float], dict[str, float]]] = [
         (float(np.asarray(l0_b)[0]), [float(v) for v in x0], {k: float(np.asarray(m0_b[k])[0]) for k in m0_b})
     ]
-    out_path = os.path.join(a.out, f"bidir_agar_seed{a.seed}.json")
+    out_prefix = "rev_only_agar" if a.mode == "rev_only" else "bidir_agar"
+    out_path = os.path.join(a.out, f"{out_prefix}_seed{a.seed}.json")
 
     def _new_es(center, sigma, s_idx):
         return cma.CMAEvolutionStrategy(
@@ -410,8 +572,9 @@ def main() -> None:
 
         if g % 5 == 0 or g == a.gens - 1 or (a.train_seconds > 0 and elapsed >= a.train_seconds):
             payload = {
-                "stage": "H3.1_bidir_agar",
-                "control_mode": "bidir_command",
+                "stage": f"H3.1_{out_prefix}",
+                "mode": a.mode,
+                "control_mode": "rev_command" if a.mode == "rev_only" else "bidir_command",
                 "medium": "agar",
                 "proprio_mode": "boyle2012",
                 "enable_a_proprio": True,
@@ -424,8 +587,8 @@ def main() -> None:
                 "bridge_meta": bridge_meta,
                 "config": {
                     "dt_s": a.dt_s,
-                    "train_n_steps_a": a.n_steps_a,
-                    "train_n_steps_b": a.n_steps_b,
+                    "train_n_steps_a": n_steps_a,
+                    "train_n_steps_b": n_steps_b,
                     "brain_substeps": a.brain_substeps,
                     "stride": a.stride,
                     "popsize": a.popsize,

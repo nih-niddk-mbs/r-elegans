@@ -631,3 +631,64 @@ def test_bidir_a_proprio_parity_and_liquid_init():
     a1 = _vrun(vals67, 50, sa[:10])[0]
     a2 = _vrun(vals67, 25, sb[:5])[0]
     assert a1.shape == (10, 11) and a2.shape == (5, 11)
+
+
+def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import (
+        build_worm_static_assets,
+        circuit_priors,
+        circuit_priors_bidir,
+        decode_circuit_z,
+        rollout_h31_worm,
+    )
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_bidir_agar import make_bidir_init_z, make_bidir_schedules, score_rev_only_agar_jax
+    from train_h31_boyle_h12 import make_boyle_init_z
+    from train_h31_chemotaxis_2d import apply_chemo_steer_init, make_chemotaxis_worlds, score_chemotaxis_2d_jax
+    from train_h31_stage2_control import make_sensory_h12_worlds
+    from train_h31_swim_stage1b import make_neutral_world
+    import validate_h31_chemotaxis_2d as vc
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    p63 = circuit_priors()
+    p67 = circuit_priors_bidir()
+    wn = make_neutral_world()
+
+    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init
+    z_rev = make_bidir_init_z(p67, mode="rev_only")
+    sa_r, sb_r = make_bidir_schedules(ast, n_chunks_a=80, n_chunks_b=50, sample_dt=0.20, protocol="rev_train_16s")
+    l_r, m_r = jax.jit(
+        lambda z: score_rev_only_agar_jax(
+            z, ast, p67, wn, sa_r, sb_r, dt_s=0.04, n_steps_a=400, n_steps_b=250, brain_substeps=5, stride=5
+        )
+    )(jnp.asarray(z_rev, dtype=jnp.float64))
+    assert np.isfinite(float(l_r)) and "rev1_wquad" in m_r and "rev2_fwd" in m_r
+    z_from_rev = make_bidir_init_z(p67, parent_z=z_rev, mode="bidir")
+    assert z_from_rev.shape == (67,) and np.allclose(z_from_rev[63:], z_rev[63:])
+
+    # 2. Pure 0 pA 2D spatial chemotaxis (ChemicalWorld LEFT/RIGHT/FLAT) + ChemicalBathSchedule H1.2 parity
+    z_s = apply_chemo_steer_init(make_boyle_init_z(p63, control_mode="sensory"), p63)
+    wl, wr, wf = make_chemotaxis_worlds()
+    l_c, m_c = jax.jit(
+        lambda z: score_chemotaxis_2d_jax(
+            z, ast, p63, wl, wr, wf, dt_s=0.04, n_steps=375, brain_substeps=5, stride=5
+        )
+    )(jnp.asarray(z_s, dtype=jnp.float64))
+    assert np.isfinite(float(l_c)) and "ci_L" in m_c and "lat_sep_mm" in m_c
+
+    # Verify validator _arena_summary works on ChemicalWorld and rollout works on ChemicalBathSchedule
+    vals63 = decode_circuit_z(jnp.asarray(z_s, dtype=jnp.float64), p63)
+    res_w = jax.jit(
+        lambda v, w: rollout_h31_worm(v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5, stride=5, return_diagnostics=True)
+    )(vals63, wl)
+    summ = vc._arena_summary(*res_w, 1.8, 1.4, 0.20)
+    assert "ci_end" in summ and np.isfinite(summ["end_x_mm"])
+    wa_h12, _ = make_sensory_h12_worlds()
+    res_b = jax.jit(
+        lambda v, w: rollout_h31_worm(v, ast, w, dt_s=0.04, n_steps=100, brain_substeps=5, stride=5, return_diagnostics=True)
+    )(vals63, wa_h12)
+    assert res_b[0].shape == (20, 11)

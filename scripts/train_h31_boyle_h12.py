@@ -449,7 +449,7 @@ def main() -> None:
     ap.add_argument("--init-from", default=None, help="Optional Boyle-2012 parent checkpoint JSON to warm-start from")
     ap.add_argument(
         "--init-mode",
-        choices=("default", "chemo_bridge"),
+        choices=("default", "chemo_bridge", "chemo_bridge_head"),
         default="default",
         help="Initialization strategy when warm-starting from a parent checkpoint",
     )
@@ -485,9 +485,26 @@ def main() -> None:
         assert len(x0) == len(priors)
         core_fit = a.core_fit or d_init["core_fit"]
         core_index = int(d_init.get("core_index", a.core_index))
-        if a.init_mode == "chemo_bridge":
+        if a.init_mode in ("chemo_bridge", "chemo_bridge_head"):
             x0 = apply_chemo_bridge_init(x0, priors)
-            init_label = f"chemo_bridge({os.path.basename(a.init_from)})"
+            if a.init_mode == "chemo_bridge_head":
+                # Also wake up active SMDD/SMDV head sweep (for liquid swimmer M8 whose SMD gain dropped to 0.037 nS)
+                idx = {p.name: i for i, p in enumerate(priors)}
+                for nm, val in (
+                    ("smdd_bend_gain_nS", 0.60),
+                    ("smdv_bend_gain_nS", 0.60),
+                    ("smd_bend_tau_s", 0.08),
+                    ("nmj_gain_SMDD", 2.8),
+                    ("nmj_gain_SMDV", 1.6),
+                    ("rel_off_head_motor", 16.0),
+                    ("nmj_release_offset_head_mV", 16.0),
+                    ("chem_inter_to_head", 3.5),
+                    ("chem_AVB_to_head", 2.5),
+                ):
+                    p = priors[idx[nm]]
+                    zv = (val - p.center) / p.sd if p.kind == "normal" else np.log(val / p.center) / p.sd
+                    x0[idx[nm]] = float(np.clip(zv, -3.3, 3.3))
+            init_label = f"{a.init_mode}({os.path.basename(a.init_from)})"
         else:
             # When transitioning from command -> sensory, nudge sensory routing gains into active regime
             if a.control_mode == "sensory" and d_init.get("control_mode") == "command":
