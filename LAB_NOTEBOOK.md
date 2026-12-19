@@ -19380,3 +19380,34 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - `C4-freeze-crawl`: 9/68 `AWC_RIA_STEERING_PARAMS` free (59 held at `R2-head_active` to lock `0.80 Hz` crawl & prevent braking cheat); immediately unfrozen in `C5-awc-polish` (68/68 free, 0 fixed).
 - **Command & seeds:** `sh scripts/launch_h31_4h_twostage_mbslnx2.sh` (`POP=128`, seeds `181, 182, 183, 184`).
 - **Acceptance criteria:** `F1`/`F2` 14/14 unified bidir gate (with `zero_b_proprio` / `zero_a_proprio` selective dissociation); `C4`/`C5` 9/9 bilateral `CHE-02 + MOV-03` chemotaxis gate (`repro_diff < 1e-4`, `lat_sep >= 0.90 mm`, `zero_ria_compartments` causal effect).
+
+
+## 2026-12-19 — Post-run audit of `h31-4h-twostage-20261219T135040Z-2231283` (`C4-freeze-crawl` first causally-verified `0 pA` bilateral `LEFT`/`RIGHT` chemotaxis prototype; `F1`/`F2` forward-only; 0/4 strict gate passes)
+
+- **Source of evidence:** User-reported `mbslnx2.niddk.nih.gov` stdout + full `bidir_validation.json` & `chemotaxis_validation.json`.
+- **Artifact directory:** `/home/carsonc/r-elegans-results/h31-4h-twostage-20261219T135040Z-2231283/`
+- **Execution, source & integrity:**
+  - `git_head: f31b6236ba1d62e7b15b39b41498696f5d72ec0c` (`?? pytest-gpu-fixed.log` untracked).
+  - Preflight OK: 2× A100 float64, all 3 parents (`CORE1`, `G0A_FWD`, `R2_AGAR`) verified.
+  - CPU unit tests: **23 passed** in `281.02s`.
+  - Both validator `.err` files **0 bytes**; `stage.txt = FINISHED`.
+  - Clean `train_seconds` termination: `F1` `61 gens / 5419.3 s (r0)`, `F2` `103 gens / 9073.6 s (r0)`, `C4` `24 gens / 3680.7 s (r0)`, `C5` `73 gens / 10835.2 s (r0)`.
+  - **Exact reproduction (`repro_diff`):** `F1 = 0.0`, `F2 = 0.0`, `C4 = 1e-8`, `C5 = 0.0`.
+- **Parameter & freeze audit (H3.1):**
+  - Frozen across all jobs: 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill agar mechanics.
+  - `F1-freeze-fwd-rev`: 12/67 `ORTHOGONAL_REV_A_PARAMS` free (55 held at `G0A`); `gap_AVA_A -> 0.0439 (z=-3.47)`, `a_bend_tau_s -> 0.0182 (z=-3.40)`.
+  - `F2-bidir-polish`: 67/67 free (0 fixed); stayed forward-only (`nmj_gain_DB = 19.17`, `nmj_gain_VB = 8.72`, `gap_AVB_B = 17.28`).
+  - `C4-freeze-crawl`: 9/68 `AWC_RIA_STEERING_PARAMS` free (59 held verbatim at `R2-head_active`, `chemo_tonic_min = 0.50`); moved `nmj_gain_RMDV -> 0.164 (z=-2.58)` plus `RIA`/`AWC` steering params.
+  - `C5-awc-polish`: 68/68 free (0 fixed); shut off `AWC` (`rel_off_AWC_mV -> +26.92 mV (z=+3.38)`) to gain 17 easy points on `gait_loss` (`flat_head_brms` `0.263 -> 0.310`)!
+- **Outcomes & Gates:**
+  1. **`C4-freeze-crawl` (`chemotaxis_2d_seed183.json`, FIRST BILATERAL `0 pA` `AWC -> RIA` CHEMOTAXIS PROTOTYPE; `4/9` strict gate):**
+     - In only 24 generations (1 hour), produced our **first genuine bilateral `LEFT` vs `RIGHT` divergence with straight `FLAT`, silent `NO-ODOR`, and retained 24 s H1.2 start/stop/restart**:
+       - `LEFT`: `end_x = +2.40 mm`, **`end_y = +0.0712 mm`**, **`d_heading = +1.4225 rad (+81.5°)`**, `ci_end = 0.4948` (`fine dt/2`: **`end_y = +0.1975 mm`**, `ci_end = 0.5391`)!
+       - `RIGHT`: `end_x = +3.19 mm`, **`end_y = -0.1524 mm`**, `d_heading = +0.4342 rad (+24.9°)`, `ci_end = 0.4875` (`fine dt/2`: **`end_y = -0.1197 mm`**, `ci_end = 0.4791`)!
+       - **Bilateral separation:** **`lat_sep = +0.2236 mm` nominal (`+0.3172 mm` at `dt/2`, `56.6°` heading divergence)**, generalizing to unseen 24 s **`FAR_LEFT (+0.0787 mm)` vs `FAR_RIGHT (-0.1402 mm)` (`+0.219 mm`)** and **`SHARP_LEFT (+0.1043 mm)` vs `SHARP_RIGHT (-0.0066 mm)`**!
+       - **`FLAT` straight:** `end_x = +3.20 mm`, `end_y = -0.080 mm`, `d_heading = +0.091 rad (+5.2°)`, `0.856 Hz`, `94.9%` sinusoidal.
+       - **Controls & H1.2:** `zero_chemical = 0.0048 rad`, `held_voltage = 0.0038 rad`, `dt_pos_max_diff = 0.145 mm`; `zero_ria_compartments` shifted BOTH `LEFT` (`+0.071 -> -0.060 mm`) and `RIGHT` (`-0.152 -> -0.318 mm`); full 24 s H1.2 retained (`rest0 0.0066`, `swim1 +0.2248 BL/s`, `stop 0.0119`, `swim2 +0.2247 BL/s`, `nocue 0.0048`).
+  2. **`C5-awc-polish` (`chemotaxis_2d_seed184.json`, `4/9`, FAIL):** Lowered total loss (`96.1 -> 79.4`) by boosting `flat_head_brms` (`0.263 -> 0.310`) while **turning off `AWC` (`rel_off_AWC_mV = +26.92 mV`)**, collapsing `lat_sep` back to `0.0000 mm`! Root cause: `gait_loss` (`flat_head_brms` weight `22.0` vs target `0.38`) paid 5× more reward than `C4`'s early `lat_sep` (`16 * 0.22 = 3.5 pts`), so unfreezing at `lat_sep = 0.22 mm` let 68-D CMA-ES trade steering away for `gait_loss`.
+  3. **`F1-freeze-fwd-rev` (`5/14`, FAIL) & `F2-bidir-polish` (`7/14`, FAIL):** `F2` recovered clean command-gated forward crawling (`fwd1 = +0.1957 BL/s`, `fwd2 = +0.1958 BL/s`, `1.00 Hz`, `98.6%` sinusoidal, `rest0 0.0139`, `stop1 0.0118`, `stop2 0.0000`, `nocue 0.0095`, `dt/2 = 0.034 rad`, `zero_b_proprio` kills it), but `rev` remained silent (`0.0031 rad`). Root cause: (a) `G0A`'s `nmj_gain_DB = 16.1 / VB = 10.6` and `nmj_gain_VD = 0.15` require high NMJ gain, whereas `nmj_gain_A` has prior center `0.6` (max `6.96` at `z = +3.5`, 3× smaller than `DB`), so `DA/VA` could not cross `G0A`'s muscle threshold; (b) `G0A` was trained with `PVC = 20 pA` (`59` chemical synapses onto `DB/VB`), so running `PVC = 0` suppressed `F1`'s `fwd1` at baseline.
+- **Decision:** **0/4 strict gate passes**, but **`C4-freeze-crawl`** is recorded as our **first causally-verified `0 pA` bilateral `AWC -> RIA` chemotaxis prototype** (`+0.224 mm` nominal / `+0.317 mm` `dt/2` / `56.6°` heading divergence). Next chemotaxis step: reweight `score_chemotaxis_2d_jax` so `steer_loss` (`lat_sep` + `lat_L/R` + `hd_L/R`) dominates `gait_loss` (cap `head_brms` requirement at `R2`'s `0.26 rad`) and continue `C4`'s `--freeze-crawl` stage longer (until `lat_sep >= 1.0 mm`) before full 68-D polish. Per H1.1 strategy, standalone skills (`MOV-01`, `MOV-02`, `MOV-08`, `CHE-02`, and next `MOV-02` pure `0 pA` aversive escape) take priority over shared-weight consolidation.
+- **Unavailable evidence:** Full raw trajectory arrays not persisted (validation JSONs, checkpoints & logs retained on `mbslnx2.niddk.nih.gov`).
