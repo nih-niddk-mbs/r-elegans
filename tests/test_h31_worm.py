@@ -658,11 +658,12 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     p67 = circuit_priors_bidir()
     wn = make_neutral_world()
 
-    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + splice + wake_fwd_b (--freeze-rev) & upstream transplant
-    from train_h31_bidir_agar import ORTHOGONAL_FWD_B_PARAMS, splice_fwd_onto_rev_z, wake_fwd_b_on_rev_z
+    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + splice + wake_fwd_b (--freeze-rev) + --freeze-fwd
+    from train_h31_bidir_agar import ORTHOGONAL_FWD_B_PARAMS, ORTHOGONAL_REV_A_PARAMS, splice_fwd_onto_rev_z, wake_fwd_b_on_rev_z
     from train_h31_boyle_h12 import transplant_upstream_sensory_z
     p67_names = {p.name for p in p67}
     assert len(ORTHOGONAL_FWD_B_PARAMS) == 14 and set(ORTHOGONAL_FWD_B_PARAMS).issubset(p67_names)
+    assert len(ORTHOGONAL_REV_A_PARAMS) == 12 and set(ORTHOGONAL_REV_A_PARAMS).issubset(p67_names)
     z_rev = make_bidir_init_z(p67, mode="rev_only")
     z_fwd = make_boyle_init_z(p63, control_mode="command", medium="agar")
     z_spliced = splice_fwd_onto_rev_z(p67, z_rev, z_fwd)
@@ -688,13 +689,15 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     z_from_rev = make_bidir_init_z(p67, parent_z=z_rev, mode="bidir")
     assert z_from_rev.shape == (67,) and np.allclose(z_from_rev[63:], z_rev[63:])
 
-    # 2. Pure 0 pA 2D spatial chemotaxis (68-param AWC OFF-cell + Hendricks 2012 RIA nrD/nrV + plate-adapted t=0)
+    # 2. Pure 0 pA 2D spatial chemotaxis (68-param AWC OFF-cell + Hendricks 2012 RIA nrD/nrV + --freeze-crawl)
     from r_elegans.body.h31_worm import circuit_priors_chemotaxis_awc
+    from train_h31_chemotaxis_2d import AWC_RIA_STEERING_PARAMS
     p68 = circuit_priors_chemotaxis_awc()
     assert len(p68) == 68 and ast.ria_indices.shape == (2,) and float(ast.awc_mask.sum()) == 2.0
-    z_s = apply_chemo_steer_init(
-        make_boyle_init_z(p63, control_mode="sensory"), p68, enable_ria=True, enable_awc=True, plume_mode="awc_benzaldehyde"
-    )
+    assert len(AWC_RIA_STEERING_PARAMS) == 9 and set(AWC_RIA_STEERING_PARAMS).issubset({p.name for p in p68})
+    z_r2 = make_boyle_init_z(p63, control_mode="sensory")
+    z_s = apply_chemo_steer_init(z_r2, p68, enable_ria=True, enable_awc=True, plume_mode="awc_benzaldehyde")
+    assert np.allclose(z_s[:63], z_r2)  # enable_awc=True preserves all 63 R2 crawling params verbatim!
     wl, wr, wf, wz = make_chemotaxis_worlds(plume_mode="awc_benzaldehyde", awc_pre_adapted=True)
     assert float(wl.onset_s[1]) == 0.0 and float(wl.peak_um[0]) > 0.0 and float(wl.peak_um[1]) > 0.0 and float(wz.peak_um[0]) == 0.0 and float(wz.peak_um[1]) == 0.0
     l_c, m_c = jax.jit(

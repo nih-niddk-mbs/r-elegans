@@ -123,27 +123,45 @@ def make_chemotaxis_worlds(
     return w_left, w_right, w_flat, w_zero
 
 
+AWC_RIA_STEERING_PARAMS: tuple[str, ...] = (
+    "ria_steer_gain_nS",
+    "ria_tau_s",
+    "ria_gate_slope",
+    "awc_phasic_gain_nS",
+    "rel_off_AWC_mV",
+    "nmj_gain_SMDD",
+    "nmj_gain_SMDV",
+    "nmj_gain_RMDD",
+    "nmj_gain_RMDV",
+)
+
+
 def apply_chemo_steer_init(
     z_parent: np.ndarray, priors, *, enable_ria: bool = False, enable_awc: bool = False, plume_mode: str = "diacetyl"
 ) -> np.ndarray:
-    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA nrD/nrV + AWC OFF-cell steering."""
+    """Keep R2-head_active's 0.80 Hz crawling CPG intact while initializing AWC OFF-cell + RIA nrD/nrV steering.
+
+    When `enable_awc=True`, ALL 63 R2-head_active crawling parameters (including chemo_tonic_logit for the uniform
+    AWA diacetyl carrier!) stay 100% verbatim so R2's 0.80 Hz / +0.227 BL/s / 0.404 rad head-sweeping crawl and
+    0.004 rad NO-ODOR silence survive gen 0 untouched, while the 5 new AWC+RIA params initialize at the locally-
+    verified +0.50 mm gen-0 lateral separation operating point.
+    """
 
     idx = {p.name: i for i, p in enumerate(priors)}
     z = np.zeros(len(priors), dtype=np.float64)
     n_copy = min(len(z_parent), len(priors))
     z[:n_copy] = np.asarray(z_parent[:n_copy], dtype=np.float64)
-    # Unlock strong phasic dC/dt (chemo_tonic_logit < 0) and sensory->inter->head (AWC->AIY/RIA->SMD/RMD) coupling
-    z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -1.0 if plume_mode == "awc_benzaldehyde" else -0.8)
-    z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
-    if plume_mode == "awc_benzaldehyde":
-        z[idx["chem_sens_to_inter"]] = max(float(z[idx["chem_sens_to_inter"]]), 1.2)
+    if not enable_awc:
+        # Legacy diacetyl-plume init: unlock phasic dC/dt on channel 0 and inter->head coupling
+        z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -0.8)
+        z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
     if enable_ria and "ria_steer_gain_nS" in idx:
-        z[idx["ria_steer_gain_nS"]] = 1.0  # +2.5 nS initial RIA nrD/nrV coupling (floats freely over [-8.75, +8.75] nS)
+        z[idx["ria_steer_gain_nS"]] = -2.0 if enable_awc else 1.0  # -5.0 nS locally verified +0.50 mm gen-0 lat_sep
         z[idx["ria_tau_s"]] = -1.0  # ~0.36 s: fast adaptation past DC onset while passing 0.80 Hz head sweeps
         z[idx["ria_gate_slope"]] = 0.0
     if enable_awc and "awc_phasic_gain_nS" in idx:
-        z[idx["awc_phasic_gain_nS"]] = 0.2   # ~7.2 nS -> +20 mV RIA contrast on +/-0.05 dC_bz/dt head sweeps
-        z[idx["rel_off_AWC_mV"]] = 0.0       # +10 mV above V_rest -> quiet at NO-ODOR, active on down-gradient sweeps
+        z[idx["awc_phasic_gain_nS"]] = 0.77  # ~12.0 nS -> strong AWC->RIA contrast on +/-0.05 dC_bz/dt sweeps
+        z[idx["rel_off_AWC_mV"]] = -0.40     # +8.0 mV above V_rest -> quiet at NO-ODOR, active on down-gradient sweeps
     return np.clip(z, -3.45, 3.45)
 
 
@@ -337,6 +355,7 @@ def main() -> None:
     ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
     ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
     ap.add_argument("--awc-steering", action="store_true", help="Enable opt-in Chalasani 2007 AWC OFF-cell steering (independent awc_phasic_gain_nS & rel_off_AWC_mV, plate-adapted t=0; 68 free params)")
+    ap.add_argument("--freeze-crawl", action="store_true", help="Stage 1: freeze 59 crawling/AWA/cord params at R2-head_active and optimize ONLY the 9 AWC/RIA/head steering params")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
@@ -378,6 +397,22 @@ def main() -> None:
     core_index = int(d_init.get("core_index", a.core_index))
     smooth_pen = a.plume_mode == "awc_benzaldehyde"
 
+    if a.freeze_crawl:
+        assert a.awc_steering, "--freeze-crawl requires --awc-steering"
+        active_idx = [i for i, p in enumerate(priors) if p.name in AWC_RIA_STEERING_PARAMS]
+        frozen_names = [p.name for p in priors if p.name not in AWC_RIA_STEERING_PARAMS]
+        free_names = [priors[i].name for i in active_idx]
+        freeze_reason = (
+            "Stage 1 pure lateral steering wakeup: 59 R2-head_active crawling/AWA/cord params held verbatim so "
+            "0.80 Hz / +0.227 BL/s / 0.404 rad head sweep and 0.004 rad NO-ODOR cannot collapse or cheat by braking, "
+            "while 9 AWC/RIA/head steering params float freely; followed immediately by Stage 2 full 68/68 unfreeze (0 fixed)."
+        )
+    else:
+        active_idx = list(range(len(priors)))
+        frozen_names = []
+        free_names = [p.name for p in priors]
+        freeze_reason = None
+
     d_core = json.load(open(core_fit))
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
@@ -390,7 +425,7 @@ def main() -> None:
         f"2D Spatial Chemotaxis trainer (0 pA) | plume_mode={a.plume_mode} | ria={a.ria_compartments} awc={a.awc_steering} | "
         f"init={a.init_mode}({os.path.basename(a.init_from)}) | "
         f"plume=(+{a.src_x_mm},+/-{a.src_y_mm})mm peak={a.peak_um}uM w={a.width_mm}mm | tonic_min={a.chemo_tonic_min} | "
-        f"{len(priors)}/{len(priors)} free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps}+{a.n_steps_zero} train_s={a.train_seconds:.0f}",
+        f"{len(active_idx)}/{len(priors)} free ({len(frozen_names)} frozen) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps}+{a.n_steps_zero} train_s={a.train_seconds:.0f}",
         flush=True,
     )
 
@@ -427,31 +462,39 @@ def main() -> None:
     ]
     out_path = os.path.join(a.out, f"chemotaxis_2d_seed{a.seed}.json")
 
-    def _new_es(center, sigma, s_idx):
+    def _embed(xs_sub):
+        if len(active_idx) == len(priors):
+            return np.asarray(xs_sub, dtype=np.float64)
+        full = np.repeat(x0[None, :], len(xs_sub), axis=0)
+        full[:, active_idx] = np.asarray(xs_sub, dtype=np.float64)
+        return full
+
+    def _new_es(center_sub, sigma, s_idx):
         return cma.CMAEvolutionStrategy(
-            center, sigma,
+            center_sub, sigma,
             {"popsize": a.popsize, "seed": a.seed + 10007 * s_idx, "bounds": [-3.5, 3.5], "verb_disp": 0, "verb_log": 0},
         )
 
-    es = _new_es(x0, a.sigma0, 0)
+    es = _new_es(x0[active_idx], a.sigma0, 0)
     gens_done = 0
 
     for g in range(a.gens):
         if es.stop():
             restarts += 1
             best_z = np.asarray(best_pool[0][1], dtype=np.float64)
-            center = np.clip(best_z + rng.normal(0.0, 0.30, size=len(priors)), -3.0, 3.0)
+            center = np.clip(best_z[active_idx] + rng.normal(0.0, 0.30, size=len(active_idx)), -3.0, 3.0)
             es = _new_es(center, a.sigma0, restarts)
             print(f"gen {g}: CMA-ES warm restart #{restarts}", flush=True)
 
-        xs = es.ask()
-        losses_j, metrics_j = eval_batch(jnp.asarray(xs, dtype=jnp.float64))
+        xs_sub = es.ask()
+        xs_full = _embed(xs_sub)
+        losses_j, metrics_j = eval_batch(jnp.asarray(xs_full, dtype=jnp.float64))
         losses = [float(v) for v in np.asarray(losses_j)]
         metrics_np = {k: np.asarray(v) for k, v in metrics_j.items()}
-        es.tell(xs, losses)
+        es.tell(xs_sub, losses)
         gens_done = g + 1
 
-        for i, (z, loss) in enumerate(zip(xs, losses)):
+        for i, (z, loss) in enumerate(zip(xs_full, losses)):
             m_i = {k: float(metrics_np[k][i]) for k in metrics_np}
             best_pool.append((loss, [float(v) for v in z], m_i))
         best_pool.sort(key=lambda r: r[0])
@@ -472,6 +515,10 @@ def main() -> None:
                 "smooth_penalty": bool(smooth_pen),
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "enable_awc_steering": bool(a.awc_steering),
+                "freeze_crawl": bool(a.freeze_crawl),
+                "free_params": free_names,
+                "frozen_params": frozen_names,
+                "freeze_reason": freeze_reason,
                 "chemo_tonic_min": a.chemo_tonic_min,
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,

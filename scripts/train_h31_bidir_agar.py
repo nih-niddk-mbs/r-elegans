@@ -77,6 +77,21 @@ ORTHOGONAL_FWD_B_PARAMS: tuple[str, ...] = (
     "nmj_gain_VB",
 )
 
+ORTHOGONAL_REV_A_PARAMS: tuple[str, ...] = (
+    "chem_AVA_to_A",
+    "chem_A_to_D",
+    "chem_D_to_A",
+    "gap_AVA_A",
+    "gap_A_A",
+    "rel_off_AVA_RIM",
+    "rel_off_cord_A",
+    "nmj_gain_A",
+    "nmj_gain_VA_scale",
+    "a_bend_gain_DA_nS",
+    "a_bend_gain_VA_nS",
+    "a_bend_tau_s",
+)
+
 
 def wake_fwd_b_on_rev_z(
     priors_67, z_rev_67: np.ndarray, *, gap_global_min_z: float = -0.60, decouple_avb_gap: bool = False
@@ -199,21 +214,21 @@ def make_bidir_init_z(priors_67, parent_z: np.ndarray | None = None, *, mode: st
         z[:63] = make_boyle_init_z(priors_67[:63], control_mode="command", medium="agar")
 
     # Exact Boyle-2012 mirror for A-class backward CPG: AVA rests at -30.3 mV vs DA/VA -63.3 mV in CORE-seed1,
-    # so gap_AVA_A MUST be low (0.08) to prevent 0 pA rest leak, while chemical chem_AVA_to_A (10.0) with
-    # rel_off_AVA_RIM = +20 mV (rel_thr = -10.3 mV) gives 0 release at rest and 100% drive under AVA = +20 pA!
-    _set("gap_AVA_A", 0.08)
-    _set("chem_AVA_to_A", 10.0)
-    _set("chem_A_to_D", 5.0)
-    _set("chem_D_to_A", 5.0)
+    # so gap_AVA_A MUST be low (0.05) to prevent 0 pA rest leak, while chemical chem_AVA_to_A (12.0) with
+    # rel_off_AVA_RIM = +24 mV gives 0 release at rest and 100% drive under AVA = +20 pA!
+    _set("gap_AVA_A", 0.05)
+    _set("chem_AVA_to_A", 12.0)
+    _set("chem_A_to_D", 6.0)
+    _set("chem_D_to_A", 6.0)
     _set("gap_A_A", 0.08)
-    _set("rel_off_AVA_RIM", 20.0)
+    _set("rel_off_AVA_RIM", 24.0)
     _set("rel_off_cord_A", 20.0)
     _set("nmj_gain_A", 7.5)
     _set("nmj_gain_VA_scale", 0.55)
     _set("a_bend_gain_DA_nS", 0.80)
     _set("a_bend_gain_VA_nS", 0.80)
     _set("a_bend_tau_s", 0.04)
-    if mode == "bidir":
+    if mode == "bidir" and parent_z is None:
         _set("gap_AVB_B", 16.0)
         _set("chem_AVB_to_B", 3.5)
     return np.clip(z, -3.45, 3.45)
@@ -557,6 +572,7 @@ def main() -> None:
     ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only/bidir parent")
     ap.add_argument("--init-mode", choices=("default", "exact", "wake_fwd_b"), default="default", help="default=make_bidir_init_z, exact=copy 67-D parent verbatim, wake_fwd_b=preserve rev + wake 14 B-class fwd params")
     ap.add_argument("--freeze-rev", action="store_true", help="Freeze 53 rev/shared params and optimize only the 14 orthogonal AVB/B-class forward params (Stage 0A)")
+    ap.add_argument("--freeze-fwd", action="store_true", help="Freeze 55 fwd/shared params at G0A and optimize only the 12 orthogonal AVA/A-class backward params (Stage 0A)")
     ap.add_argument("--decouple-avb-gap", action="store_true", help="Decouple AVB<->DB/VB gap block from gap_global so low gap_global preserves AVA reversal without capping AVB drive")
     ap.add_argument("--splice-fwd-from", default=None, help="Optional 63-D forward parent (e.g. G0A) whose B-class circuit is spliced onto --init-from (M2B)")
     ap.add_argument("--avb-pA", type=float, default=30.0)
@@ -611,6 +627,7 @@ def main() -> None:
     else:
         x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
 
+    assert not (a.freeze_rev and a.freeze_fwd), "cannot set both --freeze-rev and --freeze-fwd"
     if a.freeze_rev:
         assert a.mode == "bidir", "--freeze-rev is only for mode=bidir"
         active_idx = [i for i, p in enumerate(priors) if p.name in ORTHOGONAL_FWD_B_PARAMS]
@@ -618,8 +635,18 @@ def main() -> None:
         free_names = [priors[i].name for i in active_idx]
         freeze_reason = (
             "Stage 0A orthogonal AVB/B-class forward wakeup: 53 A-class/D-class/head/muscle/global params held at "
-            "qualified U1-bidir-splice (-0.247 BL/s) with compensated gap_global while 14 orthogonal AVB/DB/VB forward "
-            "params float freely; followed immediately by Stage 0B full 67/67 unfreezes (0 fixed)."
+            "qualified reversing parent while 14 orthogonal AVB/DB/VB forward params float freely; followed immediately "
+            "by Stage 0B full 67/67 unfreeze (0 fixed)."
+        )
+    elif a.freeze_fwd:
+        assert a.mode == "bidir", "--freeze-fwd is only for mode=bidir"
+        active_idx = [i for i, p in enumerate(priors) if p.name in ORTHOGONAL_REV_A_PARAMS]
+        frozen_names = [p.name for p in priors if p.name not in ORTHOGONAL_REV_A_PARAMS]
+        free_names = [priors[i].name for i in active_idx]
+        freeze_reason = (
+            "Stage 0A orthogonal AVA/A-class backward wakeup: 55 forward/D-class/head/muscle/global params held at "
+            "qualified 11/11 G0A-cmd-agar (+0.44 BL/s forward, 0.011 stop, sub-threshold DB/VB at AVB=0) while 12 "
+            "orthogonal AVA/DA/VA backward params float freely; followed immediately by Stage 0B full 67/67 unfreeze (0 fixed)."
         )
     else:
         active_idx = list(range(len(priors)))
@@ -737,6 +764,7 @@ def main() -> None:
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,
                 "freeze_rev": bool(a.freeze_rev),
+                "freeze_fwd": bool(a.freeze_fwd),
                 "free_params": free_names,
                 "frozen_params": frozen_names,
                 "freeze_reason": freeze_reason,

@@ -19358,3 +19358,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Promote `B2-decoupled-polish`** (`/home/carsonc/r-elegans-results/h31-8h-bidir-awc-20261219T051336Z-2160818/B2-decoupled-polish/bidir_agar_seed172.json`) as new best `MOV-02` backward crawling prototype (`-0.270 BL/s`, `-0.964` wave, `head_brms = 0.241`, `94.0%` sinusoidal, `dt/2 = 0.3%`).
   - **Promote `L3-liq-head-polish`** (`/home/carsonc/r-elegans-results/h31-8h-bidir-awc-20261219T051336Z-2160818/L3-liq-head-polish/boyle_sensory_liquid_seed174.json`) as new best `MOV-08` pure `0 pA` chemosensory liquid swimmer (`0.0001 rad` NaCl stop, `0.0000` varied stop / no-cue / sensory-blocked, `head_brms = 0.175`, `1.75 Hz`, `+0.060 BL/s`, `dt/2 = 0.3%`).
 - **Unavailable evidence:** Full raw trajectory arrays not persisted (validation JSONs, checkpoints & logs retained on `mbslnx2.niddk.nih.gov`).
+
+
+## 2026-12-19 (PLANNED) — 4-hour 2-GPU Two-Stage Orthogonal-Freeze Campaign (`h31-4h-twostage`: `--freeze-fwd` Bidir + `--freeze-crawl` AWC Chemotaxis)
+
+- **Status:** PLANNED (launcher `scripts/launch_h31_4h_twostage_mbslnx2.sh`; no automatic movies per user instruction).
+- **Pre-launch local diagnostics & rationale:**
+  1. **GPU 0 (`1.5h + 2.5h = 4.0h`) — Unified `MOV-01 + MOV-02` Bi-Directional Worm from `G0A-cmd-agar` (`--freeze-fwd` → full `67/67` polish):**
+     - Connectome check: `AVB <-> A gap = 0.0` and `AVA <-> B gap = 2.0` (`AVB` vs `AVA` are anatomically orthogonal when `PVC = 0`).
+     - Unlike rev-only `U1` (whose shared `DD/VD/gap_global` broke `DB/VB`), qualified `11/11` `G0A-cmd-agar` (`+0.440 BL/s` forward, `stop 0.0114`, `nocue 0.0002`) ALREADY has sub-threshold `DB/VB` at `AVB = 0`, and `AVA -> DA/VA` uses **282 chemical synapses** (independent of `gap_global`).
+     - Stage 0A (`F1-freeze-fwd-rev`, `5400 s`, seed `181`): freezes `G0A`'s 55 forward/shared params (`--freeze-fwd`) so forward crawling CANNOT collapse, and optimizes ONLY the 12 orthogonal `AVA/DA/VA` backward params (`ORTHOGONAL_REV_A_PARAMS`).
+     - Stage 0B (`F2-bidir-polish`, `9000 s`, seed `182`): exact warm-start from `F1`, **67/67 free (`0` fixed, `sigma0 = 0.28`)**.
+  2. **GPU 1 (`1.0h + 3.0h = 4.0h`) — Pure `0 pA` `AWC → RIA` 2D Spatial Chemotaxis (`--freeze-crawl` → full `68/68` polish):**
+     - Local closed-loop diagnostic proved that `enable_awc_steering=True` with `ria_steer_gain_nS = -5.0 nS` & `awc_phasic_gain_nS = 12.0 nS` ALREADY produces **`lat_sep_mm = +0.5023 mm` AT GEN 0** (250× larger than `C3`'s `-0.0022 mm`!).
+     - Why `C3` failed: (a) lowering `chemo_tonic_min` to `0.15` & overwriting `chemo_tonic_logit = -1.0` killed `R2-head_active`'s crawling at gen 0 (`flat_x = -0.11 mm`, `flat_head_brms = 0.0007`); (b) placing `src_x_mm = 1.6` caused straight `2.80 mm` crawlers to overshoot, letting `AWC` cheat by braking (`klinokinesis`).
+     - Fixes: keep ALL 63 `R2-head_active` crawling params + `chemo_tonic_min = 0.50` **100% verbatim** at gen 0; move plume to `src=(+2.6, +/-1.6) mm, width=1.8 mm` (`dist0 = 3.05 mm`, no overshoot!); Stage 1 (`C4-freeze-crawl`, `3600 s`, seed `183`) freezes 59 crawling/`AWA`/cord params and optimizes ONLY the 9 `AWC/RIA/SMD/RMD` steering params (`AWC_RIA_STEERING_PARAMS`); Stage 2 (`C5-awc-polish`, `10800 s`, seed `184`) unfreezes **ALL `68/68` params (`0` fixed, `sigma0 = 0.28`)**.
+- **Parent checkpoints (`mbslnx2.niddk.nih.gov`):** `CORE1`, `G0A_FWD` (`boyle_command_agar_seed91.json`), `R2_AGAR` (`bio_agar_head_active_seed112.json`).
+- **Fixed vs floating parameters (H3.1 accounting):**
+  - Frozen across all jobs (evidenced single-cell/connectome/physics constraints): 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill agar mechanics.
+  - `F1-freeze-fwd-rev`: 12/67 `ORTHOGONAL_REV_A_PARAMS` free (55 held at `G0A` to lock forward crawling during backward wakeup); immediately unfrozen in `F2-bidir-polish` (67/67 free, 0 fixed).
+  - `C4-freeze-crawl`: 9/68 `AWC_RIA_STEERING_PARAMS` free (59 held at `R2-head_active` to lock `0.80 Hz` crawl & prevent braking cheat); immediately unfrozen in `C5-awc-polish` (68/68 free, 0 fixed).
+- **Command & seeds:** `sh scripts/launch_h31_4h_twostage_mbslnx2.sh` (`POP=128`, seeds `181, 182, 183, 184`).
+- **Acceptance criteria:** `F1`/`F2` 14/14 unified bidir gate (with `zero_b_proprio` / `zero_a_proprio` selective dissociation); `C4`/`C5` 9/9 bilateral `CHE-02 + MOV-03` chemotaxis gate (`repro_diff < 1e-4`, `lat_sep >= 0.90 mm`, `zero_ria_compartments` causal effect).
