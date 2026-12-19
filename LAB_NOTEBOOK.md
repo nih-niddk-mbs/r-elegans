@@ -19260,3 +19260,37 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Acceptance criteria:**
   - `B1`/`B2`: `repro_diff < 1e-4`, `rest0/stop1/stop2/nocue < 0.02 rad`, `fwd1 >= +0.15 BL/s` (`adj_wquad >= +0.40`), `rev <= -0.15 BL/s` (`adj_wquad <= -0.40`), `fwd2 >= +0.15 BL/s`, `dt/2 + h/2` preserved, and `zero_b_proprio` / `zero_a_proprio` selective dissociation.
   - `C2`: `repro_diff < 1e-4`, `ci_end >= 0.45` on both `LEFT` and `RIGHT`, `lat_sep >= 0.90 mm`, `FLAT` straight (`|y| <= 0.40 mm`, `x >= 1.50 mm`), `unseen_far_bilateral` pass, `zero_chemical < 0.05 rad`, `held_voltage < 0.02 rad`, `dt/2` bilateral preserved, and `zero_ria_compartments` causal ablation verified.
+
+
+## 2026-12-19 — Post-run audit of `h31-3h-bidir-awc-20261219T004826Z-2141407` (`B1`/`B2` bidir + `C2` AWC chemotaxis — 0/3 promoted; exact mechanistic diagnoses for both)
+
+- **Source of evidence:** User-reported `mbslnx2.niddk.nih.gov` stdout + full `bidir_validation.json` & `chemotaxis_validation.json`.
+- **Artifact directory:** `/home/carsonc/r-elegans-results/h31-3h-bidir-awc-20261219T004826Z-2141407/`
+- **Execution, source & integrity:**
+  - `git_head: 9c6c127efde777dd9abace948614f9621a96db85` (`?? pytest-gpu-fixed.log` untracked).
+  - Preflight OK: 2× A100 float64, all 3 parents (`CORE1`, `U1_REV`, `R2_AGAR`) verified.
+  - CPU unit tests: **23 passed** in `278.83s`.
+  - Both validator `.err` files **0 bytes** (`bidir_validation.err`, `chemotaxis_validation.err`); `stage.txt = FINISHED`.
+  - Clean `train_seconds` termination: `B1` `61 gens / 5419.7 s (r0)`, `B2` `61 gens / 5415.0 s (r0)`, `C2` `73 gens / 10837.9 s (r0)`.
+  - **Exact reproduction (`repro_diff`):** `B1 = 0.0`, `B2 = 0.0`, **`C2 = 1e-7`** (smoothness penalty completely fixed `C1`'s `0.205` stiffness drift!).
+- **Parameter & freeze audit (H3.1):**
+  - Frozen across all jobs: 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill agar body mechanics.
+  - `B1-freeze-rev-fwd`: 14/67 `ORTHOGONAL_FWD_B_PARAMS` free (53 held at `U1` with `gap_global` lifted to `-0.60`); pushed `b_bend_gain_VB_nS -> 11.63 (z=+3.50)`, `gap_B_B -> 0.0435 (z=-3.48)`, `chem_B_to_D -> 0.0511 (z=-3.30)`.
+  - `B2-bidir-polish`: 67/67 free (0 fixed); immediately slammed `gap_global -> 0.0453 (z=-3.44)` back down to recover reversal, with `chem_B_to_D -> 0.0429 (z=-3.50)`, `chem_B_to_B -> 23.13 (z=+3.49)`.
+  - `C2-awc-chemotaxis`: 66/66 free (0 fixed); top moved params `chem_inter_to_cmd (z=+3.48)`, `chem_sens_to_inter (z=+3.34)`, `chem_inter_to_head (z=+3.30)`, `nmj_gain_VB (z=+3.27)`, `nmj_gain_VD (z=-3.25)`, **`rel_off_sensory = +30.94 mV (z=+3.23)`**, **`release_slope_mV = 1.86 mV (z=-3.06)`**.
+- **Outcomes & Gates:**
+  1. **`B1-freeze-rev-fwd` (`5/14`, FAIL):** `rest0=0.0116`, `stop1=0.0022`, `stop2=0.0001`, `nocue=0.0052` (all quiet PASS) and opposite wave phase signs (`fwd1_wquad = +0.3639`, `rev_wquad = -0.4518`, `fwd2_wquad = +0.3369`), `dt_angle_max_diff = 0.0016 rad`, but amplitude collapsed (`fwd1 max_rng = 0.0049`, `rev max_rng = 0.0005`, `0.0 BL/s`).
+  2. **`B2-bidir-polish` (`4/14`, FAIL):** Recovered partial reversal (`rev = -0.0543 BL/s`, `adj_wquad = -0.7885`, `0.97 Hz`, `78.0%` band, `dt/2 = -0.0543 BL/s`, `dt_angle_max_diff = 0.102 rad`), `stop1 = 0.0001`, `nocue = 0.0033`, `rest0 = 0.0202`, `stop2 = 0.0266`, `fwd1/fwd2 = 0.0005 / 0.0002 rad`. **Critical control (`zero_b_proprio`):** ablating `DB/VB` stretch receptors caused BOTH `fwd1` and `rev` to jump to **`-0.1017 / -0.1025 BL/s` (`adj_wquad = -0.962 / -0.922`, `1.00 Hz`)**!
+  3. **`C2-awc-chemotaxis` (`4/9`, FAIL):** Passed `repro_ok (1e-7)`, `flat_straight_fwd (x=+2.17 mm, y=-0.08 mm)`, `zero_chemical_silent (0.0159 rad)`, `held_voltage_silent (0.0011 rad)`, retained full 24 s H1.2 start/stop/restart (`swim1 = +0.193 BL/s @ 0.81 Hz (94.8% band)`, `stop = 0.0113 rad`, `swim2 = +0.193 BL/s`, `nocue = 0.0159 rad`), `dt_pos_max_diff = 0.330 mm`, and `zero_ria_compartments` shifted heading by `0.58 rad (33 deg)`. **However, `LEFT` (`end_y = -0.0645 mm`) and `RIGHT` (`end_y = -0.0629 mm`) were identical (`lat_sep = -0.0017 mm`) — zero benzaldehyde plume sensitivity!**
+- **Mechanistic root-cause diagnoses (two exact bugs exposed):**
+  1. **Why `B1`/`B2` could not co-activate forward and backward crawling on one brain:**
+     - `wake_fwd_b` lifted `gap_global` 10× (`0.0547 -> 0.583`) to unlock `gap_AVB_B`, which also lifted every **unmasked** gap junction in the 302-neuron brain (`DA<->DB`, `VA<->VB`, `DD<->VD`, `AVB<->AVA`) 10× and **killed `U1`'s `-0.247 BL/s` reversal before gen 0** (`wake_fwd_b` baseline `rev_brms = 0.0013`).
+     - In `B2`, CMA-ES immediately slammed `gap_global` back to `0.0453 (z=-3.44)` to recover reversal — which, because `apply_circuit_params` computes `log(gap_global) + log(gap_AVB_B)` with `gap_AVB_B` capped at `z = +3.5 (23.3)`, **algebraically caps effective `AVB<->B` gap at `0.0453 * 23.3 = 1.05` (15× too weak to depolarize `DB/VB` to threshold!)**.
+     - Forced to compensate without `AVB<->B` depolarization, `B1` maxed out `b_bend_gain_VB = 11.6 nS`, which then fired `VB` during `AVA=20 pA` reversal and **destructively interfered with `DA/VA`** (proven by `zero_b_proprio` doubling reversal speed from `-0.054` to `-0.1025 BL/s`!).
+     - **Exact fix:** Decouple `gap_AVB_B` from `gap_global` (or use an opt-in independent `avb_b_gap_scale` / wider `gap_AVB_B` range in `bidir` mode) so `gap_global = 0.045` keeps `AVA<->A` and all unmasked cord gaps isolated while `AVB<->DB/VB` independently reaches `~12–18×` — allowing **sub-threshold `b_bend_gain` (~0.8 nS)** to stay silent during `AVA` reversal and fire ONLY when `AVB` depolarizes `DB/VB`!
+  2. **Why `C2` showed zero `LEFT` vs `RIGHT` separation (`lat_sep = -0.0017 mm`):**
+     - `AWC` (channel 1, benzaldehyde) is an **OFF-neuron** (Chalasani et al. 2007 *Nature*): in `h31_worm.py` lines 554–558, `tonic_inh_awc` (`E = -80 mV`) hyperpolarizes `AWCL/R` down toward `-75 mV` during benzaldehyde exposure, and small phasic `dC_bz/dt < 0` swings (`E = 0 mV`) only nudge `V_AWC` up toward `-60 mV`.
+     - Meanwhile `AWC` **shares `rel_off_sensory = +30.94 mV` (`release_slope = 1.86 mV`) with `AWA`** (needed so `AWA` stays silent at `0 uM`), placing `AWC`'s release threshold at `~ -29 mV` — **30+ mV above `V_AWC`**, so `AWC`'s synaptic release onto `RIA` and `AIY` was **`sigmoid(-16) ≈ 10^-7` (strictly zero) in BOTH `LEFT` and `RIGHT`!**
+     - **Exact fix:** Give `AWC` (or `ASEL` ON-cell / `AWC` OFF-cell in `circuit_priors_chemotaxis`) its own independent sensory gain & release offset (and remove tonic hyperpolarizing clamp on `AWC` or use pure phasic bidirectional `dC_bz/dt` with `AWC` release threshold near its depolarizing excursion), and verify `max(|V_RIA_LEFT - V_RIA_RIGHT|) >= 2 mV` in a fast pre-launch unit test BEFORE spending GPU hours!
+- **Decision:** **0/3 promoted** (`U1-bidir-splice`, `R2-head_active`, and `L2-liq-transplant-s2` remain our promoted champions). Next run should implement both surgical biophysical fixes and verify both signals (`AVB->DB/VB` depolarization at `gap_global=0.045` AND `|V_RIA_LEFT - V_RIA_RIGHT|` under benzaldehyde head sweeps) in local unit tests before launching.
+- **Unavailable evidence:** Full raw trajectory arrays are not persisted (compact validation JSONs + checkpoints + logs retained on `mbslnx2.niddk.nih.gov`).
