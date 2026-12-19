@@ -69,6 +69,7 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
 
     # 1. Exact reproduction
     mode = str(d.get("mode", "bidir"))
+    decouple_avb_gap = bool(d.get("decouple_avb_gap", False))
     n_tr_a, n_tr_b = int(cfg_r["train_n_steps_a"]), int(cfg_r["train_n_steps_b"])
     tr_proto = "rev_train_16s" if mode == "rev_only" else "train_22s"
     score_fn = score_rev_only_agar_jax if mode == "rev_only" else score_bidir_agar_jax
@@ -79,6 +80,7 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
     repro_loss, _ = jax.jit(
         lambda zv: score_fn(
             zv, assets, priors, wn, sa_tr, sb_tr,
+            decouple_avb_gap=decouple_avb_gap,
             dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
         )
     )(z)
@@ -88,7 +90,8 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
         return jax.jit(
             lambda vv, ss: rollout_h31_worm(
                 vv, assets, wn, dt_s=dt_s, n_steps=n_st, brain_substeps=substeps,
-                injected_schedule_pA=ss, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+                injected_schedule_pA=ss, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+                stride=stride, return_diagnostics=True,
             )
         )(v, sc)
 
@@ -118,7 +121,8 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
         af, pf, hf, cf, hvf, dvf = jax.jit(
             lambda v: rollout_h31_worm(
                 v, assets, wn, dt_s=dt_s * 0.5, n_steps=n_steps_24 * 2, brain_substeps=substeps,
-                injected_schedule_pA=sa_24, enable_a_proprio=True, stride=stride * 2, return_diagnostics=True,
+                injected_schedule_pA=sa_24, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+                stride=stride * 2, return_diagnostics=True,
             )
         )(vals)
         dt_diff = float(np.max(np.abs(np.asarray(aa) - np.asarray(af))))
@@ -219,7 +223,8 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
     af, pf, hf, cf, hvf, dvf = jax.jit(
         lambda v: rollout_h31_worm(
             v, assets, wn, dt_s=dt_s * 0.5, n_steps=n_steps_30 * 2, brain_substeps=substeps,
-            injected_schedule_pA=sa_30, enable_a_proprio=True, stride=stride * 2, return_diagnostics=True,
+            injected_schedule_pA=sa_30, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+            stride=stride * 2, return_diagnostics=True,
         )
     )(vals)
     dt_diff = float(np.max(np.abs(np.asarray(aa) - np.asarray(af))))
@@ -242,7 +247,8 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
         ax, px, hx, cx, hvx, dvx = jax.jit(
             lambda v, k=kw: rollout_h31_worm(
                 v, assets, wn, dt_s=dt_s, n_steps=n_steps_30, brain_substeps=substeps,
-                injected_schedule_pA=sa_30, enable_a_proprio=True, stride=stride, return_diagnostics=True, **k,
+                injected_schedule_pA=sa_30, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+                stride=stride, return_diagnostics=True, **k,
             )
         )(vals)
         ctrls[name] = {
@@ -297,6 +303,7 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
 
     return {
         "file": path,
+        "decouple_avb_gap": decouple_avb_gap,
         "init_from": d.get("init_from"),
         "core_fit": d["core_fit"],
         "generations_done": d["generations_done"],

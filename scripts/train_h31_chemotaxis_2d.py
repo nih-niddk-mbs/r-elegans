@@ -40,6 +40,7 @@ from r_elegans.body.h31_worm import (
     build_worm_static_assets,
     circuit_priors,
     circuit_priors_chemotaxis,
+    circuit_priors_chemotaxis_awc,
     decode_circuit_z,
     rollout_h31_worm,
 )
@@ -77,19 +78,22 @@ def make_2d_plume(
     onset_s: float = 0.2,
     plume_mode: str = "diacetyl",
     carrier_diacetyl_um: float = 2.5,
+    awc_pre_adapted: bool = False,
 ) -> ChemicalWorld:
     """2D SI Gaussian odor plume: either channel-0 diacetyl (AWA) or channel-1 benzaldehyde (AWC) over uniform AWA carrier.
 
     Connectome basis (Cook 2019 / Hendricks 2012): AWA has zero direct synapses onto RIA, whereas AWC has direct
-    excitatory AWCL->RIAL (0.086 nS) plus strong double-inhibitory AWC -| AIY -| RIA disinhibition and bidirectional
-    signed dC/dt conductance (E=-80 mV upswing, E=0 mV downswing).
+    excitatory AWCL->RIAL (0.086 nS) + AWCR->RIAL (0.061 nS) plus double-inhibitory AWC -| AIY -| RIA disinhibition
+    and bidirectional signed dC/dt conductance (E=-80 mV upswing, E=0 mV downswing). When `awc_pre_adapted=True`,
+    channel-1 benzaldehyde starts at t=0.0 s (plate-adapted, zero step transient) so head sweeps produce pure
+    zero-mean +/- dC_bz/dt oscillations from t=0.5 s onward while NO-ODOR remains 0 uM.
     """
 
     if plume_mode == "diacetyl":
         return make_2d_diacetyl_plume(x_mm, y_mm, peak_um=peak_um, width_mm=width_mm, onset_s=onset_s)
     if plume_mode == "awc_benzaldehyde":
         on_awa = onset_s if carrier_diacetyl_um > 0.0 else 1e6
-        on_awc = onset_s if peak_um > 0.0 else 1e6
+        on_awc = (0.0 if awc_pre_adapted else onset_s) if peak_um > 0.0 else 1e6
         return ChemicalWorld(
             source_position_m=jnp.array([[0.0, 0.0], [x_mm * 1e-3, y_mm * 1e-3], [0.0, 0.0]], dtype=jnp.float64),
             width_m=jnp.array([1.0, width_mm * 1e-3, 1.0], dtype=jnp.float64),
@@ -108,20 +112,21 @@ def make_chemotaxis_worlds(
     width_mm: float = 1.6,
     *,
     plume_mode: str = "diacetyl",
+    awc_pre_adapted: bool = False,
 ) -> tuple[ChemicalWorld, ChemicalWorld, ChemicalWorld, ChemicalWorld]:
     """Paired LEFT (+y), RIGHT (-y), zero-gradient FLAT uniform bath, and NO-ODOR quiet control worlds."""
 
-    w_left = make_2d_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode)
-    w_right = make_2d_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode)
-    w_flat = make_2d_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0, plume_mode=plume_mode)
-    w_zero = make_2d_plume(0.0, 0.0, peak_um=0.0, width_mm=1000.0, plume_mode=plume_mode, carrier_diacetyl_um=0.0)
+    w_left = make_2d_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode, awc_pre_adapted=awc_pre_adapted)
+    w_right = make_2d_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode, awc_pre_adapted=awc_pre_adapted)
+    w_flat = make_2d_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0, plume_mode=plume_mode, awc_pre_adapted=awc_pre_adapted)
+    w_zero = make_2d_plume(0.0, 0.0, peak_um=0.0, width_mm=1000.0, plume_mode=plume_mode, carrier_diacetyl_um=0.0, awc_pre_adapted=awc_pre_adapted)
     return w_left, w_right, w_flat, w_zero
 
 
 def apply_chemo_steer_init(
-    z_parent: np.ndarray, priors, *, enable_ria: bool = False, plume_mode: str = "diacetyl"
+    z_parent: np.ndarray, priors, *, enable_ria: bool = False, enable_awc: bool = False, plume_mode: str = "diacetyl"
 ) -> np.ndarray:
-    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA nrD/nrV steering."""
+    """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA nrD/nrV + AWC OFF-cell steering."""
 
     idx = {p.name: i for i, p in enumerate(priors)}
     z = np.zeros(len(priors), dtype=np.float64)
@@ -131,11 +136,14 @@ def apply_chemo_steer_init(
     z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -1.0 if plume_mode == "awc_benzaldehyde" else -0.8)
     z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
     if plume_mode == "awc_benzaldehyde":
-        z[idx["chem_sens_to_inter"]] = max(float(z[idx["chem_sens_to_inter"]]), 1.0)
+        z[idx["chem_sens_to_inter"]] = max(float(z[idx["chem_sens_to_inter"]]), 1.2)
     if enable_ria and "ria_steer_gain_nS" in idx:
         z[idx["ria_steer_gain_nS"]] = 1.0  # +2.5 nS initial RIA nrD/nrV coupling (floats freely over [-8.75, +8.75] nS)
-        z[idx["ria_tau_s"]] = -1.0  # ~0.36 s: fast adaptation past 0.2 s DC onset while passing 0.80 Hz head sweeps
+        z[idx["ria_tau_s"]] = -1.0  # ~0.36 s: fast adaptation past DC onset while passing 0.80 Hz head sweeps
         z[idx["ria_gate_slope"]] = 0.0
+    if enable_awc and "awc_phasic_gain_nS" in idx:
+        z[idx["awc_phasic_gain_nS"]] = 0.2   # ~7.2 nS -> +20 mV RIA contrast on +/-0.05 dC_bz/dt head sweeps
+        z[idx["rel_off_AWC_mV"]] = 0.0       # +10 mV above V_rest -> quiet at NO-ODOR, active on down-gradient sweeps
     return np.clip(z, -3.45, 3.45)
 
 
@@ -152,6 +160,7 @@ def score_chemotaxis_2d_jax(
     src_y_mm: float = 1.4,
     chemo_tonic_min: float = 0.15,
     enable_ria_compartments: bool = False,
+    enable_awc_steering: bool = False,
     smooth_penalty: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 3750,
@@ -159,7 +168,7 @@ def score_chemotaxis_2d_jax(
     brain_substeps: int = 20,
     stride: int = 5,
 ):
-    """Score one z [63 or 66] on paired LEFT (+y), RIGHT (-y), FLAT, and optional NO-ODOR 2D arenas (0 pA injected)."""
+    """Score one z [63, 66, or 68] on paired LEFT (+y), RIGHT (-y), FLAT, and optional NO-ODOR 2D arenas (0 pA injected)."""
 
     vals = decode_circuit_z(z, priors)
     sample_dt = dt_s * stride
@@ -168,6 +177,7 @@ def score_chemotaxis_2d_jax(
         return rollout_h31_worm(
             vals, assets, w, dt_s=dt_s, n_steps=n_st, brain_substeps=brain_substeps,
             enable_ria_compartments=enable_ria_compartments,
+            enable_awc_steering=enable_awc_steering,
             stride=stride, return_diagnostics=True, chemo_tonic_min=chemo_tonic_min,
         )
 
@@ -326,6 +336,7 @@ def main() -> None:
     ap.add_argument("--init-from", required=True, help="Qualified pure-chemosensory agar crawler (e.g. R2-head_active)")
     ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
     ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
+    ap.add_argument("--awc-steering", action="store_true", help="Enable opt-in Chalasani 2007 AWC OFF-cell steering (independent awc_phasic_gain_nS & rel_off_AWC_mV, plate-adapted t=0; 68 free params)")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
@@ -349,13 +360,19 @@ def main() -> None:
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
-    priors = circuit_priors_chemotaxis() if a.ria_compartments else circuit_priors()
+    if a.awc_steering:
+        assert a.ria_compartments, "--awc-steering requires --ria-compartments"
+        priors = circuit_priors_chemotaxis_awc()
+    else:
+        priors = circuit_priors_chemotaxis() if a.ria_compartments else circuit_priors()
     d_init = json.load(open(a.init_from))
     z_parent = np.asarray(d_init["candidates"][0]["z"], dtype=np.float64)
     x0 = (
-        apply_chemo_steer_init(z_parent, priors, enable_ria=a.ria_compartments, plume_mode=a.plume_mode)
+        apply_chemo_steer_init(
+            z_parent, priors, enable_ria=a.ria_compartments, enable_awc=a.awc_steering, plume_mode=a.plume_mode
+        )
         if a.init_mode == "chemo_steer"
-        else np.pad(z_parent[:63], (0, len(priors) - 63))
+        else np.pad(z_parent[: min(len(z_parent), len(priors))], (0, max(0, len(priors) - len(z_parent))))
     )
     core_fit = a.core_fit or d_init["core_fit"]
     core_index = int(d_init.get("core_index", a.core_index))
@@ -366,11 +383,11 @@ def main() -> None:
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
     w_left, w_right, w_flat, w_zero = make_chemotaxis_worlds(
-        a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm, plume_mode=a.plume_mode
+        a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm, plume_mode=a.plume_mode, awc_pre_adapted=a.awc_steering
     )
 
     print(
-        f"2D Spatial Chemotaxis trainer (0 pA) | plume_mode={a.plume_mode} | ria_compartments={a.ria_compartments} | "
+        f"2D Spatial Chemotaxis trainer (0 pA) | plume_mode={a.plume_mode} | ria={a.ria_compartments} awc={a.awc_steering} | "
         f"init={a.init_mode}({os.path.basename(a.init_from)}) | "
         f"plume=(+{a.src_x_mm},+/-{a.src_y_mm})mm peak={a.peak_um}uM w={a.width_mm}mm | tonic_min={a.chemo_tonic_min} | "
         f"{len(priors)}/{len(priors)} free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps}+{a.n_steps_zero} train_s={a.train_seconds:.0f}",
@@ -385,6 +402,7 @@ def main() -> None:
                 src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
                 chemo_tonic_min=a.chemo_tonic_min,
                 enable_ria_compartments=a.ria_compartments,
+                enable_awc_steering=a.awc_steering,
                 smooth_penalty=smooth_pen,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
@@ -453,6 +471,7 @@ def main() -> None:
                 "plume_mode": a.plume_mode,
                 "smooth_penalty": bool(smooth_pen),
                 "enable_ria_compartments": bool(a.ria_compartments),
+                "enable_awc_steering": bool(a.awc_steering),
                 "chemo_tonic_min": a.chemo_tonic_min,
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,

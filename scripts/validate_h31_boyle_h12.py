@@ -60,6 +60,7 @@ def validate_boyle_h12(path: str, index: int = 0) -> dict:
     other_medium = "liquid" if medium == "agar" else "agar"
     proprio_mode = str(d.get("proprio_mode", "boyle2012"))
     chemo_tonic_min = float(d.get("chemo_tonic_min", 0.50))
+    head_boost = bool(d.get("head_boost", False))
     avb_pA = float(d.get("avb_pA", 20.0))
     pvc_pA = float(d.get("pvc_pA", 20.0))
     dt_s = float(cfg_r["dt_s"])
@@ -106,7 +107,7 @@ def validate_boyle_h12(path: str, index: int = 0) -> dict:
     repro_loss, repro_m = jax.jit(
         lambda zv: score_boyle_h12_jax(
             zv, assets, priors, wa_tr, wb_tr, sa_tr, sb_tr,
-            medium=medium, chemo_tonic_min=chemo_tonic_min,
+            medium=medium, chemo_tonic_min=chemo_tonic_min, head_boost=head_boost,
             dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
         )
     )(z)

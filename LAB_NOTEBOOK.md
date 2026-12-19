@@ -19294,3 +19294,29 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
      - **Exact fix:** Give `AWC` (or `ASEL` ON-cell / `AWC` OFF-cell in `circuit_priors_chemotaxis`) its own independent sensory gain & release offset (and remove tonic hyperpolarizing clamp on `AWC` or use pure phasic bidirectional `dC_bz/dt` with `AWC` release threshold near its depolarizing excursion), and verify `max(|V_RIA_LEFT - V_RIA_RIGHT|) >= 2 mV` in a fast pre-launch unit test BEFORE spending GPU hours!
 - **Decision:** **0/3 promoted** (`U1-bidir-splice`, `R2-head_active`, and `L2-liq-transplant-s2` remain our promoted champions). Next run should implement both surgical biophysical fixes and verify both signals (`AVB->DB/VB` depolarization at `gap_global=0.045` AND `|V_RIA_LEFT - V_RIA_RIGHT|` under benzaldehyde head sweeps) in local unit tests before launching.
 - **Unavailable evidence:** Full raw trajectory arrays are not persisted (compact validation JSONs + checkpoints + logs retained on `mbslnx2.niddk.nih.gov`).
+
+
+## 2026-12-19 (PLANNED) — 8-hour 2-GPU Decoupled-Bidir + AWC OFF-Cell Chemotaxis + 12/12 Liquid Head Polish (`h31-8h-bidir-awc`)
+
+- **Status:** PLANNED (launcher `scripts/launch_h31_8h_bidir_awc_mbslnx2.sh`; no automatic movies per user instruction).
+- **Pre-launch local biophysical verifications (executed on local CPU before launch):**
+  1. `decouple_avb_gap=True` in `r_elegans/body/h31_worm.py` (`gap_AVB_B` independent of `gap_global` so `U1-bidir-splice`'s `gap_global = 0.055` and all unmasked cord gaps stay 100% untouched): at `gap_global = 0.045, AVB = 30 pA`, mean `DB/VB` depolarization jumped from `+13.60 mV` (coupled) to **`+22.04 mV`** (`+8.44 mV` extra forward drive!).
+  2. `enable_awc_steering=True` in `r_elegans/body/h31_worm.py` (2 opt-in Chalasani 2007 `AWC` OFF-cell params: `awc_phasic_gain_nS` + independent `rel_off_AWC_mV`, pure phasic bidirectional `dC_bz/dt` with plate-adapted `onset_s = 0.0` and NO hyperpolarizing tonic clamp): even with `rel_off_sensory = +30 mV`, `dC = -0.05` vs `dC = +0.05` produced **`+19.66 mV` LEFT-vs-RIGHT `V_RIA` contrast** directly via real Cook 2019 `AWCL/R -> RIAL` (`0.086 + 0.061 nS, E = 0 mV`) & `AWC -| AIY -| RIA`!
+- **Questions & 8-hour 2-GPU schedule:**
+  1. **GPU 0 (`3.0h + 5.0h = 8.0h`) — Unified `MOV-01 + MOV-02` Forward + Stop + Backward Reversal on ONE Brain:**
+     - `B1-decoupled-s1` (`10,800 s`, seed `171`): `--decouple-avb-gap --init-mode wake_fwd_b --freeze-rev` from `U1-bidir-splice` (14 orthogonal `AVB/DB/VB` params free; 53 rev/shared params held at `U1` with `gap_global` UNTOUCHED so `-0.247 BL/s` reversal survives gen 0).
+     - `B2-decoupled-polish` (`18,000 s`, seed `172`): exact warm-start from `B1`, **67/67 free (`0` fixed, `sigma0 = 0.35`)**.
+  2. **GPU 1 (`5.5h + 2.5h = 8.0h`) — Pure `0 pA` `AWC → RIA` 2D Chemotaxis + 12/12 Pure `0 pA` Liquid Swimmer:**
+     - `C3-awc-offcell` (`19,800 s`, seed `173`): `--ria-compartments --awc-steering --plume-mode awc_benzaldehyde` from `R2-head_active`, **68/68 free (`0` fixed, `sigma0 = 0.40`)**.
+     - `L3-liq-head-polish` (`9,000 s`, seed `174`): `--control-mode sensory --medium liquid --head-boost` from promoted `9/12` `L2-liq-transplant-s2`, **63/63 free (`0` fixed, `sigma0 = 0.28`)**, targeting `head_brms >= 0.25` for a **12/12 strict pass**.
+- **Parent checkpoints (`mbslnx2.niddk.nih.gov`):**
+  - `CORE1`: `/home/carsonc/r-elegans-results/h31-core-8h-20261214T035824Z-1495083/CORE-seed1/fit_CORE_h31_seed1.json`
+  - `U1_REV`: `/home/carsonc/r-elegans-results/h31-4h-polish2-20261218T200109Z-2121301/U1-bidir-splice/bidir_agar_seed151.json`
+  - `R2_AGAR`: `/home/carsonc/r-elegans-results/h31-bio-agar-2h-20261217T184627Z-1906317/R2-head_active/bio_agar_head_active_seed112.json`
+  - `L2_LIQ`: `/home/carsonc/r-elegans-results/h31-4h-polish2-20261218T200109Z-2121301/L2-liq-transplant-s2/boyle_sensory_liquid_seed153.json`
+- **Fixed vs floating parameters (H3.1 accounting):**
+  - Frozen across all jobs (evidenced single-cell/connectome/physics constraints): 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill body mechanics.
+  - `B1-decoupled-s1`: 14/67 `ORTHOGONAL_FWD_B_PARAMS` free; 53/67 rev/shared params temporarily frozen at `U1-bidir-splice` (evidenced reason: preserve `-0.247 BL/s` reversal while waking decoupled `AVB <-> DB/VB` forward drive), immediately unfrozen in `B2` (67/67 free, 0 fixed).
+  - `C3-awc-offcell`: 68/68 free (0 fixed). `L3-liq-head-polish`: 63/63 free (0 fixed).
+- **Command & seeds:** `sh scripts/launch_h31_8h_bidir_awc_mbslnx2.sh` (`POP=128`, seeds `171, 172, 173, 174`).
+- **Acceptance criteria:** `B1`/`B2` 14/14 unified bidir gate (with `zero_b_proprio`/`zero_a_proprio` selective dissociation), `C3` 9/9 `CHE-02 + MOV-03` bilateral chemotaxis gate (`repro_diff < 1e-4`, `lat_sep >= 0.90 mm`, `zero_ria_compartments` causal effect), `L3` 12/12 strict pure `0 pA` liquid H1.2 gate (`head_brms >= 0.25`, `stop < 0.02`, `nocue < 0.02`, `sensory_blocked < 0.02`).

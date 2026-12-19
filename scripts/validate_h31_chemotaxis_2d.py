@@ -19,6 +19,7 @@ from r_elegans.body.h31_worm import (
     build_worm_static_assets,
     circuit_priors,
     circuit_priors_chemotaxis,
+    circuit_priors_chemotaxis_awc,
     decode_circuit_z,
     rollout_h31_worm,
 )
@@ -73,6 +74,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     n_tr = int(cfg_r["train_n_steps"])
     n_tr_z = int(cfg_r.get("train_n_steps_zero", 1500))
     enable_ria = bool(d.get("enable_ria_compartments", False))
+    enable_awc = bool(d.get("enable_awc_steering", False))
     plume_mode = str(d.get("plume_mode", "diacetyl"))
     smooth_pen = bool(d.get("smooth_penalty", False))
     has_zero = "train_n_steps_zero" in cfg_r
@@ -85,17 +87,24 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     sample = sample_from_fit(d_core, int(d.get("core_index", 0)))
     base_net, _ = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
-    priors = circuit_priors_chemotaxis() if enable_ria else circuit_priors()
+    priors = (
+        circuit_priors_chemotaxis_awc()
+        if enable_awc
+        else (circuit_priors_chemotaxis() if enable_ria else circuit_priors())
+    )
     vals = decode_circuit_z(z, priors)
     vals_np = np.asarray(vals)
 
     # 1. Exact reproduction
-    wl, wr, wf, wz = make_chemotaxis_worlds(src_x, src_y, peak_um, width_mm, plume_mode=plume_mode)
+    wl, wr, wf, wz = make_chemotaxis_worlds(
+        src_x, src_y, peak_um, width_mm, plume_mode=plume_mode, awc_pre_adapted=enable_awc
+    )
     repro_loss, _ = jax.jit(
         lambda zv: score_chemotaxis_2d_jax(
             zv, assets, priors, wl, wr, wf, wz if has_zero else None,
             src_x_mm=src_x, src_y_mm=src_y, chemo_tonic_min=tonic_min,
             enable_ria_compartments=enable_ria,
+            enable_awc_steering=enable_awc,
             smooth_penalty=smooth_pen,
             dt_s=dt_s, n_steps=n_tr, n_steps_zero=n_tr_z, brain_substeps=substeps, stride=stride,
         )
@@ -107,6 +116,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
             lambda vv, ww: rollout_h31_worm(
                 vv, assets, ww, dt_s=dt, n_steps=n_st, brain_substeps=substeps,
                 enable_ria_compartments=enable_ria,
+                enable_awc_steering=enable_awc,
                 stride=st, return_diagnostics=True, chemo_tonic_min=tonic_min, **kw,
             )
         )(v, w)
@@ -130,7 +140,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
         ("SHARP_LEFT", (1.0, +1.5, 1.4)),
         ("SHARP_RIGHT", (1.0, -1.5, 1.4)),
     ):
-        wu = make_2d_plume(ux, uy, peak_um=peak_um, width_mm=uw, plume_mode=plume_mode)
+        wu = make_2d_plume(ux, uy, peak_um=peak_um, width_mm=uw, plume_mode=plume_mode, awc_pre_adapted=enable_awc)
         au, pu, hu, cu, hvu, dvu = _run(vals, wu, n_24)
         unseen_24s[name] = _arena_summary(au, pu, hu, cu, hvu, dvu, ux, uy, sample_dt)
 
@@ -201,6 +211,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
         "file": path,
         "plume_mode": plume_mode,
         "enable_ria_compartments": enable_ria,
+        "enable_awc_steering": enable_awc,
         "init_from": d.get("init_from"),
         "core_fit": d["core_fit"],
         "generations_done": d["generations_done"],

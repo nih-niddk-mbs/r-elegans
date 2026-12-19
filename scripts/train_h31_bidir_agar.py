@@ -78,13 +78,14 @@ ORTHOGONAL_FWD_B_PARAMS: tuple[str, ...] = (
 )
 
 
-def wake_fwd_b_on_rev_z(priors_67, z_rev_67: np.ndarray, *, gap_global_min_z: float = -0.60) -> np.ndarray:
-    """Preserve a qualified 67-D reversing parent while lifting gap_global (compensated) & waking orthogonal B-class forward params.
+def wake_fwd_b_on_rev_z(
+    priors_67, z_rev_67: np.ndarray, *, gap_global_min_z: float = -0.60, decouple_avb_gap: bool = False
+) -> np.ndarray:
+    """Preserve a qualified 67-D reversing parent while waking orthogonal B-class forward params.
 
-    Connectome rationale (Cook 2019 / White 1986): AVB drives DB/VB almost exclusively via 156 gap junctions
-    (only 3 chemical contacts), whereas U1-bidir-splice suppressed gap_global to z=-3.23 (0.055), capping effective
-    AVB<->B gap at 1.27 even at z=+3.5. Lifting gap_global to >= -0.60 (0.583) while compensating all 6 non-B gap
-    blocks by -delta_g preserves AVA<->A isolation (<= 0.026) while unlocking AVB<->B up to 13.6x.
+    When `decouple_avb_gap=True`, `gap_global` and ALL 6 non-B gap blocks stay 100% untouched (preserving U1's
+    -0.247 BL/s reversal and all unmasked cord gap isolation verbatim), while `gap_AVB_B` independently drives
+    AVB<->DB/VB at 14x and sub-threshold `b_bend_gain=0.70 nS` stays silent during AVA reversal.
     """
 
     idx = {p.name: i for i, p in enumerate(priors_67)}
@@ -95,29 +96,30 @@ def wake_fwd_b_on_rev_z(priors_67, z_rev_67: np.ndarray, *, gap_global_min_z: fl
         zv = (val - p.center) / p.sd if p.kind == "normal" else np.log(val / p.center) / p.sd
         z[idx[nm]] = float(np.clip(zv, -3.35, 3.35))
 
-    g_old = float(z[idx["gap_global"]])
-    g_new = max(g_old, gap_global_min_z)
-    delta_g = g_new - g_old
-    if delta_g > 0.0:
-        z[idx["gap_global"]] = g_new
-        for nm in ("gap_sens_inter", "gap_cmd_mutual", "gap_AVA_A", "gap_A_A", "gap_RMD_RMD", "gap_SMD_SMD"):
-            z[idx[nm]] = float(np.clip(z[idx[nm]] - delta_g, -3.45, 3.45))
+    if not decouple_avb_gap:
+        g_old = float(z[idx["gap_global"]])
+        g_new = max(g_old, gap_global_min_z)
+        delta_g = g_new - g_old
+        if delta_g > 0.0:
+            z[idx["gap_global"]] = g_new
+            for nm in ("gap_sens_inter", "gap_cmd_mutual", "gap_AVA_A", "gap_A_A", "gap_RMD_RMD", "gap_SMD_SMD"):
+                z[idx[nm]] = float(np.clip(z[idx[nm]] - delta_g, -3.45, 3.45))
 
     for nm, val in (
-        ("gap_AVB_B", 20.0),
+        ("gap_AVB_B", 14.0 if decouple_avb_gap else 20.0),
         ("gap_B_B", 0.08),
-        ("chem_AVB_to_B", 5.0),
-        ("chem_B_to_D", 5.0),
-        ("chem_D_to_B", 5.0),
+        ("chem_AVB_to_B", 4.0 if decouple_avb_gap else 5.0),
+        ("chem_B_to_D", 4.0 if decouple_avb_gap else 5.0),
+        ("chem_D_to_B", 4.0 if decouple_avb_gap else 5.0),
         ("chem_B_to_B", 0.20),
-        ("rel_off_AVB", 18.0),
+        ("rel_off_AVB", 20.0 if decouple_avb_gap else 18.0),
         ("rel_off_DB", 20.0),
         ("rel_off_VB", 20.0),
-        ("b_bend_gain_DB_nS", 0.90),
-        ("b_bend_gain_VB_nS", 0.90),
+        ("b_bend_gain_DB_nS", 0.70 if decouple_avb_gap else 0.90),
+        ("b_bend_gain_VB_nS", 0.70 if decouple_avb_gap else 0.90),
         ("b_bend_tau_s", 0.04),
-        ("nmj_gain_DB", 10.0),
-        ("nmj_gain_VB", 4.5),
+        ("nmj_gain_DB", 5.0 if decouple_avb_gap else 10.0),
+        ("nmj_gain_VB", 2.5 if decouple_avb_gap else 4.5),
     ):
         _set(nm, val)
     return np.clip(z, -3.45, 3.45)
@@ -319,6 +321,7 @@ def score_bidir_agar_jax(
     sched_a: jnp.ndarray,
     sched_b: jnp.ndarray,
     *,
+    decouple_avb_gap: bool = False,
     dt_s: float = 0.004,
     n_steps_a: int = 5500,
     n_steps_b: int = 2000,
@@ -332,11 +335,13 @@ def score_bidir_agar_jax(
     vals = decode_circuit_z(z, priors_67)
     ang_a, pos_a, head_a, cv_a, hv_a, dv_a = rollout_h31_worm(
         vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_a, brain_substeps=brain_substeps,
-        injected_schedule_pA=sched_a, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+        injected_schedule_pA=sched_a, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+        stride=stride, return_diagnostics=True,
     )
     ang_b, pos_b, head_b, cv_b, hv_b, dv_b = rollout_h31_worm(
         vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_b, brain_substeps=brain_substeps,
-        injected_schedule_pA=sched_b, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+        injected_schedule_pA=sched_b, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+        stride=stride, return_diagnostics=True,
     )
 
     sample_dt = dt_s * stride
@@ -444,6 +449,7 @@ def score_rev_only_agar_jax(
     sched_a: jnp.ndarray,
     sched_b: jnp.ndarray,
     *,
+    decouple_avb_gap: bool = False,
     dt_s: float = 0.004,
     n_steps_a: int = 4000,
     n_steps_b: int = 2500,
@@ -457,11 +463,13 @@ def score_rev_only_agar_jax(
     vals = decode_circuit_z(z, priors_67)
     ang_a, pos_a, head_a, cv_a, hv_a, dv_a = rollout_h31_worm(
         vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_a, brain_substeps=brain_substeps,
-        injected_schedule_pA=sched_a, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+        injected_schedule_pA=sched_a, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+        stride=stride, return_diagnostics=True,
     )
     ang_b, pos_b, head_b, cv_b, hv_b, dv_b = rollout_h31_worm(
         vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_b, brain_substeps=brain_substeps,
-        injected_schedule_pA=sched_b, enable_a_proprio=True, stride=stride, return_diagnostics=True,
+        injected_schedule_pA=sched_b, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+        stride=stride, return_diagnostics=True,
     )
 
     sample_dt = dt_s * stride
@@ -549,6 +557,7 @@ def main() -> None:
     ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only/bidir parent")
     ap.add_argument("--init-mode", choices=("default", "exact", "wake_fwd_b"), default="default", help="default=make_bidir_init_z, exact=copy 67-D parent verbatim, wake_fwd_b=preserve rev + wake 14 B-class fwd params")
     ap.add_argument("--freeze-rev", action="store_true", help="Freeze 53 rev/shared params and optimize only the 14 orthogonal AVB/B-class forward params (Stage 0A)")
+    ap.add_argument("--decouple-avb-gap", action="store_true", help="Decouple AVB<->DB/VB gap block from gap_global so low gap_global preserves AVA reversal without capping AVB drive")
     ap.add_argument("--splice-fwd-from", default=None, help="Optional 63-D forward parent (e.g. G0A) whose B-class circuit is spliced onto --init-from (M2B)")
     ap.add_argument("--avb-pA", type=float, default=30.0)
     ap.add_argument("--pvc-pA", type=float, default=0.0)
@@ -597,7 +606,7 @@ def main() -> None:
         init_label = f"exact({os.path.basename(a.init_from)})"
     elif a.init_mode == "wake_fwd_b":
         assert parent_z is not None and len(parent_z) == len(priors), "--init-mode wake_fwd_b requires a 67-D --init-from rev parent"
-        x0 = wake_fwd_b_on_rev_z(priors, parent_z)
+        x0 = wake_fwd_b_on_rev_z(priors, parent_z, decouple_avb_gap=a.decouple_avb_gap)
         init_label = f"wake_fwd_b({os.path.basename(a.init_from)})"
     else:
         x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
@@ -632,7 +641,7 @@ def main() -> None:
     )
 
     print(
-        f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA | "
+        f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | decouple_avb_gap={a.decouple_avb_gap} | AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA | "
         f"{len(active_idx)}/{len(priors)} free ({len(frozen_names)} frozen) | device={jax.devices()[0]} | popsize={a.popsize} steps={n_steps_a}+{n_steps_b} train_s={a.train_seconds:.0f}",
         flush=True,
     )
@@ -644,6 +653,7 @@ def main() -> None:
         return jax.vmap(
             lambda z: score_fn(
                 z, assets, priors, world_n, sched_a, sched_b,
+                decouple_avb_gap=a.decouple_avb_gap,
                 dt_s=a.dt_s, n_steps_a=n_steps_a, n_steps_b=n_steps_b,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -720,6 +730,7 @@ def main() -> None:
                 "medium": "agar",
                 "proprio_mode": "boyle2012",
                 "enable_a_proprio": True,
+                "decouple_avb_gap": bool(a.decouple_avb_gap),
                 "avb_pA": a.avb_pA,
                 "pvc_pA": a.pvc_pA,
                 "ava_pA": a.ava_pA,

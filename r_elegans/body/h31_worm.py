@@ -189,6 +189,17 @@ def circuit_priors_chemotaxis() -> list[Prior]:
     return out
 
 
+def circuit_priors_chemotaxis_awc() -> list[Prior]:
+    """68 structured circuit priors: 66 RIA chemotaxis + 2 opt-in Chalasani 2007 AWC OFF-cell steering params."""
+
+    out = list(circuit_priors_chemotaxis())
+    out.extend([
+        Prior("awc_phasic_gain_nS", "lognormal", 6.0, 0.9, 4),  # idx 66 (independent phasic dC_bz/dt gain on AWCL/AWCR)
+        Prior("rel_off_AWC_mV", "normal", 10.0, 5.0, 3),        # idx 67 (independent AWCL/AWCR release offset vs AWA)
+    ])
+    return out
+
+
 class WormStaticAssets(NamedTuple):
     """Precomputed static masks and body/NMJ arrays for fast GPU-batched rollouts."""
 
@@ -222,6 +233,7 @@ class WormStaticAssets(NamedTuple):
     ria_indices: Array  # (2,) RIAL, RIAR
     head_dorsal_indices: Array  # (4,) SMDDL, SMDDR, RMDDL, RMDDR
     head_ventral_indices: Array  # (4,) SMDVL, SMDVR, RMDVL, RMDVR
+    awc_mask: Array  # (302,) 1 for AWCL/AWCR, 0 otherwise
     proprio_curv_sign: float  # +1.0 legacy; -1.0 boyle2012 (dorsal contraction -> negative joint_angles)
 
 
@@ -353,6 +365,7 @@ def build_worm_static_assets(
     ria_idx = np.array([idx_map["RIAL"], idx_map["RIAR"]], dtype=np.int32)
     head_d_idx = np.array([idx_map[n] for n in ("SMDDL", "SMDDR", "RMDDL", "RMDDR")], dtype=np.int32)
     head_v_idx = np.array([idx_map[n] for n in ("SMDVL", "SMDVR", "RMDVL", "RMDVR")], dtype=np.int32)
+    awc_mask = np.array([1.0 if n in ("AWCL", "AWCR") else 0.0 for n in ids], dtype=np.float64)
 
     return WormStaticAssets(
         base_net=base_net,
@@ -385,6 +398,7 @@ def build_worm_static_assets(
         ria_indices=jnp.asarray(ria_idx, dtype=jnp.int32),
         head_dorsal_indices=jnp.asarray(head_d_idx, dtype=jnp.int32),
         head_ventral_indices=jnp.asarray(head_v_idx, dtype=jnp.int32),
+        awc_mask=jnp.asarray(awc_mask, dtype=jnp.float64),
         proprio_curv_sign=curv_sign,
     )
 
@@ -406,13 +420,23 @@ class H31WormState(NamedTuple):
     smd_head_filt: Array  # scalar lag-filtered head curvature for SMDD/SMDV negative feedback
 
 
-def apply_circuit_params(vals: Array, assets: WormStaticAssets):
-    """Apply decoded 63 circuit params onto the frozen H3.1 single-cell base network."""
+def apply_circuit_params(
+    vals: Array,
+    assets: WormStaticAssets,
+    *,
+    decouple_avb_gap: bool = False,
+    enable_awc_steering: bool = False,
+):
+    """Apply decoded circuit params onto the frozen H3.1 single-cell base network."""
 
     # 0..17 chem (18), 18..26 gap (9), 27..36 rel_off (10), 37 rel_slope, 38 smd_cross_rev_mV,
     # 39..47 sensory/proprio (9), 48..57 nmj_gains (10), 58..59 nmj_off (2), 60..62 muscle (3)
     log_chem = jnp.log(vals[0]) + jnp.einsum("k,kij->ij", jnp.log(vals[1:18]), assets.chem_block_masks)
     log_gap = jnp.log(vals[18]) + jnp.einsum("k,kij->ij", jnp.log(vals[19:27]), assets.gap_block_masks)
+    if decouple_avb_gap:
+        # Decouple AVB<->DB/VB gap junctions (block idx 2 -> vals[21]) from gap_global (vals[18]) so low
+        # gap_global can isolate AVA<->A & unmasked cord gaps without algebraically capping AVB forward drive.
+        log_gap = jnp.where(assets.gap_block_masks[2] > 0.5, jnp.log(vals[21]), log_gap)
     chem_g = assets.base_net.chemical_g_nS * jnp.exp(jnp.clip(log_chem, -4.0, 4.0))
     gap_g = assets.base_net.gap_g_nS * jnp.exp(jnp.clip(log_gap, -4.0, 4.0))
     gap_g = 0.5 * (gap_g + gap_g.T)
@@ -422,6 +446,9 @@ def apply_circuit_params(vals: Array, assets: WormStaticAssets):
     syn_rev = jnp.where(assets.smd_undetermined_mask > 0.5, smd_rev, assets.base_net.synapse_reversal_mV)
 
     rel_off = vals[27:37] @ assets.rel_group_masks
+    if enable_awc_steering and vals.shape[0] >= 68:
+        # Independent AWCL/AWCR OFF-cell release threshold offset (decoupled from AWA's high ON-cell offset)
+        rel_off = jnp.where(assets.awc_mask > 0.5, vals[67], rel_off)
     rel_thr = assets.v_rest_iso + rel_off
     rel_slope = jnp.full((302,), vals[37], dtype=jnp.float64)
 
@@ -434,7 +461,7 @@ def apply_circuit_params(vals: Array, assets: WormStaticAssets):
     )
     sensory_params = vals[39:48]  # chem_g, tonic_logit, b_DB, b_VB, b_tau, dva, smdd, smdv, smd_tau
     nmj_log = jnp.einsum("k,ki->i", jnp.log(vals[48:58]), assets.nmj_group_masks)
-    if vals.shape[0] >= 67:
+    if vals.shape[0] == 67:
         nmj_log = nmj_log + jnp.log(vals[66]) * assets.va_neuron_mask
     nmj_per_neuron = jnp.exp(jnp.clip(nmj_log, -3.5, 3.5))
     nmj_off = jnp.where(assets.head_motor_mask > 0.5, vals[58], vals[59])
@@ -463,14 +490,23 @@ def rollout_h31_worm(
     zero_a_proprio: bool = False,
     enable_ria_compartments: bool = False,
     zero_ria_compartments: bool = False,
+    decouple_avb_gap: bool = False,
+    enable_awc_steering: bool = False,
     stride: int = 5,
     return_diagnostics: bool = False,
     chemo_tonic_min: float = 0.0,
 ):
     """Simulate the closed-loop H3.1 worm and return strided body (and optional cord/head/muscle) history."""
 
-    net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(vals, assets)
+    net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(
+        vals, assets, decouple_avb_gap=decouple_avb_gap, enable_awc_steering=enable_awc_steering
+    )
     chem_g_nS = jnp.where(zero_chemical, 0.0, sp[0])
+    awc_phasic_g_nS = (
+        jnp.where(zero_chemical, 0.0, vals[66])
+        if (enable_awc_steering and vals.shape[0] >= 68)
+        else jnp.asarray(0.0, dtype=jnp.float64)
+    )
     chemo_tonic = chemo_tonic_min + (1.0 - chemo_tonic_min) * jax.nn.sigmoid(sp[1])  # sustained plateau fraction in [min, 1)
     b_db_g = jnp.where(zero_proprio | zero_b_proprio, 0.0, sp[2])
     b_vb_g = jnp.where(zero_proprio | zero_b_proprio, 0.0, sp[3])
@@ -533,7 +569,7 @@ def rollout_h31_worm(
 
     def _one_step(carry, i_ext_step):
         st, a_curv_f, ria_slow = carry
-        sens1, mem, _ = transduce_sensory_signals(
+        sens1, mem, obs = transduce_sensory_signals(
             st.sensory,
             st.body,
             assets.body_params,
@@ -551,12 +587,25 @@ def rollout_h31_worm(
             tonic_resp[2], -tonic_resp[2],
         ])
         tonic_exc = chem_g_nS * chemo_tonic * jnp.maximum(signed_tonic, 0.0)
-        tonic_inh_awc = chem_g_nS * chemo_tonic * jnp.maximum(tonic_resp[1], 0.0)
-        mem_g = mem.conductance_nS.at[assets.sensory_maps.chemical_indices].add(tonic_exc)
-        mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(tonic_inh_awc)
-        mem_wr = mem.weighted_reversal_pA.at[assets.sensory_maps.chemical_indices[2:4]].add(
-            s_cfg.inhibitory_reversal_mV * tonic_inh_awc
-        )
+        if enable_awc_steering:
+            # Pure Chalasani 2007 phasic bidirectional AWC OFF-cell steering (no hyperpolarizing tonic clamp):
+            # dC_bz/dt < 0 depolarizes AWCL/R (E=0 mV); dC_bz/dt > 0 hyperpolarizes AWCL/R (E=-80 mV); 0 at NO-ODOR.
+            tonic_exc = tonic_exc.at[2:4].set(0.0)
+            tonic_inh_awc = jnp.asarray(0.0, dtype=jnp.float64)
+            awc_exc = awc_phasic_g_nS * jnp.maximum(-obs.chemical_response[1], 0.0)
+            awc_inh = awc_phasic_g_nS * jnp.maximum(obs.chemical_response[1], 0.0)
+            mem_g = mem.conductance_nS.at[assets.sensory_maps.chemical_indices].add(tonic_exc)
+            mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(awc_exc + awc_inh)
+            mem_wr = mem.weighted_reversal_pA.at[assets.sensory_maps.chemical_indices[2:4]].add(
+                s_cfg.inhibitory_reversal_mV * awc_inh
+            )
+        else:
+            tonic_inh_awc = chem_g_nS * chemo_tonic * jnp.maximum(tonic_resp[1], 0.0)
+            mem_g = mem.conductance_nS.at[assets.sensory_maps.chemical_indices].add(tonic_exc)
+            mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(tonic_inh_awc)
+            mem_wr = mem.weighted_reversal_pA.at[assets.sensory_maps.chemical_indices[2:4]].add(
+                s_cfg.inhibitory_reversal_mV * tonic_inh_awc
+            )
 
         # Lag-filtered DB/VB proprioception (separate DB & VB gains; proprio_curv_sign=-1.0 in boyle2012 mode)
         actual_curv = assets.proprio_curv_sign * st.body.joint_angles / assets.body_params.mechanics.segment_length

@@ -273,6 +273,7 @@ def _boyle_window_loss(
     quiet_gate: jnp.ndarray,
     *,
     include_spectral: bool = True,
+    head_boost: bool = False,
 ) -> jnp.ndarray:
     """Parseval in-band RMS + adjacent-segment forward wave + quiet-gated propulsion loss."""
 
@@ -330,6 +331,8 @@ def _boyle_window_loss(
         eff_band = m["band_frac"] * amp_gate
         freq_pen = amp_gate * ((m["dom_freq"] - spec["target_freq_hz"]) / 0.45) ** 2 + ((1.0 - eff_band) / 0.26) ** 2
         loss = loss + 1.5 * freq_pen
+    if head_boost:
+        loss = loss + 14.0 * (jnp.maximum(0.0, 0.30 - m["head_brms"]) / 0.10) ** 2
     return loss
 
 
@@ -344,6 +347,7 @@ def score_boyle_h12_jax(
     *,
     medium: str = "agar",
     chemo_tonic_min: float = 0.50,
+    head_boost: bool = False,
     dt_s: float = 0.004,
     n_steps_a: int = 4000,
     n_steps_b: int = 1250,
@@ -395,10 +399,10 @@ def score_boyle_h12_jax(
     decay_pen = 3.5 * brms_decay + 3.5 * fwd_decay
 
     swim_loss = (
-        0.45 * _boyle_window_loss(m_swim1a, 2.0, spec, quiet_gate, include_spectral=False)
-        + 0.75 * _boyle_window_loss(m_swim1b, 2.0, spec, quiet_gate, include_spectral=False)
-        + 0.55 * _boyle_window_loss(m_swim1, 4.0, spec, quiet_gate, include_spectral=True)
-        + 0.85 * _boyle_window_loss(m_swim2, 2.5, spec, quiet_gate, include_spectral=True)
+        0.45 * _boyle_window_loss(m_swim1a, 2.0, spec, quiet_gate, include_spectral=False, head_boost=head_boost)
+        + 0.75 * _boyle_window_loss(m_swim1b, 2.0, spec, quiet_gate, include_spectral=False, head_boost=head_boost)
+        + 0.55 * _boyle_window_loss(m_swim1, 4.0, spec, quiet_gate, include_spectral=True, head_boost=head_boost)
+        + 0.85 * _boyle_window_loss(m_swim2, 2.5, spec, quiet_gate, include_spectral=True, head_boost=head_boost)
         + decay_pen
     )
 
@@ -492,6 +496,7 @@ def main() -> None:
     ap.add_argument("--avb-pA", type=float, default=20.0)
     ap.add_argument("--pvc-pA", type=float, default=20.0)
     ap.add_argument("--chemo-tonic-min", type=float, default=0.50)
+    ap.add_argument("--head-boost", action="store_true", help="Add strong head_brms >= 0.30 rad term for 12/12 liquid head polish")
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--gens", type=int, default=20000)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
@@ -603,7 +608,7 @@ def main() -> None:
         return jax.vmap(
             lambda z: score_boyle_h12_jax(
                 z, assets, priors, world_a, world_b, sched_a, sched_b,
-                medium=a.medium, chemo_tonic_min=a.chemo_tonic_min,
+                medium=a.medium, chemo_tonic_min=a.chemo_tonic_min, head_boost=a.head_boost,
                 dt_s=a.dt_s, n_steps_a=a.n_steps_a, n_steps_b=a.n_steps_b,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -690,6 +695,7 @@ def main() -> None:
                 "avb_pA": a.avb_pA,
                 "pvc_pA": a.pvc_pA,
                 "chemo_tonic_min": a.chemo_tonic_min,
+                "head_boost": bool(a.head_boost),
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,
                 "freeze_motor": bool(a.freeze_motor),
