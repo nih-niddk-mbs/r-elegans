@@ -658,13 +658,32 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     p67 = circuit_priors_bidir()
     wn = make_neutral_world()
 
-    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + splice + wake_fwd_b (--freeze-rev) + --freeze-fwd
-    from train_h31_bidir_agar import ORTHOGONAL_FWD_B_PARAMS, ORTHOGONAL_REV_A_PARAMS, splice_fwd_onto_rev_z, wake_fwd_b_on_rev_z
+    # 1. Pure MOV-02 rev_only + rev_sensory (0 pA high-NaCl escape) + warm-start 67->67 bidir init + splice/freeze helpers
+    from train_h31_bidir_agar import (
+        ORTHOGONAL_FWD_B_PARAMS,
+        ORTHOGONAL_REV_A_PARAMS,
+        UPSTREAM_REV_ROUTING_PARAMS,
+        make_nacl_escape_worlds,
+        rev_chemo_bridge_z,
+        splice_fwd_onto_rev_z,
+        wake_fwd_b_on_rev_z,
+    )
     from train_h31_boyle_h12 import transplant_upstream_sensory_z
     p67_names = {p.name for p in p67}
     assert len(ORTHOGONAL_FWD_B_PARAMS) == 14 and set(ORTHOGONAL_FWD_B_PARAMS).issubset(p67_names)
     assert len(ORTHOGONAL_REV_A_PARAMS) == 12 and set(ORTHOGONAL_REV_A_PARAMS).issubset(p67_names)
+    assert len(UPSTREAM_REV_ROUTING_PARAMS) == 11 and set(UPSTREAM_REV_ROUTING_PARAMS).issubset(p67_names)
     z_rev = make_bidir_init_z(p67, mode="rev_only")
+    z_esc = rev_chemo_bridge_z(p67, z_rev)
+    assert z_esc.shape == (67,) and np.all(np.abs(z_esc) <= 3.46)
+    wa_e, wb_e = make_nacl_escape_worlds("rev_train_16s")
+    l_e, m_e = jax.jit(
+        lambda z: score_rev_only_agar_jax(
+            z, ast, p67, wa_e, None, None, world_b=wb_e, chemo_tonic_min=0.50, decouple_avb_gap=True,
+            dt_s=0.04, n_steps_a=400, n_steps_b=250, brain_substeps=5, stride=5,
+        )
+    )(jnp.asarray(z_esc, dtype=jnp.float64))
+    assert np.isfinite(float(l_e)) and "rev1_wquad" in m_e and "rev2_fwd" in m_e
     z_fwd = make_boyle_init_z(p63, control_mode="command", medium="agar")
     z_spliced = splice_fwd_onto_rev_z(p67, z_rev, z_fwd)
     assert z_spliced.shape == (67,) and np.all(np.abs(z_spliced) <= 3.46)
@@ -694,7 +713,7 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     from train_h31_chemotaxis_2d import AWC_RIA_STEERING_PARAMS
     p68 = circuit_priors_chemotaxis_awc()
     assert len(p68) == 68 and ast.ria_indices.shape == (2,) and float(ast.awc_mask.sum()) == 2.0
-    assert len(AWC_RIA_STEERING_PARAMS) == 9 and set(AWC_RIA_STEERING_PARAMS).issubset({p.name for p in p68})
+    assert len(AWC_RIA_STEERING_PARAMS) == 11 and set(AWC_RIA_STEERING_PARAMS).issubset({p.name for p in p68})
     z_r2 = make_boyle_init_z(p63, control_mode="sensory")
     z_s = apply_chemo_steer_init(z_r2, p68, enable_ria=True, enable_awc=True, plume_mode="awc_benzaldehyde")
     assert np.allclose(z_s[:63], z_r2)  # enable_awc=True preserves all 63 R2 crawling params verbatim!
@@ -702,7 +721,8 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     assert float(wl.onset_s[1]) == 0.0 and float(wl.peak_um[0]) > 0.0 and float(wl.peak_um[1]) > 0.0 and float(wz.peak_um[0]) == 0.0 and float(wz.peak_um[1]) == 0.0
     l_c, m_c = jax.jit(
         lambda z: score_chemotaxis_2d_jax(
-            z, ast, p68, wl, wr, wf, wz, enable_ria_compartments=True, enable_awc_steering=True, smooth_penalty=True,
+            z, ast, p68, wl, wr, wf, wz, enable_ria_compartments=True, enable_awc_steering=True,
+            smooth_penalty=True, steer_priority=True,
             dt_s=0.04, n_steps=375, n_steps_zero=150, brain_substeps=5, stride=5,
         )
     )(jnp.asarray(z_s, dtype=jnp.float64))

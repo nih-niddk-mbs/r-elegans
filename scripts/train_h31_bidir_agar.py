@@ -27,6 +27,7 @@ jax.config.update("jax_enable_x64", True)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ablate_core_h31 import sample_from_fit
+from r_elegans.body.embodied_sensory import ChemicalBathSchedule
 from r_elegans.body.h31_worm import (
     WormStaticAssets,
     build_worm_static_assets,
@@ -91,6 +92,68 @@ ORTHOGONAL_REV_A_PARAMS: tuple[str, ...] = (
     "a_bend_gain_VA_nS",
     "a_bend_tau_s",
 )
+
+UPSTREAM_REV_ROUTING_PARAMS: tuple[str, ...] = (
+    "chem_sens_to_inter",
+    "chem_inter_to_cmd",
+    "chem_inter_to_head",
+    "chem_cmd_mutual",
+    "gap_sens_inter",
+    "gap_cmd_mutual",
+    "rel_off_sensory",
+    "rel_off_inter",
+    "rel_off_AVA_RIM",
+    "chemical_gain_nS",
+    "chemo_tonic_logit",
+)
+
+
+def make_nacl_escape_worlds(protocol: str = "rev_train_16s") -> tuple[ChemicalBathSchedule, ChemicalBathSchedule]:
+    """Pure 0 pA high-NaCl osmotic aversive escape worlds (50 mM neutral rest/stop/no-cue vs 250 mM NaCl -> ASEL -> AIB -> AVA)."""
+
+    neutral = [0.0, 0.0, 50000.0]
+    aversive = [0.0, 0.0, 250000.0]
+    if protocol == "rev_train_16s":
+        times = [0.0, 1.5, 8.5, 11.5]
+    elif protocol == "rev_val_24s":
+        times = [0.0, 3.0, 11.0, 16.0]
+    elif protocol == "rev_varied_24s":
+        times = [0.0, 2.0, 8.5, 14.0]
+    else:
+        raise ValueError(f"Unknown NaCl escape protocol: {protocol!r}")
+    wa = ChemicalBathSchedule(
+        times_s=jnp.asarray(times, dtype=jnp.float64),
+        concentration_um=jnp.asarray([neutral, aversive, neutral, aversive], dtype=jnp.float64),
+    )
+    wb = ChemicalBathSchedule(
+        times_s=jnp.asarray([0.0, 1.0], dtype=jnp.float64),
+        concentration_um=jnp.asarray([neutral, neutral], dtype=jnp.float64),
+    )
+    return wa, wb
+
+
+def rev_chemo_bridge_z(priors_67, z_rev_67: np.ndarray) -> np.ndarray:
+    """Keep a qualified 67-D backward motor CPG (e.g. B2-decoupled-polish) intact while waking ASEL -> AIB -> AVA."""
+
+    idx = {p.name: i for i, p in enumerate(priors_67)}
+    z = np.asarray(z_rev_67, dtype=np.float64).copy()
+
+    def _set(nm: str, val: float):
+        p = priors_67[idx[nm]]
+        zv = (val - p.center) / p.sd if p.kind == "normal" else np.log(val / p.center) / p.sd
+        z[idx[nm]] = float(np.clip(zv, -3.35, 3.35))
+
+    for nm, val in (
+        ("chemical_gain_nS", 3.5),
+        ("chemo_tonic_logit", 1.0),
+        ("chem_sens_to_inter", 12.0),
+        ("chem_inter_to_cmd", 12.0),
+        ("rel_off_sensory", 16.0),
+        ("rel_off_inter", 16.0),
+        ("rel_off_AVA_RIM", 24.0),
+    ):
+        _set(nm, val)
+    return np.clip(z, -3.45, 3.45)
 
 
 def wake_fwd_b_on_rev_z(
@@ -461,9 +524,11 @@ def score_rev_only_agar_jax(
     assets: WormStaticAssets,
     priors_67,
     world_n,
-    sched_a: jnp.ndarray,
-    sched_b: jnp.ndarray,
+    sched_a: jnp.ndarray | None,
+    sched_b: jnp.ndarray | None,
     *,
+    world_b=None,
+    chemo_tonic_min: float = 0.0,
     decouple_avb_gap: bool = False,
     dt_s: float = 0.004,
     n_steps_a: int = 4000,
@@ -471,20 +536,21 @@ def score_rev_only_agar_jax(
     brain_substeps: int = 20,
     stride: int = 5,
 ):
-    """Score one z [67] on pure MOV-02 backward H1.2: 16 s Rest->Rev1->Stop->Rev2 + 10 s No-Cue."""
+    """Score one z [67] on pure MOV-02 backward H1.2 (command or 0 pA high-NaCl aversive escape): 16 s Trial A + 10 s No-Cue."""
 
     spec = BIDIR_SPEC
     f_lo, f_hi = spec["f_lo_hz"], spec["f_hi_hz"]
     vals = decode_circuit_z(z, priors_67)
+    wb = world_n if world_b is None else world_b
     ang_a, pos_a, head_a, cv_a, hv_a, dv_a = rollout_h31_worm(
         vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_a, brain_substeps=brain_substeps,
         injected_schedule_pA=sched_a, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
-        stride=stride, return_diagnostics=True,
+        chemo_tonic_min=chemo_tonic_min, stride=stride, return_diagnostics=True,
     )
     ang_b, pos_b, head_b, cv_b, hv_b, dv_b = rollout_h31_worm(
-        vals, assets, world_n, dt_s=dt_s, n_steps=n_steps_b, brain_substeps=brain_substeps,
+        vals, assets, wb, dt_s=dt_s, n_steps=n_steps_b, brain_substeps=brain_substeps,
         injected_schedule_pA=sched_b, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
-        stride=stride, return_diagnostics=True,
+        chemo_tonic_min=chemo_tonic_min, stride=stride, return_diagnostics=True,
     )
 
     sample_dt = dt_s * stride
@@ -566,14 +632,16 @@ def main() -> None:
     import cma
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=("bidir", "rev_only"), default="bidir")
+    ap.add_argument("--mode", choices=("bidir", "rev_only", "rev_sensory"), default="bidir")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
     ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only/bidir parent")
-    ap.add_argument("--init-mode", choices=("default", "exact", "wake_fwd_b"), default="default", help="default=make_bidir_init_z, exact=copy 67-D parent verbatim, wake_fwd_b=preserve rev + wake 14 B-class fwd params")
+    ap.add_argument("--init-mode", choices=("default", "exact", "wake_fwd_b", "rev_chemo_bridge"), default="default", help="default=make_bidir_init_z, exact=copy 67-D parent verbatim, wake_fwd_b=preserve rev + wake 14 B-class fwd params, rev_chemo_bridge=preserve B2 rev CPG + wake ASEL->AIB->AVA")
     ap.add_argument("--freeze-rev", action="store_true", help="Freeze 53 rev/shared params and optimize only the 14 orthogonal AVB/B-class forward params (Stage 0A)")
     ap.add_argument("--freeze-fwd", action="store_true", help="Freeze 55 fwd/shared params at G0A and optimize only the 12 orthogonal AVA/A-class backward params (Stage 0A)")
+    ap.add_argument("--freeze-motor", action="store_true", help="Freeze 56 motor/A-class params at B2 and optimize only the 11 upstream ASEL->AIB->AVA routing params (rev_sensory Stage 1)")
     ap.add_argument("--decouple-avb-gap", action="store_true", help="Decouple AVB<->DB/VB gap block from gap_global so low gap_global preserves AVA reversal without capping AVB drive")
+    ap.add_argument("--chemo-tonic-min", type=float, default=None, help="Minimum tonic chemosensory fraction (default 0.50 for rev_sensory, 0.0 otherwise)")
     ap.add_argument("--splice-fwd-from", default=None, help="Optional 63-D forward parent (e.g. G0A) whose B-class circuit is spliced onto --init-from (M2B)")
     ap.add_argument("--avb-pA", type=float, default=30.0)
     ap.add_argument("--pvc-pA", type=float, default=0.0)
@@ -592,8 +660,10 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    n_steps_a = a.n_steps_a if a.n_steps_a is not None else (4000 if a.mode == "rev_only" else 5500)
-    n_steps_b = a.n_steps_b if a.n_steps_b is not None else (2500 if a.mode == "rev_only" else 2000)
+    is_rev = a.mode in ("rev_only", "rev_sensory")
+    n_steps_a = a.n_steps_a if a.n_steps_a is not None else (4000 if is_rev else 5500)
+    n_steps_b = a.n_steps_b if a.n_steps_b is not None else (2500 if is_rev else 2000)
+    chemo_tonic_min = a.chemo_tonic_min if a.chemo_tonic_min is not None else (0.50 if a.mode == "rev_sensory" else 0.0)
 
     os.makedirs(a.out, exist_ok=True)
     priors = circuit_priors_bidir()
@@ -624,10 +694,14 @@ def main() -> None:
         assert parent_z is not None and len(parent_z) == len(priors), "--init-mode wake_fwd_b requires a 67-D --init-from rev parent"
         x0 = wake_fwd_b_on_rev_z(priors, parent_z, decouple_avb_gap=a.decouple_avb_gap)
         init_label = f"wake_fwd_b({os.path.basename(a.init_from)})"
+    elif a.init_mode == "rev_chemo_bridge":
+        assert parent_z is not None and len(parent_z) == len(priors), "--init-mode rev_chemo_bridge requires a 67-D --init-from rev parent"
+        x0 = rev_chemo_bridge_z(priors, parent_z)
+        init_label = f"rev_chemo_bridge({os.path.basename(a.init_from)})"
     else:
         x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
 
-    assert not (a.freeze_rev and a.freeze_fwd), "cannot set both --freeze-rev and --freeze-fwd"
+    assert sum([bool(a.freeze_rev), bool(a.freeze_fwd), bool(a.freeze_motor)]) <= 1, "at most one --freeze-* flag allowed"
     if a.freeze_rev:
         assert a.mode == "bidir", "--freeze-rev is only for mode=bidir"
         active_idx = [i for i, p in enumerate(priors) if p.name in ORTHOGONAL_FWD_B_PARAMS]
@@ -648,6 +722,16 @@ def main() -> None:
             "qualified 11/11 G0A-cmd-agar (+0.44 BL/s forward, 0.011 stop, sub-threshold DB/VB at AVB=0) while 12 "
             "orthogonal AVA/DA/VA backward params float freely; followed immediately by Stage 0B full 67/67 unfreeze (0 fixed)."
         )
+    elif a.freeze_motor:
+        assert a.mode == "rev_sensory", "--freeze-motor is only for mode=rev_sensory"
+        active_idx = [i for i, p in enumerate(priors) if p.name in UPSTREAM_REV_ROUTING_PARAMS]
+        frozen_names = [p.name for p in priors if p.name not in UPSTREAM_REV_ROUTING_PARAMS]
+        free_names = [priors[i].name for i in active_idx]
+        freeze_reason = (
+            "Stage 1 pure 0 pA high-NaCl aversive escape upstream routing: 56 motor/A-class/D-class/muscle/global params "
+            "held verbatim at promoted -0.270 BL/s B2-decoupled-polish while 11 upstream ASEL->AIB->AVA sensory-to-command "
+            "params float freely; followed immediately by Stage 2 full 67/67 unfreeze (0 fixed)."
+        )
     else:
         active_idx = list(range(len(priors)))
         frozen_names = []
@@ -658,33 +742,49 @@ def main() -> None:
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
-    world_n = make_neutral_world()
     sample_dt = a.dt_s * a.stride
-    proto = "rev_train_16s" if a.mode == "rev_only" else "train_22s"
-    sched_a, sched_b = make_bidir_schedules(
-        assets, avb_pA=a.avb_pA, pvc_pA=a.pvc_pA, ava_pA=a.ava_pA,
-        n_chunks_a=n_steps_a // a.stride, n_chunks_b=n_steps_b // a.stride,
-        sample_dt=sample_dt, protocol=proto,
-    )
+    if a.mode == "rev_sensory":
+        world_a, world_b = make_nacl_escape_worlds("rev_train_16s")
+        sched_a = sched_b = None
+    else:
+        world_a = world_b = make_neutral_world()
+        proto = "rev_train_16s" if a.mode == "rev_only" else "train_22s"
+        sched_a, sched_b = make_bidir_schedules(
+            assets, avb_pA=a.avb_pA, pvc_pA=a.pvc_pA, ava_pA=a.ava_pA,
+            n_chunks_a=n_steps_a // a.stride, n_chunks_b=n_steps_b // a.stride,
+            sample_dt=sample_dt, protocol=proto,
+        )
 
+    drive_str = f"0 pA NaCl(50/250mM) tonic_min={chemo_tonic_min}" if a.mode == "rev_sensory" else f"AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA"
     print(
-        f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | decouple_avb_gap={a.decouple_avb_gap} | AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA | "
+        f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | decouple_avb_gap={a.decouple_avb_gap} | {drive_str} | "
         f"{len(active_idx)}/{len(priors)} free ({len(frozen_names)} frozen) | device={jax.devices()[0]} | popsize={a.popsize} steps={n_steps_a}+{n_steps_b} train_s={a.train_seconds:.0f}",
         flush=True,
     )
 
-    score_fn = score_rev_only_agar_jax if a.mode == "rev_only" else score_bidir_agar_jax
-
-    @jax.jit
-    def eval_batch(z_batch: jnp.ndarray):
-        return jax.vmap(
-            lambda z: score_fn(
-                z, assets, priors, world_n, sched_a, sched_b,
-                decouple_avb_gap=a.decouple_avb_gap,
-                dt_s=a.dt_s, n_steps_a=n_steps_a, n_steps_b=n_steps_b,
-                brain_substeps=a.brain_substeps, stride=a.stride,
-            )
-        )(z_batch)
+    if is_rev:
+        @jax.jit
+        def eval_batch(z_batch: jnp.ndarray):
+            return jax.vmap(
+                lambda z: score_rev_only_agar_jax(
+                    z, assets, priors, world_a, sched_a, sched_b,
+                    world_b=world_b, chemo_tonic_min=chemo_tonic_min,
+                    decouple_avb_gap=a.decouple_avb_gap,
+                    dt_s=a.dt_s, n_steps_a=n_steps_a, n_steps_b=n_steps_b,
+                    brain_substeps=a.brain_substeps, stride=a.stride,
+                )
+            )(z_batch)
+    else:
+        @jax.jit
+        def eval_batch(z_batch: jnp.ndarray):
+            return jax.vmap(
+                lambda z: score_bidir_agar_jax(
+                    z, assets, priors, world_a, sched_a, sched_b,
+                    decouple_avb_gap=a.decouple_avb_gap,
+                    dt_s=a.dt_s, n_steps_a=n_steps_a, n_steps_b=n_steps_b,
+                    brain_substeps=a.brain_substeps, stride=a.stride,
+                )
+            )(z_batch)
 
     t0 = time.time()
     probe = np.repeat(x0[None, :], a.popsize, axis=0)
@@ -692,7 +792,7 @@ def main() -> None:
     jax.block_until_ready(l0_b)
     disp_keys = (
         ("loss", "passed", "rest0_rng", "stop_rng", "nocue_rng", "rev1_brms", "rev1_wquad", "rev1_fwd", "rev1_freq", "rev1_band", "rev2_fwd")
-        if a.mode == "rev_only"
+        if is_rev
         else ("loss", "passed", "rest0_rng", "stop1_rng", "stop2_rng", "nocue_rng", "fwd1_fwd", "fwd1_wquad", "rev_fwd", "rev_wquad", "rev_brms", "rev_freq", "fwd2_fwd")
     )
     m0_disp = {k: round(float(np.asarray(m0_b[k])[0]), 4) for k in disp_keys}
@@ -703,7 +803,7 @@ def main() -> None:
     best_pool: list[tuple[float, list[float], dict[str, float]]] = [
         (float(np.asarray(l0_b)[0]), [float(v) for v in x0], {k: float(np.asarray(m0_b[k])[0]) for k in m0_b})
     ]
-    out_prefix = "rev_only_agar" if a.mode == "rev_only" else "bidir_agar"
+    out_prefix = "rev_sensory_agar" if a.mode == "rev_sensory" else ("rev_only_agar" if a.mode == "rev_only" else "bidir_agar")
     out_path = os.path.join(a.out, f"{out_prefix}_seed{a.seed}.json")
 
     def _embed(xs_sub):
@@ -753,18 +853,20 @@ def main() -> None:
             payload = {
                 "stage": f"H3.1_{out_prefix}",
                 "mode": a.mode,
-                "control_mode": "rev_command" if a.mode == "rev_only" else "bidir_command",
+                "control_mode": "rev_sensory_nacl" if a.mode == "rev_sensory" else ("rev_command" if a.mode == "rev_only" else "bidir_command"),
                 "medium": "agar",
                 "proprio_mode": "boyle2012",
                 "enable_a_proprio": True,
                 "decouple_avb_gap": bool(a.decouple_avb_gap),
-                "avb_pA": a.avb_pA,
-                "pvc_pA": a.pvc_pA,
-                "ava_pA": a.ava_pA,
+                "chemo_tonic_min": chemo_tonic_min,
+                "avb_pA": 0.0 if a.mode == "rev_sensory" else a.avb_pA,
+                "pvc_pA": 0.0 if a.mode == "rev_sensory" else a.pvc_pA,
+                "ava_pA": 0.0 if a.mode == "rev_sensory" else a.ava_pA,
                 "init_from": a.init_from,
                 "init_mode": a.init_mode,
                 "freeze_rev": bool(a.freeze_rev),
                 "freeze_fwd": bool(a.freeze_fwd),
+                "freeze_motor": bool(a.freeze_motor),
                 "free_params": free_names,
                 "frozen_params": frozen_names,
                 "freeze_reason": freeze_reason,

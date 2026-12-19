@@ -22,7 +22,13 @@ from r_elegans.body.h31_worm import (
     rollout_h31_worm,
 )
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
-from train_h31_bidir_agar import BIDIR_SPEC, make_bidir_schedules, score_bidir_agar_jax, score_rev_only_agar_jax
+from train_h31_bidir_agar import (
+    BIDIR_SPEC,
+    make_bidir_schedules,
+    make_nacl_escape_worlds,
+    score_bidir_agar_jax,
+    score_rev_only_agar_jax,
+)
 from train_h31_realistic_agar import window_bio_agar_metrics
 from train_h31_swim_stage1b import make_neutral_world
 
@@ -70,47 +76,64 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
     # 1. Exact reproduction
     mode = str(d.get("mode", "bidir"))
     decouple_avb_gap = bool(d.get("decouple_avb_gap", False))
+    chemo_tonic_min = float(d.get("chemo_tonic_min", 0.50 if mode == "rev_sensory" else 0.0))
     n_tr_a, n_tr_b = int(cfg_r["train_n_steps_a"]), int(cfg_r["train_n_steps_b"])
-    tr_proto = "rev_train_16s" if mode == "rev_only" else "train_22s"
-    score_fn = score_rev_only_agar_jax if mode == "rev_only" else score_bidir_agar_jax
-    sa_tr, sb_tr = make_bidir_schedules(
-        assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-        n_chunks_a=n_tr_a // stride, n_chunks_b=n_tr_b // stride, sample_dt=sample_dt, protocol=tr_proto,
-    )
-    repro_loss, _ = jax.jit(
-        lambda zv: score_fn(
-            zv, assets, priors, wn, sa_tr, sb_tr,
-            decouple_avb_gap=decouple_avb_gap,
-            dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
+    if mode == "rev_sensory":
+        wa_tr, wb_tr = make_nacl_escape_worlds("rev_train_16s")
+        repro_loss, _ = jax.jit(
+            lambda zv: score_rev_only_agar_jax(
+                zv, assets, priors, wa_tr, None, None,
+                world_b=wb_tr, chemo_tonic_min=chemo_tonic_min, decouple_avb_gap=decouple_avb_gap,
+                dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
+            )
+        )(z)
+    else:
+        tr_proto = "rev_train_16s" if mode == "rev_only" else "train_22s"
+        score_fn = score_rev_only_agar_jax if mode == "rev_only" else score_bidir_agar_jax
+        sa_tr, sb_tr = make_bidir_schedules(
+            assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+            n_chunks_a=n_tr_a // stride, n_chunks_b=n_tr_b // stride, sample_dt=sample_dt, protocol=tr_proto,
         )
-    )(z)
+        repro_loss, _ = jax.jit(
+            lambda zv: score_fn(
+                zv, assets, priors, wn, sa_tr, sb_tr,
+                decouple_avb_gap=decouple_avb_gap,
+                dt_s=dt_s, n_steps_a=n_tr_a, n_steps_b=n_tr_b, brain_substeps=substeps, stride=stride,
+            )
+        )(z)
     repro_diff = abs(float(repro_loss) - float(cand["loss"]))
 
-    def _run(v, n_st: int, sc):
+    def _run(v, n_st: int, sc, w=wn):
         return jax.jit(
-            lambda vv, ss: rollout_h31_worm(
-                vv, assets, wn, dt_s=dt_s, n_steps=n_st, brain_substeps=substeps,
+            lambda vv, ss, ww: rollout_h31_worm(
+                vv, assets, ww, dt_s=dt_s, n_steps=n_st, brain_substeps=substeps,
                 injected_schedule_pA=ss, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
-                stride=stride, return_diagnostics=True,
+                chemo_tonic_min=chemo_tonic_min, stride=stride, return_diagnostics=True,
             )
-        )(v, sc)
+        )(v, sc, w)
 
     wm = lambda a, p, h, c, hv, dv, s0, s1: _fmt(
         window_bio_agar_metrics(a, p, h, c, hv, dv, ix(s0), ix(s1), sample_dt, f_lo=f_lo, f_hi=f_hi)
     )
 
-    if mode == "rev_only":
+    if mode in ("rev_only", "rev_sensory"):
         n_steps_24 = int(round(24.0 / dt_s))
-        sa_24, sb_24 = make_bidir_schedules(
-            assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-            n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_val_24s",
-        )
-        sv_24, _ = make_bidir_schedules(
-            assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
-            n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_varied_24s",
-        )
-        aa, pa, ha, ca, hva, dva = _run(vals, n_steps_24, sa_24)
-        ab, pb, hb, cb, hvb, dvb = _run(vals, n_steps_24, sb_24)
+        if mode == "rev_sensory":
+            wa_24, wb_24 = make_nacl_escape_worlds("rev_val_24s")
+            wv_24, _ = make_nacl_escape_worlds("rev_varied_24s")
+            sa_24 = sb_24 = sv_24 = None
+        else:
+            wa_24 = wb_24 = wv_24 = wn
+            sa_24, sb_24 = make_bidir_schedules(
+                assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+                n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_val_24s",
+            )
+            sv_24, _ = make_bidir_schedules(
+                assets, avb_pA=avb_pA, pvc_pA=pvc_pA, ava_pA=ava_pA,
+                n_chunks_a=n_steps_24 // stride, n_chunks_b=n_steps_24 // stride, sample_dt=sample_dt, protocol="rev_varied_24s",
+            )
+        aa, pa, ha, ca, hva, dva = _run(vals, n_steps_24, sa_24, wa_24)
+        ab, pb, hb, cb, hvb, dvb = _run(vals, n_steps_24, sb_24, wb_24)
         full_24s = {
             "rest0_1_to_3s": wm(aa, pa, ha, ca, hva, dva, 1.0, 3.0),
             "rev1_late_6_to_11s": wm(aa, pa, ha, ca, hva, dva, 6.0, 11.0),
@@ -120,9 +143,9 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
         }
         af, pf, hf, cf, hvf, dvf = jax.jit(
             lambda v: rollout_h31_worm(
-                v, assets, wn, dt_s=dt_s * 0.5, n_steps=n_steps_24 * 2, brain_substeps=substeps,
+                v, assets, wa_24, dt_s=dt_s * 0.5, n_steps=n_steps_24 * 2, brain_substeps=substeps,
                 injected_schedule_pA=sa_24, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
-                stride=stride * 2, return_diagnostics=True,
+                chemo_tonic_min=chemo_tonic_min, stride=stride * 2, return_diagnostics=True,
             )
         )(vals)
         dt_diff = float(np.max(np.abs(np.asarray(aa) - np.asarray(af))))
@@ -132,20 +155,24 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
             "rev2_late_19_to_24s": wm(af, pf, hf, cf, hvf, dvf, 19.0, 24.0),
         }
         ctrls = {}
-        for name, kw in (
+        ctrl_specs = [
             ("held_voltage", {"hold_voltage": True}),
             ("zero_all_proprio", {"zero_proprio": True}),
             ("zero_a_proprio", {"zero_a_proprio": True}),
             ("zero_b_proprio", {"zero_b_proprio": True}),
-        ):
+        ]
+        if mode == "rev_sensory":
+            ctrl_specs.insert(1, ("sensory_blocked", {"zero_chemical": True}))
+        for name, kw in ctrl_specs:
             ax, px, hx, cx, hvx, dvx = jax.jit(
                 lambda v, k=kw: rollout_h31_worm(
-                    v, assets, wn, dt_s=dt_s, n_steps=n_steps_24, brain_substeps=substeps,
-                    injected_schedule_pA=sa_24, enable_a_proprio=True, stride=stride, return_diagnostics=True, **k,
+                    v, assets, wa_24, dt_s=dt_s, n_steps=n_steps_24, brain_substeps=substeps,
+                    injected_schedule_pA=sa_24, enable_a_proprio=True, decouple_avb_gap=decouple_avb_gap,
+                    chemo_tonic_min=chemo_tonic_min, stride=stride, return_diagnostics=True, **k,
                 )
             )(vals)
             ctrls[name] = wm(ax, px, hx, cx, hvx, dvx, 6.0, 11.0)
-        av, pv, hv, cv, hvv, dvv = _run(vals, n_steps_24, sv_24)
+        av, pv, hv, cv, hvv, dvv = _run(vals, n_steps_24, sv_24, wv_24)
         varied_24s = {
             "rest0_0p5_to_2s": wm(av, pv, hv, cv, hvv, dvv, 0.5, 2.0),
             "rev1_late_5_to_8p5s": wm(av, pv, hv, cv, hvv, dvv, 5.0, 8.5),
@@ -176,9 +203,13 @@ def validate_bidir_agar(path: str, index: int = 0) -> dict:
                 and ctrls["zero_b_proprio"]["fwd_bl_s"] <= -0.10
             ),
         }
+        if mode == "rev_sensory":
+            checks["sensory_blocked_lt0p02"] = ctrls["sensory_blocked"]["max_rng"] < 0.02
         return {
             "file": path,
             "mode": mode,
+            "decouple_avb_gap": decouple_avb_gap,
+            "chemo_tonic_min": chemo_tonic_min,
             "init_from": d.get("init_from"),
             "core_fit": d["core_fit"],
             "generations_done": d["generations_done"],

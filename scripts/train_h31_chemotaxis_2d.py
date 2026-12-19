@@ -129,6 +129,8 @@ AWC_RIA_STEERING_PARAMS: tuple[str, ...] = (
     "ria_gate_slope",
     "awc_phasic_gain_nS",
     "rel_off_AWC_mV",
+    "rel_off_head_motor",
+    "nmj_release_offset_head_mV",
     "nmj_gain_SMDD",
     "nmj_gain_SMDV",
     "nmj_gain_RMDD",
@@ -180,6 +182,7 @@ def score_chemotaxis_2d_jax(
     enable_ria_compartments: bool = False,
     enable_awc_steering: bool = False,
     smooth_penalty: bool = False,
+    steer_priority: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 3750,
     n_steps_zero: int = 1500,
@@ -272,13 +275,30 @@ def score_chemotaxis_2d_jax(
         + 12.0 * jnp.maximum(0.0, 0.80 - ci_best_min) ** 2
         - 18.0 * (ci_mean_l + ci_mean_r)
     )
-    steer_loss = (
-        18.0 * (jnp.maximum(0.0, 1.0 - lat_l) ** 2 + jnp.maximum(0.0, 1.0 - lat_r) ** 2)
-        + 24.0 * jnp.maximum(0.0, 0.90 - lat_min) ** 2
-        - 16.0 * quiet_gate * jnp.minimum(lat_sep, 3.2)
-        - 14.0 * quiet_gate * (hd_l + hd_r)
-        - 12.0 * quiet_gate * hd_min
-    )
+    if steer_priority:
+        # Dominant bilateral lateral steering reward + realistic 0.25 rad head_brms floor (prevents C5 gait_loss
+        # override where shutting off AWC to raise flat_head_brms 0.26 -> 0.31 outweighed early lateral separation)
+        steer_loss = (
+            30.0 * (jnp.maximum(0.0, 1.1 - lat_l) ** 2 + jnp.maximum(0.0, 1.1 - lat_r) ** 2)
+            + 42.0 * jnp.maximum(0.0, 1.0 - lat_min) ** 2
+            - 42.0 * quiet_gate * jnp.minimum(lat_sep, 3.6)
+            - 28.0 * quiet_gate * (hd_l + hd_r)
+            - 24.0 * quiet_gate * hd_min
+            + 6.0 * (jnp.maximum(0.0, 1.5 - pm_l[-1, 0]) / 0.5) ** 2
+            + 6.0 * (jnp.maximum(0.0, 1.5 - pm_r[-1, 0]) / 0.5) ** 2
+        )
+        head_floor = 0.25
+        head_w = 10.0
+    else:
+        steer_loss = (
+            18.0 * (jnp.maximum(0.0, 1.0 - lat_l) ** 2 + jnp.maximum(0.0, 1.0 - lat_r) ** 2)
+            + 24.0 * jnp.maximum(0.0, 0.90 - lat_min) ** 2
+            - 16.0 * quiet_gate * jnp.minimum(lat_sep, 3.2)
+            - 14.0 * quiet_gate * (hd_l + hd_r)
+            - 12.0 * quiet_gate * hd_min
+        )
+        head_floor = 0.38
+        head_w = 22.0
     flat_loss = (
         16.0 * (jnp.maximum(0.0, flat_abs_y - 0.15) / 0.35) ** 2
         + 10.0 * (jnp.maximum(0.0, flat_max_abs_y - 0.25) / 0.40) ** 2
@@ -288,7 +308,7 @@ def score_chemotaxis_2d_jax(
     gait_loss = (
         8.0 * (jnp.maximum(0.0, 0.45 - m_f["adj_wquad"]) / 0.25) ** 2
         + 6.0 * (jnp.maximum(0.0, 0.25 - m_f["min_reg_brms"]) / 0.12) ** 2
-        + 22.0 * (jnp.maximum(0.0, 0.38 - m_f["head_brms"]) / 0.14) ** 2
+        + head_w * (jnp.maximum(0.0, head_floor - m_f["head_brms"]) / 0.14) ** 2
         + 6.0 * (jnp.maximum(0.0, m_f["max_rng"] - 1.35) / 0.15) ** 2
         + 5.0 * (jnp.maximum(0.0, 0.55 - m_f["band_frac"]) / 0.25) ** 2
     )
@@ -355,7 +375,8 @@ def main() -> None:
     ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
     ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
     ap.add_argument("--awc-steering", action="store_true", help="Enable opt-in Chalasani 2007 AWC OFF-cell steering (independent awc_phasic_gain_nS & rel_off_AWC_mV, plate-adapted t=0; 68 free params)")
-    ap.add_argument("--freeze-crawl", action="store_true", help="Stage 1: freeze 59 crawling/AWA/cord params at R2-head_active and optimize ONLY the 9 AWC/RIA/head steering params")
+    ap.add_argument("--freeze-crawl", action="store_true", help="Stage 1: freeze 57 crawling/AWA/cord params at R2/C4 and optimize ONLY the 11 AWC/RIA/head steering params")
+    ap.add_argument("--steer-priority", action="store_true", help="Reweight objective so lateral steering dominates gait_loss (head_brms floor 0.25 rad, 2.5x steer reward)")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
@@ -403,9 +424,9 @@ def main() -> None:
         frozen_names = [p.name for p in priors if p.name not in AWC_RIA_STEERING_PARAMS]
         free_names = [priors[i].name for i in active_idx]
         freeze_reason = (
-            "Stage 1 pure lateral steering wakeup: 59 R2-head_active crawling/AWA/cord params held verbatim so "
+            "Stage 1 pure lateral steering wakeup: 57 R2/C4 crawling/AWA/cord params held verbatim so "
             "0.80 Hz / +0.227 BL/s / 0.404 rad head sweep and 0.004 rad NO-ODOR cannot collapse or cheat by braking, "
-            "while 9 AWC/RIA/head steering params float freely; followed immediately by Stage 2 full 68/68 unfreeze (0 fixed)."
+            "while 11 AWC/RIA/head steering params float freely; followed immediately by Stage 2 full 68/68 unfreeze (0 fixed)."
         )
     else:
         active_idx = list(range(len(priors)))
@@ -439,6 +460,7 @@ def main() -> None:
                 enable_ria_compartments=a.ria_compartments,
                 enable_awc_steering=a.awc_steering,
                 smooth_penalty=smooth_pen,
+                steer_priority=a.steer_priority,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -513,6 +535,7 @@ def main() -> None:
                 "proprio_mode": "boyle2012",
                 "plume_mode": a.plume_mode,
                 "smooth_penalty": bool(smooth_pen),
+                "steer_priority": bool(a.steer_priority),
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "enable_awc_steering": bool(a.awc_steering),
                 "freeze_crawl": bool(a.freeze_crawl),
