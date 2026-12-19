@@ -68,31 +68,70 @@ def make_2d_diacetyl_plume(
     )
 
 
+def make_2d_plume(
+    x_mm: float,
+    y_mm: float,
+    *,
+    peak_um: float = 4.0,
+    width_mm: float = 1.6,
+    onset_s: float = 0.2,
+    plume_mode: str = "diacetyl",
+    carrier_diacetyl_um: float = 2.5,
+) -> ChemicalWorld:
+    """2D SI Gaussian odor plume: either channel-0 diacetyl (AWA) or channel-1 benzaldehyde (AWC) over uniform AWA carrier.
+
+    Connectome basis (Cook 2019 / Hendricks 2012): AWA has zero direct synapses onto RIA, whereas AWC has direct
+    excitatory AWCL->RIAL (0.086 nS) plus strong double-inhibitory AWC -| AIY -| RIA disinhibition and bidirectional
+    signed dC/dt conductance (E=-80 mV upswing, E=0 mV downswing).
+    """
+
+    if plume_mode == "diacetyl":
+        return make_2d_diacetyl_plume(x_mm, y_mm, peak_um=peak_um, width_mm=width_mm, onset_s=onset_s)
+    if plume_mode == "awc_benzaldehyde":
+        on_awa = onset_s if carrier_diacetyl_um > 0.0 else 1e6
+        on_awc = onset_s if peak_um > 0.0 else 1e6
+        return ChemicalWorld(
+            source_position_m=jnp.array([[0.0, 0.0], [x_mm * 1e-3, y_mm * 1e-3], [0.0, 0.0]], dtype=jnp.float64),
+            width_m=jnp.array([1.0, width_mm * 1e-3, 1.0], dtype=jnp.float64),
+            background_um=jnp.array([0.0, 0.0, 50000.0], dtype=jnp.float64),
+            peak_um=jnp.array([carrier_diacetyl_um, peak_um, 0.0], dtype=jnp.float64),
+            onset_s=jnp.array([on_awa, on_awc, 1e6], dtype=jnp.float64),
+            washout_s=jnp.array([1e6, 1e6, 2e6], dtype=jnp.float64),
+        )
+    raise ValueError(f"Unknown plume_mode: {plume_mode!r}")
+
+
 def make_chemotaxis_worlds(
     x_mm: float = 1.8,
     y_mm: float = 1.4,
     peak_um: float = 4.0,
     width_mm: float = 1.6,
+    *,
+    plume_mode: str = "diacetyl",
 ) -> tuple[ChemicalWorld, ChemicalWorld, ChemicalWorld, ChemicalWorld]:
-    """Paired LEFT (+y), RIGHT (-y), zero-gradient FLAT uniform diacetyl, and NO-ODOR quiet control worlds."""
+    """Paired LEFT (+y), RIGHT (-y), zero-gradient FLAT uniform bath, and NO-ODOR quiet control worlds."""
 
-    w_left = make_2d_diacetyl_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm)
-    w_right = make_2d_diacetyl_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm)
-    w_flat = make_2d_diacetyl_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0)
-    w_zero = make_2d_diacetyl_plume(0.0, 0.0, peak_um=0.0, width_mm=1000.0)
+    w_left = make_2d_plume(x_mm, +y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode)
+    w_right = make_2d_plume(x_mm, -y_mm, peak_um=peak_um, width_mm=width_mm, plume_mode=plume_mode)
+    w_flat = make_2d_plume(0.0, 0.0, peak_um=1.5, width_mm=1000.0, plume_mode=plume_mode)
+    w_zero = make_2d_plume(0.0, 0.0, peak_um=0.0, width_mm=1000.0, plume_mode=plume_mode, carrier_diacetyl_um=0.0)
     return w_left, w_right, w_flat, w_zero
 
 
-def apply_chemo_steer_init(z_parent: np.ndarray, priors, *, enable_ria: bool = False) -> np.ndarray:
+def apply_chemo_steer_init(
+    z_parent: np.ndarray, priors, *, enable_ria: bool = False, plume_mode: str = "diacetyl"
+) -> np.ndarray:
     """Keep R2-head_active's 0.80 Hz crawling CPG intact while boosting phasic dC/dt + RIA nrD/nrV steering."""
 
     idx = {p.name: i for i, p in enumerate(priors)}
     z = np.zeros(len(priors), dtype=np.float64)
     n_copy = min(len(z_parent), len(priors))
     z[:n_copy] = np.asarray(z_parent[:n_copy], dtype=np.float64)
-    # Unlock strong phasic dC/dt (chemo_tonic_logit < 0) and inter->head (AIY/AIZ/RIA->SMD/RMD) coupling
-    z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -0.8)
+    # Unlock strong phasic dC/dt (chemo_tonic_logit < 0) and sensory->inter->head (AWC->AIY/RIA->SMD/RMD) coupling
+    z[idx["chemo_tonic_logit"]] = min(float(z[idx["chemo_tonic_logit"]]), -1.0 if plume_mode == "awc_benzaldehyde" else -0.8)
     z[idx["chem_inter_to_head"]] = max(float(z[idx["chem_inter_to_head"]]), 1.2)
+    if plume_mode == "awc_benzaldehyde":
+        z[idx["chem_sens_to_inter"]] = max(float(z[idx["chem_sens_to_inter"]]), 1.0)
     if enable_ria and "ria_steer_gain_nS" in idx:
         z[idx["ria_steer_gain_nS"]] = 1.0  # +2.5 nS initial RIA nrD/nrV coupling (floats freely over [-8.75, +8.75] nS)
         z[idx["ria_tau_s"]] = -1.0  # ~0.36 s: fast adaptation past 0.2 s DC onset while passing 0.80 Hz head sweeps
@@ -113,6 +152,7 @@ def score_chemotaxis_2d_jax(
     src_y_mm: float = 1.4,
     chemo_tonic_min: float = 0.15,
     enable_ria_compartments: bool = False,
+    smooth_penalty: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 3750,
     n_steps_zero: int = 1500,
@@ -225,7 +265,14 @@ def score_chemotaxis_2d_jax(
         + 5.0 * (jnp.maximum(0.0, 0.55 - m_f["band_frac"]) / 0.25) ** 2
     )
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
-    total = zero_loss + dist_loss + steer_loss + flat_loss + gait_loss + prior_pen
+    if smooth_penalty:
+        # Prevent razor-sharp muscle_slope / ria_gate_slope stiffness that degrades batch/single repro & dt/2 convergence
+        smooth_pen = 10.0 * (jnp.maximum(0.0, 0.14 - vals[62]) / 0.04) ** 2
+        if enable_ria_compartments and vals.shape[0] >= 66:
+            smooth_pen = smooth_pen + 6.0 * (jnp.maximum(0.0, vals[65] - 7.0) / 2.5) ** 2
+    else:
+        smooth_pen = jnp.asarray(0.0, dtype=jnp.float64)
+    total = zero_loss + dist_loss + steer_loss + flat_loss + gait_loss + prior_pen + smooth_pen
 
     finite_ok = (
         jnp.isfinite(total)
@@ -279,6 +326,7 @@ def main() -> None:
     ap.add_argument("--init-from", required=True, help="Qualified pure-chemosensory agar crawler (e.g. R2-head_active)")
     ap.add_argument("--init-mode", choices=("exact", "chemo_steer"), default="chemo_steer")
     ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
+    ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
     ap.add_argument("--src-x-mm", type=float, default=1.8)
@@ -305,21 +353,24 @@ def main() -> None:
     d_init = json.load(open(a.init_from))
     z_parent = np.asarray(d_init["candidates"][0]["z"], dtype=np.float64)
     x0 = (
-        apply_chemo_steer_init(z_parent, priors, enable_ria=a.ria_compartments)
+        apply_chemo_steer_init(z_parent, priors, enable_ria=a.ria_compartments, plume_mode=a.plume_mode)
         if a.init_mode == "chemo_steer"
         else np.pad(z_parent[:63], (0, len(priors) - 63))
     )
     core_fit = a.core_fit or d_init["core_fit"]
     core_index = int(d_init.get("core_index", a.core_index))
+    smooth_pen = a.plume_mode == "awc_benzaldehyde"
 
     d_core = json.load(open(core_fit))
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
-    w_left, w_right, w_flat, w_zero = make_chemotaxis_worlds(a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm)
+    w_left, w_right, w_flat, w_zero = make_chemotaxis_worlds(
+        a.src_x_mm, a.src_y_mm, a.peak_um, a.width_mm, plume_mode=a.plume_mode
+    )
 
     print(
-        f"2D Spatial Chemotaxis trainer (0 pA) | ria_compartments={a.ria_compartments} | "
+        f"2D Spatial Chemotaxis trainer (0 pA) | plume_mode={a.plume_mode} | ria_compartments={a.ria_compartments} | "
         f"init={a.init_mode}({os.path.basename(a.init_from)}) | "
         f"plume=(+{a.src_x_mm},+/-{a.src_y_mm})mm peak={a.peak_um}uM w={a.width_mm}mm | tonic_min={a.chemo_tonic_min} | "
         f"{len(priors)}/{len(priors)} free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps=3x{a.n_steps}+{a.n_steps_zero} train_s={a.train_seconds:.0f}",
@@ -334,6 +385,7 @@ def main() -> None:
                 src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
                 chemo_tonic_min=a.chemo_tonic_min,
                 enable_ria_compartments=a.ria_compartments,
+                smooth_penalty=smooth_pen,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -398,6 +450,8 @@ def main() -> None:
                 "control_mode": "sensory",
                 "medium": "agar",
                 "proprio_mode": "boyle2012",
+                "plume_mode": a.plume_mode,
+                "smooth_penalty": bool(smooth_pen),
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "chemo_tonic_min": a.chemo_tonic_min,
                 "init_from": a.init_from,

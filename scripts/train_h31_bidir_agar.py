@@ -60,6 +60,69 @@ BIDIR_SPEC: dict[str, float] = {
 }
 
 
+ORTHOGONAL_FWD_B_PARAMS: tuple[str, ...] = (
+    "chem_AVB_to_B",
+    "chem_B_to_D",
+    "chem_D_to_B",
+    "chem_B_to_B",
+    "gap_AVB_B",
+    "gap_B_B",
+    "rel_off_AVB",
+    "rel_off_DB",
+    "rel_off_VB",
+    "b_bend_gain_DB_nS",
+    "b_bend_gain_VB_nS",
+    "b_bend_tau_s",
+    "nmj_gain_DB",
+    "nmj_gain_VB",
+)
+
+
+def wake_fwd_b_on_rev_z(priors_67, z_rev_67: np.ndarray, *, gap_global_min_z: float = -0.60) -> np.ndarray:
+    """Preserve a qualified 67-D reversing parent while lifting gap_global (compensated) & waking orthogonal B-class forward params.
+
+    Connectome rationale (Cook 2019 / White 1986): AVB drives DB/VB almost exclusively via 156 gap junctions
+    (only 3 chemical contacts), whereas U1-bidir-splice suppressed gap_global to z=-3.23 (0.055), capping effective
+    AVB<->B gap at 1.27 even at z=+3.5. Lifting gap_global to >= -0.60 (0.583) while compensating all 6 non-B gap
+    blocks by -delta_g preserves AVA<->A isolation (<= 0.026) while unlocking AVB<->B up to 13.6x.
+    """
+
+    idx = {p.name: i for i, p in enumerate(priors_67)}
+    z = np.asarray(z_rev_67, dtype=np.float64).copy()
+
+    def _set(nm: str, val: float):
+        p = priors_67[idx[nm]]
+        zv = (val - p.center) / p.sd if p.kind == "normal" else np.log(val / p.center) / p.sd
+        z[idx[nm]] = float(np.clip(zv, -3.35, 3.35))
+
+    g_old = float(z[idx["gap_global"]])
+    g_new = max(g_old, gap_global_min_z)
+    delta_g = g_new - g_old
+    if delta_g > 0.0:
+        z[idx["gap_global"]] = g_new
+        for nm in ("gap_sens_inter", "gap_cmd_mutual", "gap_AVA_A", "gap_A_A", "gap_RMD_RMD", "gap_SMD_SMD"):
+            z[idx[nm]] = float(np.clip(z[idx[nm]] - delta_g, -3.45, 3.45))
+
+    for nm, val in (
+        ("gap_AVB_B", 20.0),
+        ("gap_B_B", 0.08),
+        ("chem_AVB_to_B", 5.0),
+        ("chem_B_to_D", 5.0),
+        ("chem_D_to_B", 5.0),
+        ("chem_B_to_B", 0.20),
+        ("rel_off_AVB", 18.0),
+        ("rel_off_DB", 20.0),
+        ("rel_off_VB", 20.0),
+        ("b_bend_gain_DB_nS", 0.90),
+        ("b_bend_gain_VB_nS", 0.90),
+        ("b_bend_tau_s", 0.04),
+        ("nmj_gain_DB", 10.0),
+        ("nmj_gain_VB", 4.5),
+    ):
+        _set(nm, val)
+    return np.clip(z, -3.45, 3.45)
+
+
 def splice_fwd_onto_rev_z(priors_67, z_rev_67: np.ndarray, z_fwd_63: np.ndarray) -> np.ndarray:
     """Splice qualified forward B-class params (G0A) onto qualified backward A-class params (M2B) with global-gain compensation."""
 
@@ -484,6 +547,8 @@ def main() -> None:
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
     ap.add_argument("--init-from", default=None, help="Optional qualified 63-D forward or 67-D rev_only/bidir parent")
+    ap.add_argument("--init-mode", choices=("default", "exact", "wake_fwd_b"), default="default", help="default=make_bidir_init_z, exact=copy 67-D parent verbatim, wake_fwd_b=preserve rev + wake 14 B-class fwd params")
+    ap.add_argument("--freeze-rev", action="store_true", help="Freeze 53 rev/shared params and optimize only the 14 orthogonal AVB/B-class forward params (Stage 0A)")
     ap.add_argument("--splice-fwd-from", default=None, help="Optional 63-D forward parent (e.g. G0A) whose B-class circuit is spliced onto --init-from (M2B)")
     ap.add_argument("--avb-pA", type=float, default=30.0)
     ap.add_argument("--pvc-pA", type=float, default=0.0)
@@ -526,8 +591,33 @@ def main() -> None:
         z_fwd = np.asarray(d_fwd["candidates"][0]["z"][:63], dtype=np.float64)
         x0 = splice_fwd_onto_rev_z(priors, parent_z, z_fwd)
         init_label = f"splice({os.path.basename(a.init_from)}+{os.path.basename(a.splice_fwd_from)})"
+    elif a.init_mode == "exact":
+        assert parent_z is not None and len(parent_z) == len(priors), "--init-mode exact requires a 67-D --init-from parent"
+        x0 = np.clip(parent_z.copy(), -3.45, 3.45)
+        init_label = f"exact({os.path.basename(a.init_from)})"
+    elif a.init_mode == "wake_fwd_b":
+        assert parent_z is not None and len(parent_z) == len(priors), "--init-mode wake_fwd_b requires a 67-D --init-from rev parent"
+        x0 = wake_fwd_b_on_rev_z(priors, parent_z)
+        init_label = f"wake_fwd_b({os.path.basename(a.init_from)})"
     else:
         x0 = make_bidir_init_z(priors, parent_z=parent_z, mode=a.mode)
+
+    if a.freeze_rev:
+        assert a.mode == "bidir", "--freeze-rev is only for mode=bidir"
+        active_idx = [i for i, p in enumerate(priors) if p.name in ORTHOGONAL_FWD_B_PARAMS]
+        frozen_names = [p.name for p in priors if p.name not in ORTHOGONAL_FWD_B_PARAMS]
+        free_names = [priors[i].name for i in active_idx]
+        freeze_reason = (
+            "Stage 0A orthogonal AVB/B-class forward wakeup: 53 A-class/D-class/head/muscle/global params held at "
+            "qualified U1-bidir-splice (-0.247 BL/s) with compensated gap_global while 14 orthogonal AVB/DB/VB forward "
+            "params float freely; followed immediately by Stage 0B full 67/67 unfreezes (0 fixed)."
+        )
+    else:
+        active_idx = list(range(len(priors)))
+        frozen_names = []
+        free_names = [p.name for p in priors]
+        freeze_reason = None
+
     d_core = json.load(open(core_fit))
     sample = sample_from_fit(d_core, core_index)
     base_net, bridge_meta = build_h31_network_from_core_sample(sample, H31NetworkConfig())
@@ -543,7 +633,7 @@ def main() -> None:
 
     print(
         f"MOV-02 Agar trainer | mode={a.mode} | init={init_label} | AVB={a.avb_pA} PVC={a.pvc_pA} AVA={a.ava_pA} pA | "
-        f"67/67 free (0 fixed) | device={jax.devices()[0]} | popsize={a.popsize} steps={n_steps_a}+{n_steps_b} train_s={a.train_seconds:.0f}",
+        f"{len(active_idx)}/{len(priors)} free ({len(frozen_names)} frozen) | device={jax.devices()[0]} | popsize={a.popsize} steps={n_steps_a}+{n_steps_b} train_s={a.train_seconds:.0f}",
         flush=True,
     )
 
@@ -579,31 +669,39 @@ def main() -> None:
     out_prefix = "rev_only_agar" if a.mode == "rev_only" else "bidir_agar"
     out_path = os.path.join(a.out, f"{out_prefix}_seed{a.seed}.json")
 
-    def _new_es(center, sigma, s_idx):
+    def _embed(xs_sub):
+        if len(active_idx) == len(priors):
+            return np.asarray(xs_sub, dtype=np.float64)
+        full = np.repeat(x0[None, :], len(xs_sub), axis=0)
+        full[:, active_idx] = np.asarray(xs_sub, dtype=np.float64)
+        return full
+
+    def _new_es(center_sub, sigma, s_idx):
         return cma.CMAEvolutionStrategy(
-            center, sigma,
+            center_sub, sigma,
             {"popsize": a.popsize, "seed": a.seed + 10007 * s_idx, "bounds": [-3.5, 3.5], "verb_disp": 0, "verb_log": 0},
         )
 
-    es = _new_es(x0, a.sigma0, 0)
+    es = _new_es(x0[active_idx], a.sigma0, 0)
     gens_done = 0
 
     for g in range(a.gens):
         if es.stop():
             restarts += 1
             best_z = np.asarray(best_pool[0][1], dtype=np.float64)
-            center = np.clip(best_z + rng.normal(0.0, 0.35, size=len(priors)), -3.0, 3.0)
+            center = np.clip(best_z[active_idx] + rng.normal(0.0, 0.35, size=len(active_idx)), -3.0, 3.0)
             es = _new_es(center, a.sigma0, restarts)
             print(f"gen {g}: CMA-ES warm restart #{restarts}", flush=True)
 
-        xs = es.ask()
-        losses_j, metrics_j = eval_batch(jnp.asarray(xs, dtype=jnp.float64))
+        xs_sub = es.ask()
+        xs_full = _embed(xs_sub)
+        losses_j, metrics_j = eval_batch(jnp.asarray(xs_full, dtype=jnp.float64))
         losses = [float(v) for v in np.asarray(losses_j)]
         metrics_np = {k: np.asarray(v) for k, v in metrics_j.items()}
-        es.tell(xs, losses)
+        es.tell(xs_sub, losses)
         gens_done = g + 1
 
-        for i, (z, loss) in enumerate(zip(xs, losses)):
+        for i, (z, loss) in enumerate(zip(xs_full, losses)):
             m_i = {k: float(metrics_np[k][i]) for k in metrics_np}
             best_pool.append((loss, [float(v) for v in z], m_i))
         best_pool.sort(key=lambda r: r[0])
@@ -626,6 +724,11 @@ def main() -> None:
                 "pvc_pA": a.pvc_pA,
                 "ava_pA": a.ava_pA,
                 "init_from": a.init_from,
+                "init_mode": a.init_mode,
+                "freeze_rev": bool(a.freeze_rev),
+                "free_params": free_names,
+                "frozen_params": frozen_names,
+                "freeze_reason": freeze_reason,
                 "core_fit": core_fit,
                 "core_index": core_index,
                 "bridge_meta": bridge_meta,

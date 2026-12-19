@@ -23,7 +23,7 @@ from r_elegans.body.h31_worm import (
     rollout_h31_worm,
 )
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
-from train_h31_chemotaxis_2d import make_2d_diacetyl_plume, make_chemotaxis_worlds, score_chemotaxis_2d_jax
+from train_h31_chemotaxis_2d import make_2d_plume, make_chemotaxis_worlds, score_chemotaxis_2d_jax
 from train_h31_realistic_agar import window_bio_agar_metrics
 from train_h31_stage2_control import make_sensory_h12_worlds
 
@@ -73,6 +73,8 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     n_tr = int(cfg_r["train_n_steps"])
     n_tr_z = int(cfg_r.get("train_n_steps_zero", 1500))
     enable_ria = bool(d.get("enable_ria_compartments", False))
+    plume_mode = str(d.get("plume_mode", "diacetyl"))
+    smooth_pen = bool(d.get("smooth_penalty", False))
     has_zero = "train_n_steps_zero" in cfg_r
     tonic_min = float(d.get("chemo_tonic_min", 0.15))
     src_x, src_y = float(arena["src_x_mm"]), float(arena["src_y_mm"])
@@ -88,12 +90,13 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     vals_np = np.asarray(vals)
 
     # 1. Exact reproduction
-    wl, wr, wf, wz = make_chemotaxis_worlds(src_x, src_y, peak_um, width_mm)
+    wl, wr, wf, wz = make_chemotaxis_worlds(src_x, src_y, peak_um, width_mm, plume_mode=plume_mode)
     repro_loss, _ = jax.jit(
         lambda zv: score_chemotaxis_2d_jax(
             zv, assets, priors, wl, wr, wf, wz if has_zero else None,
             src_x_mm=src_x, src_y_mm=src_y, chemo_tonic_min=tonic_min,
             enable_ria_compartments=enable_ria,
+            smooth_penalty=smooth_pen,
             dt_s=dt_s, n_steps=n_tr, n_steps_zero=n_tr_z, brain_substeps=substeps, stride=stride,
         )
     )(z)
@@ -127,7 +130,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
         ("SHARP_LEFT", (1.0, +1.5, 1.4)),
         ("SHARP_RIGHT", (1.0, -1.5, 1.4)),
     ):
-        wu = make_2d_diacetyl_plume(ux, uy, peak_um=peak_um, width_mm=uw)
+        wu = make_2d_plume(ux, uy, peak_um=peak_um, width_mm=uw, plume_mode=plume_mode)
         au, pu, hu, cu, hvu, dvu = _run(vals, wu, n_24)
         unseen_24s[name] = _arena_summary(au, pu, hu, cu, hvu, dvu, ux, uy, sample_dt)
 
@@ -196,6 +199,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
 
     return {
         "file": path,
+        "plume_mode": plume_mode,
         "enable_ria_compartments": enable_ria,
         "init_from": d.get("init_from"),
         "core_fit": d["core_fit"],

@@ -658,13 +658,20 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     p67 = circuit_priors_bidir()
     wn = make_neutral_world()
 
-    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + global-gain-compensated splice & upstream transplant
-    from train_h31_bidir_agar import splice_fwd_onto_rev_z
+    # 1. Pure MOV-02 rev_only + warm-start 67->67 bidir init + splice + wake_fwd_b (--freeze-rev) & upstream transplant
+    from train_h31_bidir_agar import ORTHOGONAL_FWD_B_PARAMS, splice_fwd_onto_rev_z, wake_fwd_b_on_rev_z
     from train_h31_boyle_h12 import transplant_upstream_sensory_z
+    p67_names = {p.name for p in p67}
+    assert len(ORTHOGONAL_FWD_B_PARAMS) == 14 and set(ORTHOGONAL_FWD_B_PARAMS).issubset(p67_names)
     z_rev = make_bidir_init_z(p67, mode="rev_only")
     z_fwd = make_boyle_init_z(p63, control_mode="command", medium="agar")
     z_spliced = splice_fwd_onto_rev_z(p67, z_rev, z_fwd)
     assert z_spliced.shape == (67,) and np.all(np.abs(z_spliced) <= 3.46)
+    z_low_gap = z_rev.copy()
+    idx67 = {p.name: i for i, p in enumerate(p67)}
+    z_low_gap[idx67["gap_global"]] = -3.23
+    z_woke = wake_fwd_b_on_rev_z(p67, z_low_gap)
+    assert z_woke.shape == (67,) and z_woke[idx67["gap_global"]] >= -0.61 and z_woke[idx67["gap_AVA_A"]] < z_low_gap[idx67["gap_AVA_A"]]
     z_up = make_boyle_init_z(p63, control_mode="sensory", medium="agar")
     z_tr = transplant_upstream_sensory_z(z_fwd, z_up, p63)
     assert z_tr.shape == (63,) and np.all(np.abs(z_tr) <= 3.46)
@@ -678,15 +685,18 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
     z_from_rev = make_bidir_init_z(p67, parent_z=z_rev, mode="bidir")
     assert z_from_rev.shape == (67,) and np.allclose(z_from_rev[63:], z_rev[63:])
 
-    # 2. Pure 0 pA 2D spatial chemotaxis (66-param Hendricks 2012 RIA nrD/nrV + NO-ODOR control + ChemicalBathSchedule parity)
+    # 2. Pure 0 pA 2D spatial chemotaxis (66-param Hendricks 2012 RIA nrD/nrV + AWC benzaldehyde plume + NO-ODOR control)
     from r_elegans.body.h31_worm import circuit_priors_chemotaxis
     p66 = circuit_priors_chemotaxis()
     assert len(p66) == 66 and ast.ria_indices.shape == (2,)
-    z_s = apply_chemo_steer_init(make_boyle_init_z(p63, control_mode="sensory"), p66, enable_ria=True)
-    wl, wr, wf, wz = make_chemotaxis_worlds()
+    z_s = apply_chemo_steer_init(
+        make_boyle_init_z(p63, control_mode="sensory"), p66, enable_ria=True, plume_mode="awc_benzaldehyde"
+    )
+    wl, wr, wf, wz = make_chemotaxis_worlds(plume_mode="awc_benzaldehyde")
+    assert float(wl.peak_um[0]) > 0.0 and float(wl.peak_um[1]) > 0.0 and float(wz.peak_um[0]) == 0.0 and float(wz.peak_um[1]) == 0.0
     l_c, m_c = jax.jit(
         lambda z: score_chemotaxis_2d_jax(
-            z, ast, p66, wl, wr, wf, wz, enable_ria_compartments=True,
+            z, ast, p66, wl, wr, wf, wz, enable_ria_compartments=True, smooth_penalty=True,
             dt_s=0.04, n_steps=375, n_steps_zero=150, brain_substeps=5, stride=5,
         )
     )(jnp.asarray(z_s, dtype=jnp.float64))
