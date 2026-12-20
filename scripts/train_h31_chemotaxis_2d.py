@@ -137,6 +137,11 @@ AWC_RIA_STEERING_PARAMS: tuple[str, ...] = (
     "nmj_gain_RMDV",
 )
 
+AWC_RIA_STEERING_SMOOTH_PARAMS: tuple[str, ...] = AWC_RIA_STEERING_PARAMS + (
+    "muscle_slope",
+    "release_slope_mV",
+)
+
 
 def apply_chemo_steer_init(
     z_parent: np.ndarray, priors, *, enable_ria: bool = False, enable_awc: bool = False, plume_mode: str = "diacetyl"
@@ -376,6 +381,7 @@ def main() -> None:
     ap.add_argument("--ria-compartments", action="store_true", help="Enable opt-in Hendricks 2012 RIA nrD/nrV compartments (66 free params)")
     ap.add_argument("--awc-steering", action="store_true", help="Enable opt-in Chalasani 2007 AWC OFF-cell steering (independent awc_phasic_gain_nS & rel_off_AWC_mV, plate-adapted t=0; 68 free params)")
     ap.add_argument("--freeze-crawl", action="store_true", help="Stage 1: freeze 57 crawling/AWA/cord params at R2/C4 and optimize ONLY the 11 AWC/RIA/head steering params")
+    ap.add_argument("--freeze-crawl-smooth", action="store_true", help="Polish stage: freeze 55 crawling/AWA/cord params and optimize 13 params (11 AWC/RIA/head + muscle_slope + release_slope_mV) to remove stiffness")
     ap.add_argument("--steer-priority", action="store_true", help="Reweight objective so lateral steering dominates gait_loss (head_brms floor 0.25 rad, 2.5x steer reward)")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
@@ -418,6 +424,7 @@ def main() -> None:
     core_index = int(d_init.get("core_index", a.core_index))
     smooth_pen = a.plume_mode == "awc_benzaldehyde"
 
+    assert not (a.freeze_crawl and a.freeze_crawl_smooth), "choose at most one of --freeze-crawl / --freeze-crawl-smooth"
     if a.freeze_crawl:
         assert a.awc_steering, "--freeze-crawl requires --awc-steering"
         active_idx = [i for i, p in enumerate(priors) if p.name in AWC_RIA_STEERING_PARAMS]
@@ -427,6 +434,16 @@ def main() -> None:
             "Stage 1 pure lateral steering wakeup: 57 R2/C4 crawling/AWA/cord params held verbatim so "
             "0.80 Hz / +0.227 BL/s / 0.404 rad head sweep and 0.004 rad NO-ODOR cannot collapse or cheat by braking, "
             "while 11 AWC/RIA/head steering params float freely; followed immediately by Stage 2 full 68/68 unfreeze (0 fixed)."
+        )
+    elif a.freeze_crawl_smooth:
+        assert a.awc_steering, "--freeze-crawl-smooth requires --awc-steering"
+        active_idx = [i for i, p in enumerate(priors) if p.name in AWC_RIA_STEERING_SMOOTH_PARAMS]
+        frozen_names = [p.name for p in priors if p.name not in AWC_RIA_STEERING_SMOOTH_PARAMS]
+        free_names = [priors[i].name for i in active_idx]
+        freeze_reason = (
+            "Short stiffness-removal polish on C6-steer-11d: 55 R2/C6 crawling/AWA/cord params held verbatim while "
+            "11 AWC/RIA/head steering params plus muscle_slope (frozen at 0.0615, z=-2.95) and release_slope_mV "
+            "(1.70 mV) float gently to eliminate repro_diff/dt2 stiffness; followed immediately by full 68/68 unfreeze (0 fixed)."
         )
     else:
         active_idx = list(range(len(priors)))
@@ -539,6 +556,7 @@ def main() -> None:
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "enable_awc_steering": bool(a.awc_steering),
                 "freeze_crawl": bool(a.freeze_crawl),
+                "freeze_crawl_smooth": bool(a.freeze_crawl_smooth),
                 "free_params": free_names,
                 "frozen_params": frozen_names,
                 "freeze_reason": freeze_reason,

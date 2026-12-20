@@ -752,3 +752,38 @@ def test_rev_only_bidir_from_rev_and_chemotaxis_2d_smoke():
         )
     )(vals68, wa_h12)
     assert res_b[0].shape == (20, 11)
+
+
+def test_chemo_smooth_subset_and_omega_turn_compile():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors, circuit_priors_chemotaxis_awc
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_boyle_h12 import make_boyle_init_z
+    from train_h31_chemotaxis_2d import AWC_RIA_STEERING_SMOOTH_PARAMS
+    from train_h31_omega_turn import make_omega_worlds, make_riv_schedule, riv_indices, score_omega_turn_jax
+
+    p68 = circuit_priors_chemotaxis_awc()
+    p68_names = {p.name for p in p68}
+    assert len(AWC_RIA_STEERING_SMOOTH_PARAMS) == 13
+    assert "muscle_slope" in AWC_RIA_STEERING_SMOOTH_PARAMS
+    assert "release_slope_mV" in AWC_RIA_STEERING_SMOOTH_PARAMS
+    assert set(AWC_RIA_STEERING_SMOOTH_PARAMS).issubset(p68_names)
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    p63 = circuit_priors()
+    il, ir = riv_indices()
+    assert il != ir and 0 <= il < 302 and 0 <= ir < 302
+    wb, wz = make_omega_worlds(5.0)
+    sched = make_riv_schedule(70, 0.20, t_on_s=4.0, t_off_s=6.0, riv_pA=20.0)
+    assert sched.shape == (70, 302) and float(sched[:, il].max()) == 20.0
+    z0 = jnp.asarray(make_boyle_init_z(p63, control_mode="sensory"), dtype=jnp.float64)
+    l_o, m_o = jax.jit(
+        lambda z: score_omega_turn_jax(
+            z, ast, p63, wb, wz, sched,
+            t_on_s=4.0, t_off_s=6.0, dt_s=0.04, n_steps=350, n_steps_zero=150, brain_substeps=5, stride=5,
+        )
+    )(z0)
+    assert np.isfinite(float(l_o)) and "peak_head_rad" in m_o and "dir_cos" in m_o and "straight_dh" in m_o
