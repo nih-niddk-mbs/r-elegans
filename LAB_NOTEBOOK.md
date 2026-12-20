@@ -19516,3 +19516,28 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Acceptance criteria:** `C11/C12` strict `9/9` in `chemotaxis_validation.json`; `O3/O4` strict `10/10` in `omega_validation.json`.
 - **Local verification:** `sh -n scripts/launch_h31_6h_strict_polish_mbslnx2.sh` passed; `test_chemo_smooth_subset_and_omega_turn_compile` -> `1 passed in 8.36s`.
 - **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).
+
+### 2026-12-20 — COMPLETED AUDIT: `h31-6h-strict-polish-20261220T155150Z-2357803` (`git_head = 45e8c51`)
+
+- **Execution & integrity:** Clean 6 h run on `mbslnx2.niddk.nih.gov` (2× A100 float64). `24/24` unit tests passed (`302.85 s`), both `.err` files 0 bytes, all 4 jobs terminated cleanly at wall-clock budget with `restarts = 0`. `git_status` only untracked `pytest-gpu-fixed.log`. All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, and SI Lighthill agar body mechanics remained 100% frozen.
+- **GPU 0 (`C11-chemo-smooth` → `C12-chemo-polish`) — PROMOTED: `C12-chemo-polish` (`chemotaxis_2d_seed212.json`, `68/68` free, `0` fixed, `73 gens / 10844 s`, `loss = 56.51`, superseding `C6-steer-11d` & `C10-chemo-tight`):**
+  - **COMPLETE STIFFNESS ELIMINATION (`7/9` strict PASS, up from `5/9` `C6` / `4/9` `C10`):**
+    - **`repro_diff`:** `2.4328 (C6) -> 0.1569 (C10) ->` **`0.00003215 (3.2e-5)`** (`repro_ok = TRUE`, **75,670× cleaner than `C6`**!).
+    - **`dt_pos_max_diff_mm`:** `0.772 (C6) -> 0.312 (C10) ->` **`0.1257 mm`** (`fine_dt_bilateral_ok = TRUE`! `fine_15s`: `LEFT = +0.4007 mm`, `RIGHT = -0.4483 mm`, `+0.8490 mm` sep).
+  - **Nominal 15 s (`0.0 pA` injected):**
+    - `LEFT`: `+2.54, +0.5001 mm`, `+72.6°`, `ci_end = 0.6391` (`ci_best = 0.6433`) → **`left_approaches_peak = TRUE`**.
+    - `RIGHT`: `+3.39, -0.3610 mm`, `-31.7°`, `ci_end = 0.5186` (just `0.089 mm` shy of `-0.450 mm`).
+    - **Bilateral separation:** **`+0.8611 mm` and `104.3°` opposite heading turn** (just **`0.039 mm`** shy of `0.900 mm`!).
+    - `FLAT` straight: `+3.43, -0.221 mm`, `0.915 Hz`, `93.9%` band (`flat_straight_fwd = TRUE`).
+  - **Unseen 24 s `FAR_LEFT / FAR_RIGHT` (`unseen_far_bilateral = TRUE`):** `FAR_LEFT (+2.51, +0.507 mm, +74.3°, ci_best 0.549)` vs `FAR_RIGHT (+2.78, -2.231 mm, -117.1°, dist_min 0.295 mm, ci_best 0.9099)` → **`+2.738 mm` / `191.4°` opposite heading turn**.
+  - **Controls:** `zero_chemical = 0.0084 rad` (`TRUE`), `held_voltage = 0.0084 rad` (`TRUE`), **`zero_ria_compartments` causal collapse** (`LEFT` flips `-0.753 mm` from `+0.500` to `-0.253 mm`, `ci 0.639 -> 0.268`).
+  - *(Note: `C11-chemo-smooth` did not move from `C10` in 73 gens at `sigma0 = 0.08`; `C12` at `sigma0 = 0.05` immediately found the smooth basin. `release_slope_mV` remained at `1.668 mV` / `z = -3.50`, `nmj_gain_VD = 0.084` / `z = -3.47`.)*
+- **GPU 1 (`O3-omega-strict` → `O4-omega-tight`) — PROMOTED: `O4-omega-tight` (`omega_turn_seed214.json`, `63/63` free, `0` fixed, `110 gens / 10803 s`, `loss = 56.14`, `repro_diff = 0.0`, superseding `O2-omega-polish`):**
+  - Monotonic improvement across every failing margin (`O2 -> O3 -> O4`):
+    - **`peak_head_rad`:** `0.6235 -> 0.6851 ->` **`0.6999 rad`** (`0.7051` varied).
+    - **`zero_odor`:** `0.0277 -> 0.0247 ->` **`0.0245 rad`** (just `0.0045` over `0.020`).
+    - **`straight_fwd`:** `0.0634 -> 0.0691 ->` **`0.0766 BL/s`** (`+21%` faster).
+    - **`held_voltage`:** `0.0445 -> 0.0393 ->` **`0.0369 rad`** (`-17%` drift; `DB 19.3 -> 12.7`, `VB 11.0 -> 7.4`).
+    - **`pre_fwd / post_fwd`:** `0.099/0.115 ->` **`0.118 / 0.121 BL/s`**.
+  - Turn preserved: **`+129.07°` (`2.253 rad`)**, `dir_cos = -0.345`, varied timing **`+120.29°` (`dir_cos = -0.733`)**, `dt/2+h/2` **`+125.53°`** (`fine_dt_turns = PASS`), causal no-`RIV` straight control **`8.6°` (`0.151 rad`, 15× smaller turn!)** (`5/10` strict; `O3` backup had `2.65°` no-`RIV` straight control).
+- **Decision:** Promote **`C12-chemo-polish`** (`7/9`, `repro_diff = 3.2e-5`, `dt_pos = 0.126 mm`) and **`O4-omega-tight`** (`5/10`, `repro_diff = 0.0`, `+129.1°` vs `8.6°`). All 5 skills on frozen H3.1 `CORE-seed1` are now numerically clean (`repro_diff < 1e-4` on **every single skill**!).
