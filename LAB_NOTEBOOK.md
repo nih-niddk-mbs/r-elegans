@@ -19541,3 +19541,12 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
     - **`pre_fwd / post_fwd`:** `0.099/0.115 ->` **`0.118 / 0.121 BL/s`**.
   - Turn preserved: **`+129.07°` (`2.253 rad`)**, `dir_cos = -0.345`, varied timing **`+120.29°` (`dir_cos = -0.733`)**, `dt/2+h/2` **`+125.53°`** (`fine_dt_turns = PASS`), causal no-`RIV` straight control **`8.6°` (`0.151 rad`, 15× smaller turn!)** (`5/10` strict; `O3` backup had `2.65°` no-`RIV` straight control).
 - **Decision:** Promote **`C12-chemo-polish`** (`7/9`, `repro_diff = 3.2e-5`, `dt_pos = 0.126 mm`) and **`O4-omega-tight`** (`5/10`, `repro_diff = 0.0`, `+129.1°` vs `8.6°`). All 5 skills on frozen H3.1 `CORE-seed1` are now numerically clean (`repro_diff < 1e-4` on **every single skill**!).
+
+## 2026-12-20 — PLANNED: 2-hour 2-GPU `C12 -> 9/9` Chemotaxis Closing Sprint (`h31-2h-c12-close`)
+
+- **Question:** Can a 2-hour parallel local polish from promoted `C12-chemo-polish` (`chemotaxis_2d_seed212.json`, `7/9` strict, `repro_diff = 3.2e-5`, `dt_pos = 0.1257 mm`, `LEFT = +0.5001 mm`, `RIGHT = -0.3610 mm`, `lat_sep = +0.8611 mm`) close the final `0.039 mm` (`lat_sep >= 0.90 mm`) and `0.089 mm` (`RIGHT <= -0.450 mm`) to hit **strict 9/9** `CHE-02 + MOV-03`?
+- **Method:** Two independent seeds in parallel (`68/68` free, `0` fixed, `--steer-priority`, `smooth_penalty=True`, `POP=128`, `T_RUN=7200 s`): GPU 0 `C13-chemo-s003` (`sigma0=0.03`, seed `221`), GPU 1 `C14-chemo-s006` (`sigma0=0.06`, seed `222`). Validates both to `chemotaxis_validation.json`.
+- **Frozen:** All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, `0 pA` injected, SI Lighthill agar mechanics.
+- **Command:** `sh scripts/launch_h31_2h_c12_close_mbslnx2.sh` (NO automatic movies).
+- **Acceptance criteria:** Strict `9/9` in `chemotaxis_validation.json`.
+- **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).
