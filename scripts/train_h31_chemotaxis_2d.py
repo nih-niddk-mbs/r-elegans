@@ -319,8 +319,13 @@ def score_chemotaxis_2d_jax(
     )
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
     if smooth_penalty:
-        # Prevent razor-sharp muscle_slope / ria_gate_slope stiffness that degrades batch/single repro & dt/2 convergence
-        smooth_pen = 10.0 * (jnp.maximum(0.0, 0.14 - vals[62]) / 0.04) ** 2
+        # Prevent razor-sharp stiffness on muscle_slope, release_slope_mV (C10 pinned at 1.67 mV, z=-3.50),
+        # nmj_gain_VD (C10 pinned at 0.083, z=-3.48), and ria_gate_slope that degrades repro_diff & dt/2 convergence
+        smooth_pen = (
+            10.0 * (jnp.maximum(0.0, 0.14 - vals[62]) / 0.04) ** 2
+            + 12.0 * (jnp.maximum(0.0, 2.2 - vals[37]) / 0.5) ** 2
+            + 6.0 * (jnp.maximum(0.0, 0.20 - vals[56]) / 0.08) ** 2
+        )
         if enable_ria_compartments and vals.shape[0] >= 66:
             smooth_pen = smooth_pen + 6.0 * (jnp.maximum(0.0, vals[65] - 7.0) / 2.5) ** 2
     else:

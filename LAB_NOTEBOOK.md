@@ -19503,3 +19503,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **GPU 1 (`E3-escape-polish`, `seed204`, `67/67` free, 96 gens, `loss = -3.82`, `repro_diff = 0.0`):**
   - Shaved `rest0` (`0.0222 -> 0.0218`, `0.0018` shy of `0.020`), lifted `head_brms` (`0.2346 -> 0.2409`, `0.0091` shy of `0.250`), and tightened `dt_angle_max_diff` (`0.102 -> 0.074 rad`), but eased `rev1/rev2` speed (`-0.3324 -> -0.3201 / -0.3198 BL/s`) and flipped `varied_timing_ok` `True -> False` (`head_brms = 0.2373` vs `0.250`), yielding `8/13` strict vs `E2`'s `9/13`. **Decision:** keep `E2-escape-polish` as primary; retain `E3` as tighter-`dt/2` backup.
 - **Next steps:** (1) Add `release_slope_mV` + `nmj_gain_VD` floor to `smooth_penalty` before any further `C10` chemotaxis polish; (2) polish `O2-omega-polish` (`zero_odor -> < 0.02`, `straight_fwd -> >= 0.12`, `held_voltage -> < 0.02` via lower `nmj_gain_DB/VB` ceiling) or render movies of all 5 skills (`R2`, `E2`, `L3`, `C6`, `O2`).
+
+## 2026-12-20 — PLANNED: 6-hour 2-GPU Strict-Gate Polish Campaign (`h31-6h-strict-polish`)
+
+- **Question:**
+  - **GPU 0 (`C11-chemo-smooth` 3 h → `C12-chemo-polish` 3 h, from `C10-chemo-tight`, `68/68` free, `0` fixed):** Does adding `release_slope_mV >= 2.2 mV` (`vals[37]`) and `nmj_gain_VD >= 0.20` (`vals[56]`) floors to `smooth_penalty` (alongside `muscle_slope >= 0.14` and `ria_gate_slope <= 7.0`) eliminate `C10`'s remaining stiffness (`repro_diff = 0.157`, `dt_pos = 0.312 mm`) and close **9/9 strict `CHE-02 + MOV-03`**?
+  - **GPU 1 (`O3-omega-strict` 3 h → `O4-omega-tight` 3 h, from `O2-omega-polish`, `63/63` free, `0` fixed):** Does `--strict-polish` (tighter `zero_odor < 0.02`, `straight_fwd >= 0.18` target, `peak_head_rad >= 1.05` boost, and `nmj_gain_DB <= 12.0` / `VB <= 8.0` ceiling to cut `held_voltage` drift) push `O2` (`+131.6°` vs `7.5°` no-`RIV`, `5/10` strict) to **10/10 strict `MOV-04` Omega Turn**?
+- **Frozen / Fixed parameters:** All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, and SI Lighthill agar body mechanics 100% frozen. `0` circuit parameters frozen in any job (`68/68` free on GPU 0, `63/63` free on GPU 1).
+- **Parents:** `CORE-seed1` (`fit_CORE_h31_seed1.json`), `C10-chemo-tight` (`chemotaxis_2d_seed203.json`), `O2-omega-polish` (`omega_turn_seed206.json`).
+- **Command:** `sh scripts/launch_h31_6h_strict_polish_mbslnx2.sh` (NO automatic movies).
+- **Seeds & budgets:** `C11=211 (10800 s, sigma0=0.08)`, `C12=212 (10800 s, sigma0=0.05)`, `O3=213 (10800 s, sigma0=0.12)`, `O4=214 (10800 s, sigma0=0.07)`, `POP=128`.
+- **Acceptance criteria:** `C11/C12` strict `9/9` in `chemotaxis_validation.json`; `O3/O4` strict `10/10` in `omega_validation.json`.
+- **Local verification:** `sh -n scripts/launch_h31_6h_strict_polish_mbslnx2.sh` passed; `test_chemo_smooth_subset_and_omega_turn_compile` -> `1 passed in 8.36s`.
+- **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).

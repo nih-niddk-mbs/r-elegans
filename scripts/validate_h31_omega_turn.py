@@ -62,6 +62,7 @@ def validate_omega_turn(path: str, index: int = 0) -> dict:
     t_off = float(d["t_off_s"])
     peak_um = float(d["peak_um"])
     tonic_min = float(d.get("chemo_tonic_min", 0.50))
+    strict_polish = bool(d.get("strict_polish", False))
     sample_dt = dt_s * stride
 
     d_core = json.load(open(d["core_fit"]))
@@ -80,6 +81,7 @@ def validate_omega_turn(path: str, index: int = 0) -> dict:
             zv, assets, priors, w_bath, w_zero, sched_riv,
             t_on_s=t_on, t_off_s=t_off, chemo_tonic_min=tonic_min,
             dt_s=dt_s, n_steps=n_tr, n_steps_zero=n_tr_z, brain_substeps=substeps, stride=stride,
+            strict_polish=strict_polish,
         )
     )(z)
     repro_diff = abs(float(repro_loss) - float(cand["loss"]))

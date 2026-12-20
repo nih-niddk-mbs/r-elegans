@@ -155,6 +155,7 @@ def score_omega_turn_jax(
     n_steps_zero: int = 1500,
     brain_substeps: int = 20,
     stride: int = 5,
+    strict_polish: bool = False,
 ):
     """Score one z [63] on OMEGA (RIV pulse), STRAIGHT (0 pA RIV), and ZERO (0 uM odor) rollouts."""
 
@@ -177,19 +178,21 @@ def score_omega_turn_jax(
     # 1. ZERO odor silence control
     m_z = window_bio_agar_metrics(a_z, p_z, h_z, c_z, hv_z, dv_z, ix(1.0), int(a_z.shape[0]), sample_dt, f_lo=0.35, f_hi=1.40)
     zero_rng = m_z["max_rng"]
-    r_over = jnp.maximum(0.0, zero_rng - 0.008)
+    r_over = jnp.maximum(0.0, zero_rng - (0.006 if strict_polish else 0.008))
     zero_loss = (
-        45.0 * jnp.tanh(((r_over / 0.03) ** 2) / 10.0)
-        + 65.0 * jnp.tanh(jnp.maximum(0.0, zero_rng - 0.02) / 0.25)
+        (60.0 if strict_polish else 45.0) * jnp.tanh(((r_over / 0.025) ** 2) / 10.0)
+        + (85.0 if strict_polish else 65.0) * jnp.tanh(jnp.maximum(0.0, zero_rng - 0.015) / 0.20)
     )
     quiet_gate = 0.25 + 0.75 * jnp.exp(-jnp.maximum(0.0, zero_rng - 0.02) / 0.12)
 
     # 2. STRAIGHT no-RIV control (must crawl forward & straight)
     m_s = window_bio_agar_metrics(a_s, p_s, h_s, c_s, hv_s, dv_s, ix(1.5), int(a_s.shape[0]), sample_dt, f_lo=0.35, f_hi=1.40)
     straight_dh = jnp.abs(h_s[-1] - h_s[ix(1.5)])
+    straight_fwd_w = 28.0 if strict_polish else 14.0
+    straight_fwd_tgt = 0.18 if strict_polish else 0.15
     straight_loss = (
         22.0 * (jnp.maximum(0.0, straight_dh - 0.20) / 0.30) ** 2
-        + 14.0 * (jnp.maximum(0.0, 0.15 - m_s["fwd_bl_s"]) / 0.08) ** 2
+        + straight_fwd_w * (jnp.maximum(0.0, straight_fwd_tgt - m_s["fwd_bl_s"]) / 0.08) ** 2
         + 12.0 * (jnp.maximum(0.0, 0.50 - m_s["adj_wquad"]) / 0.25) ** 2
         + 10.0 * (jnp.maximum(0.0, 0.25 - m_s["min_reg_brms"]) / 0.12) ** 2
         + 8.0 * (jnp.maximum(0.0, m_s["max_rng"] - 1.35) / 0.15) ** 2
@@ -224,6 +227,15 @@ def score_omega_turn_jax(
 
     prior_pen = 0.01 * 0.5 * jnp.sum(z * z)
     smooth_pen = 6.0 * (jnp.maximum(0.0, 0.12 - vals[62]) / 0.04) ** 2
+    if strict_polish:
+        # Gently lower excessive DB/VB NMJ gains (O2 hit DB=19.3, VB=11.0 amplifying held_voltage drift to 0.0445 rad)
+        # and boost deep head bend toward >= 1.0 rad
+        smooth_pen = (
+            smooth_pen
+            + 8.0 * (jnp.maximum(0.0, vals[53] - 12.0) / 4.0) ** 2
+            + 8.0 * (jnp.maximum(0.0, vals[54] - 8.0) / 2.5) ** 2
+            + 18.0 * (jnp.maximum(0.0, 1.05 - tm["peak_head_rad"]) / 0.35) ** 2
+        )
     total = zero_loss + straight_loss + omega_loss + prior_pen + smooth_pen
 
     finite_ok = (
@@ -276,6 +288,7 @@ def main() -> None:
     ap.add_argument("--t-on-s", type=float, default=4.0)
     ap.add_argument("--t-off-s", type=float, default=6.0)
     ap.add_argument("--chemo-tonic-min", type=float, default=0.50)
+    ap.add_argument("--strict-polish", action="store_true", help="Tighter zero_odor (<0.02), straight_fwd (>=0.12), peak_head_rad (>=1.0), and DB/VB NMJ ceiling for held_voltage (<0.02)")
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--gens", type=int, default=20000)
     ap.add_argument("--train-seconds", type=float, default=10800.0)
@@ -320,6 +333,7 @@ def main() -> None:
                 t_on_s=a.t_on_s, t_off_s=a.t_off_s, chemo_tonic_min=a.chemo_tonic_min,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
+                strict_polish=a.strict_polish,
             )
         )(z_batch)
 
@@ -387,6 +401,7 @@ def main() -> None:
                 "t_off_s": a.t_off_s,
                 "peak_um": a.peak_um,
                 "chemo_tonic_min": a.chemo_tonic_min,
+                "strict_polish": bool(a.strict_polish),
                 "init_from": a.init_from,
                 "free_params": [p.name for p in priors],
                 "frozen_params": [],
