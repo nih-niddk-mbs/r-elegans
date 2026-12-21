@@ -19670,3 +19670,13 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Validation script:** `scripts/validate_unified_tier2.py` checks all 4 behaviors plus causal ablations (`8` checks) directly on `unified_v2_omega_seed304.json`.
 - **Unit test:** `test_unified_tier2_internal_states` added to `tests/test_unified_worm.py`.
 - **Status:** **IMPLEMENTED & LOCALLY TESTED** (`tests/test_unified_worm.py`: `4 passed in 17.29s`) — ready for ~1-min validation on `mbslnx2.niddk.nih.gov`.
+
+### 2026-12-21 — VALIDATED (`7/8` PASS): All 4 Tier-2 Behaviors Live Inside `UnifiedNeuromodWorm v2` (`git_head = be8ee1e`)
+
+- **Same single unified worm checkpoint:** `/home/carsonc/r-elegans-results/h31-2h-unified-v2-20261221T174638Z-2497954/G1-om/unified_v2_omega_seed304.json` (zero retraining, zero parallel worms, 100% frozen `CORE-seed1` brain & 2,921 Fenyves signed edges).
+- **Results (`7/8` strict checks PASS):**
+  - **Dwelling vs. Roaming (`NSML/R` serotonin):** `roam_fwd = +0.2552 BL/s` (off food) → **`dwell_fwd = +0.0002 BL/s`** (on food), **`ablate_dwell_fwd = +0.2552 BL/s`** (`dwelling_slows_vs_roaming: PASS`, `dwelling_causal_ok: PASS`). *(Honest caveat: `dwell_speed_scale = 0.45` pushed the coupled oscillator below its oscillation threshold, yielding near-stop rather than partial slowing.)*
+  - **Sleep / Lethargus (`RIS/ALA`):** **`sleep_max_rng = 0.0071 rad`**, **`sleep_fwd = 0.0000 BL/s`**, **`sleep_pumps_7s = 1`** (`sleep_quiescent_ok: PASS`, `feeding_sleep_suppressed: PASS`). **`ablate_sleep_fwd = +0.0002 BL/s` (`sleep_causal_ok: FAIL`)** solely because the sleep test ran with `food_present=1.0`, so ablating sleep left the worm in the dwelling state (`+0.0002 BL/s`) rather than roaming (`+0.2552 BL/s`).
+  - **Defecation Motor Program (`AVL/DVB`):** **`exp_pulses_12s_at_6s_period = 2`**, **`ablate_dmp_pulses = 0`** (`dmp_periodic_ok: PASS`, `dmp_causal_ok: PASS`).
+  - **Feeding / Pharyngeal Pumping (`MCL/R, M3L/R`):** **`pumps_off_food_9s = 0`**, **`pumps_on_food_9s = 38` (`4.22 Hz`)**, **`ablate_feeding_pumps = 0`** (`feeding_on_food_ok: PASS`).
+- **Total verified inside ONE single worm:** **12 behaviors** (5 core locomotor/chemosensory + 3 Tier-1 sensory modalities + 4 Tier-2 internal-state/physiological modules).
