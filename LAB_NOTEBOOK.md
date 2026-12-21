@@ -19550,3 +19550,12 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Command:** `sh scripts/launch_h31_2h_c12_close_mbslnx2.sh` (NO automatic movies).
 - **Acceptance criteria:** Strict `9/9` in `chemotaxis_validation.json`.
 - **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).
+
+### 2026-12-20 — COMPLETED AUDIT: `h31-2h-c12-close-20261220T234218Z-2382194` (`git_head = 0e6dc36`)
+
+- **Execution & integrity:** Clean 2 h run on `mbslnx2.niddk.nih.gov` (2× A100 float64). `24/24` unit tests passed (`304.81 s`), `chemotaxis_validation.err` 0 bytes, both jobs finished cleanly at `7200 s` (`49 gens`, `restarts = 0`). `git_status` only untracked `pytest-gpu-fixed.log`.
+- **Results (0/2 promoted; `C12-chemo-polish` remains primary at `7/9`):**
+  - **`C14-chemo-s006` (`sigma0 = 0.06`, seed `222`):** identical to `C12-chemo-polish` across all 49 gens (`loss = 56.51`, `repro_diff = 3.2e-5`, `7/9`).
+  - **`C13-chemo-s003` (`sigma0 = 0.03`, seed `221`):** lowered loss `56.51 -> 54.02` (`repro_diff = 9.3e-5`, `dt_pos = 0.1175 mm`, tightest yet), nudged `RIGHT` `-0.3610 -> -0.3763 mm` (`ci_R 0.519 -> 0.521`), and kept `FAR_LEFT/RIGHT` PASS (`+2.765 mm` sep), but traded `LEFT` (`+0.5001 -> +0.4646 mm`) so `lat_sep` slipped `0.861 -> 0.841 mm` and `fine_15s` `RIGHT` slipped `-0.448 -> -0.270 mm` (`6/9` strict).
+- **Diagnosis:** `C12/C13` are trading `LEFT` vs `RIGHT` against a residual `FLAT` drift (`end_y = -0.22 to -0.29 mm` RIGHT). Net of `FLAT`, `LEFT` steers **`+0.72 mm`** while `RIGHT` only steers **`-0.14 mm`**; breaking this asymmetry requires either stronger `flat_abs_y` centering + longer budget or a fresh symmetric seed.
+- **Decision:** Keep **`C12-chemo-polish`** (`7/9`, `repro_diff = 3.2e-5`, `dt_pos = 0.1257 mm`, `fine_dt_bilateral_ok = TRUE`) as primary `CHE-02 + MOV-03` champion; retain `C13` as backup.
