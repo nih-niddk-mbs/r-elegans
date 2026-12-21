@@ -69,11 +69,11 @@ class NeuromodConfig:
     enable_post_escape_omega: bool = True
     # Tier-1 sensory thresholds (zero artificial task labels; pure sensory transduction)
     thermo_thr_C: float = 0.8
-    thermo_slope_C: float = 0.15
+    thermo_slope_C: float = 0.12
     co2_thr_pct: float = 2.5
-    co2_slope_pct: float = 0.4
-    o2_thr_pct: float = 25.0
-    o2_slope_pct: float = 1.5
+    co2_slope_pct: float = 0.35
+    o2_thr_pct: float = 26.0
+    o2_slope_pct: float = 0.6
     sensory_gain_pA: float = 25.0
 
 
@@ -104,6 +104,7 @@ def tier1_neuron_indices() -> dict[str, Array]:
         "URX": jnp.asarray([ids.index("URXL"), ids.index("URXR")], dtype=jnp.int32),
         "ALM_AVM": jnp.asarray([ids.index("ALML"), ids.index("ALMR"), ids.index("AVM")], dtype=jnp.int32),
         "PLM_PVM": jnp.asarray([ids.index("PLML"), ids.index("PLMR"), ids.index("PVM")], dtype=jnp.int32),
+        "PVM": jnp.asarray([ids.index("PVM")], dtype=jnp.int32),
     }
 
 
@@ -455,7 +456,8 @@ def rollout_unified_worm(
         i_inj = i_inj.at[t1_idx["BAG"]].add(neuromod.sensory_gain_pA * jnp.where(ablate_aero, 0.0, esc_co2))
         i_inj = i_inj.at[t1_idx["URX"]].add(neuromod.sensory_gain_pA * jnp.where(ablate_aero, 0.0, esc_o2))
         i_inj = i_inj.at[t1_idx["ALM_AVM"]].add(neuromod.sensory_gain_pA * t_ant_eff)
-        i_inj = i_inj.at[t1_idx["PLM_PVM"]].add(neuromod.sensory_gain_pA * t_post_eff)
+        # PVM -> PVC (c=3, s=+1) avoids PLML/R gap junctions into AVA (keeps forward escape clean!)
+        i_inj = i_inj.at[t1_idx["PVM"]].add(neuromod.sensory_gain_pA * t_post_eff)
 
         brain_next = (
             st.brain
