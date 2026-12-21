@@ -19773,3 +19773,17 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Noted Fenyves method sign conflicts (`c=1`) on `AWC → AIY` (`s=-1`) and `ASE → AIY` (`s=-1`).
 - **Confirmed bundled extrasynaptic asset:** `r_elegans/assets/extrasynaptic_v1.npz` (`269` neuropeptide–GPCR pairs, `50` receptors, Ripoll-Sánchez / Beets 2023 + CeNGEN threshold 3, `EC50 ≤ 500 nM`).
 - **Next:** Step 2 — opt-in molecular modulator layer with unit tests & numerical stability check (no training).
+
+### 2026-12-21 — H3.2 STEP 2 COMPLETE: Opt-In Molecular Modulator Layer (`4 passed`, No Training)
+
+- **New module:** [r_elegans/brain/molecular_modulators.py](r_elegans/brain/molecular_modulators.py) — enters strictly via `MembraneConductanceInput`; **zero edits** to `conductance_network_h31.py`, `edge_polarity_v1`, or any fixed bridge input.
+  1. **Neuropeptide–GPCR network:** reuses `r_elegans/brain/extrasynaptic.py` (`r_elegans/assets/extrasynaptic_v1.npz`, 269 ligand–receptor pairs across 50 receptors; Ripoll-Sánchez / Beets 2023 + CeNGEN conservative threshold 3, `EC50 ≤ 500 nM`).
+  2. **`RIML/R` tyramine → `LGC-55` Cl⁻ channel:** Pirri et al. 2009 *Neuron* 62(4):526–538 (`10.1016/j.neuron.2009.04.013`); releasing neurons `RIML/R` (169, 170), inhibitory `E_Cl = -85.0 mV`, target neurons `AVBL/R`, `RMDL/R`, `SMDDL/R`, `SMDVL/R`. Floating parameters (`log_g_avb_nS`, `log_g_head_nS`, `log_tau_ta_s`, plus peptide `raw_exc`, `raw_inh`, `log_tau_s`, `peptide_unit_nS`) are documented project priors.
+- **Note on archetype mapping verified in `conductance_network_h31.py`:** line 88 already maps non-hub interneurons to the hyperpolarized `VB6` archetype (`~-52 mV`), reserving `AVA` (`~-30 mV`) for the `AVA/AVE/AVD/PVC/RIM` hub (superseding the earlier Bridge v1 note about 104 interneurons on `AVA`).
+- **Tests (`tests/test_molecular_modulators.py`, local CPU float64, `4 passed in 61.78s`):**
+  1. `test_molecular_assets_alignment` — PASSED (`269` peptide pairs, exact `RIM`/`AVB`/`RMD`/`SMD` indices).
+  2. `test_zero_gain_matches_baseline_h31` — PASSED (`< 1e-12 mV` difference from baseline `advance_h31_network`).
+  3. `test_rim_tyramine_lgc55_inhibits_avb_and_head_only` — PASSED (`RIM` depolarization elevates `ta_level > 0.10`, hyperpolarizes `AVBL` `< -0.5 mV` & `SMDVL` `< -0.2 mV`, zero direct conductance on `AVAL`).
+  4. `test_dt_half_numerical_stability_with_all_modulators` — PASSED (`dt/2` error `< 0.5 mV` across all 302 neurons with tyramine + all 269 neuropeptides active simultaneously).
+- **Training status:** **None performed** (per Step 2 plan).
+- **Next:** Step 3 — record the full pre-run experimental plan in `LAB_NOTEBOOK.md` and design a launchable server run (single static vector with floating circuit + molecular modulator parameters, H1.2 no-cue & sensory-blocked controls, and strictly held-out chemotaxis / liquid swim / omega turn tests).
