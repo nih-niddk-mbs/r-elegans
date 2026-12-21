@@ -19693,3 +19693,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **3) Full-Repertoire Movie Renderer (`scripts/render_unified_full_repertoire.py`):**
   - Renders a 2×2 animated GIF (+ MP4 if `ffmpeg` present) and static PNG showing Core+Tier0, Tier-1 (`5% CO₂`), Tier-2 (Dwelling + Feeding + DMP), and Tier-3 (Associative Valence Flip) in the same single worm.
 - **Status:** **IMPLEMENTED & LOCALLY TESTED** (`tests/test_unified_worm.py`: `5 passed in 22.29s`) — ready for `mbslnx2.niddk.nih.gov` validation & movie rendering.
+
+## 2026-12-21 — CORRECTION / USER DIRECTIVE (H3.2): Engineered State Machines Disqualified; Biology Only
+
+- **User instruction (2026-12-21):** *"Wait a minute. engineered causal state machines don't count. We want the warm's own biology to do all behaviors. Only biological parameters can be changed"*
+- **Recorded in `AGENTS.md` as H3.2.**
+- **What is disqualified (reclassified from biological milestones to non-qualifying engineered-controller prototypes; history preserved below without deletion):**
+  - `r_elegans/body/unified_worm.py` (`UnifiedNeuromodWorm v2`, `unified_v2_omega_seed304.json`, `unified_v2_omega_seed303.json`): `m_esc`, `m_omega`, `m_swim`, `esc_was_active`, `omega_timer_s`, convex blending of 4 separate parameter vectors (`z_forage`, `z_escape`, `z_omega`, `z_swim`), and hardcoded `RIV` drive.
+  - Tier-1 (`scripts/validate_unified_tier1.py`, `6/7`): `AFD`/`BAG`/`URX`/`ALM_AVM` routed into `esc_drive` and `PVM` into `(1 - t_post_eff)` alongside injected `sensory_gain_pA`.
+  - Tier-2 (`scripts/validate_unified_tier2.py`, `7/8` evidenced; `a02a1d8` unrun): `m_dwell`, `m_sleep`, NMJ `loco_gain` scaling, synthetic sine-wave `MC/M3` `pump_phase`, and synthetic periodic `AVL/DVB` `dmp_phase`.
+  - Tier-3 (`scripts/validate_unified_tier3.py`, unrun): scalar `m_adapt` and `m_assoc` traces attenuating or injecting into `esc_drive`.
+- **Honest status of biological-parameter work (H3.1 + H2-on-H3.1):**
+  - Single-neuron H3.1 `CORE` fit (`CORE-seed1`, 194 free biophysical params, `bias_pA = 0`, 2,921 Fenyves edges) — ~8 classes data-constrained; 104 interneurons still mapped to `AVA`; `AWA` unresolved under v5.
+  - Standalone **single-parameter-vector** circuits on frozen `CORE-seed1` (`R2-head_active`: `12/12` std / `9/12` strict, `E2-escape-polish`: `9/13`, `L3-liq-head-polish`: `9/12`, `C12-chemo-polish`: `7/9`, `O4-omega-tight`: `5/10` with `20 pA` `RIVL/R` pulse) do **not** swap parameter vectors at runtime, **but** they remain **5 separate H2-on-H3.1 checkpoints** (63–68 circuit params fit to behavior).
+  - Unifying foraging and escape into **one single static biological parameter vector** remains **unsolved** (`U2-forage-escape`, `h31-13h-unify-20261221T023401Z-2398196`).
+- **Implication for next steps:** Do not expand `unified_worm.py`'s engineered state machines. Any multi-behavior unified worm must emerge from **one single parameter vector** of the worm's own biophysical model (and only biological parameters may be modified or optimized).
