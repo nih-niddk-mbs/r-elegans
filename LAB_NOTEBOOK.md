@@ -19618,3 +19618,19 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Frozen:** All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill body mechanics, plus `z_forage` (`C12`) and `z_swim` (`L3`) locked verbatim to preserve 2D chemotaxis & liquid swimming.
 - **Command:** `sh scripts/launch_h31_2h_unified_v2_mbslnx2.sh` (NO automatic movies).
 - **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).
+
+### 2026-12-21 — MILESTONE PROMOTED: `h31-2h-unified-v2-20261221T174638Z-2497954` (`9/9` PASS ON BOTH GPUs!)
+
+- **Execution & integrity:** Clean 2 h run on `mbslnx2.niddk.nih.gov` (`git_head = 6686772`, 2× A100 float64, `59 gens` each stage, `restarts = 0`, both `.err` files 0 bytes). Only untracked file: `pytest-gpu-fixed.log`. All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill body mechanics, `z_forage` (`C12`), and `z_swim` (`L3`) remained 100% frozen.
+- **PRIMARY PROMOTED: `G1-om/unified_v2_omega_seed304.json` (`9/9` strict PASS inside ONE single unified worm!):**
+  - **Continuous 20 s multi-state episode (no oracle):**
+    - `0.2–5.0 s` Forage forward: **`+0.2523 BL/s`** (`PASS`)
+    - `5.0–10.0 s` `250 mM` NaCl hit (`m_esc = 1.0`): **`-0.4420 BL/s`** (`max_rng = 1.2315 rad`, `PASS`; `pure_escape = -0.4548`, `pinned_e2 = -0.4545`, `fast_switch = -0.4496 BL/s` — zero transition lag!)
+    - `10.0–14.0 s` Post-escape Omega Turn (`m_omega = 1.0`): **`+129.61°`** (`PASS`)
+    - `15.0–20.0 s` Forage recovery: **`+0.2406 BL/s`** (`PASS`)
+  - **Causal ablations:** `ablate_escape = +0.2689 BL/s` (`PASS`), **`ablate_omega = 3.13°` vs `129.61°` (`41.4×` causal separation!, `PASS`)**, `zero_chemical = 0.0200 rad` (`PASS`).
+  - **2D Chemotaxis (`0.0 pA`):** `LEFT = +0.4949 mm`, `RIGHT = -0.2825 mm`, `FLAT = -0.2104 mm`, **`lat_sep = +0.7774 mm`** (`PASS`).
+  - **SI Liquid Swim (`m_swim = 1.0`):** **`+0.0542 BL/s`, `max_rng = 0.9601 rad`** (`PASS`).
+- **SIBLING (`9/9` strict PASS): `G0-om/unified_v2_omega_seed303.json`:**
+  - `forage = +0.2522`, `escape = -0.4454` (`pure -0.4465`, `pinned -0.4454`), `omega = +119.53°` vs `17.71°` ablated, `post = +0.2416`, `zero = 0.0200`, **`chemotaxis lat_sep = +0.8090 mm` (`LEFT +0.4955 / RIGHT -0.3135 / FLAT -0.2289`)**, `liquid_swim = +0.0542 BL/s`.
+- **Decision:** Promote **`G1-om/unified_v2_omega_seed304.json`** as our **canonical single unified H3.1 worm** (`unified_worm_v2`). Every future behavior/modality builds directly onto this single worm.
