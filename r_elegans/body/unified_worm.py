@@ -266,9 +266,26 @@ def rollout_unified_worm(
         vals = decode_circuit_z(z_eff, priors)
 
         # 2. Apply blended circuit gains cleanly to the frozen CORE-seed1 network
+        # Apply E2's decouple_avb_gap when escape is active, and C12's AWC release offset only when foraging!
         net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(
             vals, assets, decouple_avb_gap=False, enable_awc_steering=True
         )
+        # Restore rel_off_sensory on AWCL/R when NOT in foraging mode (E2/O4/L3 were trained without independent rel_off_AWC)
+        rel_thr_esc = assets.v_rest_iso + vals[27]  # rel_off_sensory is index 27
+        rel_thr_eff = jnp.where(
+            (assets.awc_mask > 0.5) & (w_fo < 0.5),
+            w_fo * net.release_threshold_mV + (1.0 - w_fo) * rel_thr_esc,
+            net.release_threshold_mV,
+        )
+        # In escape mode (E2), decouple AVB<->B gap from gap_global (exact match to E2-escape-polish!)
+        gap_avb_b_mask = assets.gap_block_masks[2]
+        gap_g_dec = jnp.where(
+            gap_avb_b_mask > 0.5,
+            assets.base_net.gap_g_nS * vals[21],  # gap_AVB_B is index 21
+            net.gap_g_nS,
+        )
+        gap_g_eff = w_esc * gap_g_dec + (1.0 - w_esc) * net.gap_g_nS
+        net = net._replace(release_threshold_mV=rel_thr_eff, gap_g_nS=gap_g_eff)
         chem_g_nS = jnp.where(zero_chemical, 0.0, sp[0])
         awc_phasic_g_nS = jnp.where(zero_chemical, 0.0, vals[66]) * w_fo
         chemo_tonic = chemo_tonic_min + (1.0 - chemo_tonic_min) * jax.nn.sigmoid(sp[1])
@@ -309,13 +326,14 @@ def rollout_unified_worm(
             tonic_resp[2], -tonic_resp[2],
         ])
         tonic_exc = chem_g_nS * chemo_tonic * jnp.maximum(signed_tonic, 0.0)
-        tonic_exc = tonic_exc.at[2:4].set(0.0)
+        tonic_exc = jnp.where(w_fo > 0.5, tonic_exc.at[2:4].set(0.0), tonic_exc)
+        tonic_inh_awc = (1.0 - w_fo) * chem_g_nS * chemo_tonic * jnp.maximum(tonic_resp[1], 0.0)
         awc_exc = awc_phasic_g_nS * jnp.maximum(-obs.chemical_response[1], 0.0)
         awc_inh = awc_phasic_g_nS * jnp.maximum(obs.chemical_response[1], 0.0)
         mem_g = mem.conductance_nS.at[assets.sensory_maps.chemical_indices].add(tonic_exc)
-        mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(awc_exc + awc_inh)
+        mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(awc_exc + awc_inh + tonic_inh_awc)
         mem_wr = mem.weighted_reversal_pA.at[assets.sensory_maps.chemical_indices[2:4]].add(
-            s_cfg.inhibitory_reversal_mV * awc_inh
+            s_cfg.inhibitory_reversal_mV * (awc_inh + tonic_inh_awc)
         )
 
         # Proprioception (B-class + A-class scaled by m_esc + opposing SMD)
@@ -336,17 +354,17 @@ def rollout_unified_worm(
         head_raw = assets.sensory_maps.head_weights @ curv_raw / s_cfg.curvature_reference_per_m
         s_alpha = -jnp.expm1(-dt_s / smd_tau_s)
         head_f = st.head_prev + s_alpha * (head_raw - st.head_prev)
-        mem_g = mem_g.at[assets.sensory_maps.smdd_indices].add(smdd_g_nS * jnp.maximum(-head_f, 0.0))
-        mem_g = mem_g.at[assets.smdv_indices].add(smdv_g_nS * jnp.maximum(head_f, 0.0))
+        mem_g = mem_g.at[assets.sensory_maps.smdd_indices].add(smdd_g_nS * jnp.maximum(jnp.tanh(-head_f), 0.0))
+        mem_g = mem_g.at[assets.smdv_indices].add(smdv_g_nS * jnp.maximum(jnp.tanh(head_f), 0.0))
 
-        # RIA axonal compartments (active in foraging mode)
+        # RIA axonal compartments (exact match to h31_worm.py; active in foraging mode)
         ria_v = jnp.mean(st.brain.voltage_mV[assets.ria_indices])
         ria_slow = st.ria_slow + ria_alpha * (ria_v - st.ria_slow)
-        ria_ac = ria_v - ria_slow
-        gate_d = jax.nn.sigmoid(ria_slope * head_raw)
-        gate_v = 1.0 - gate_d
-        exc_s = jnp.maximum(ria_gain * ria_ac, 0.0)
-        inh_s = jnp.maximum(-ria_gain * ria_ac, 0.0)
+        ria_sig = ria_gain * jnp.tanh((ria_v - ria_slow) / 2.0)
+        gate_d = jax.nn.sigmoid(ria_slope * head_f)
+        gate_v = jax.nn.sigmoid(-ria_slope * head_f)
+        exc_s = jnp.maximum(ria_sig, 0.0)
+        inh_s = jnp.maximum(-ria_sig, 0.0)
         g_d_exc, g_v_exc = exc_s * gate_d, exc_s * gate_v
         g_d_inh, g_v_inh = inh_s * gate_d, inh_s * gate_v
         mem_g = mem_g.at[assets.head_dorsal_indices].add(g_d_exc + g_d_inh)

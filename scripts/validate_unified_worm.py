@@ -37,11 +37,12 @@ from train_h31_chemotaxis_2d import make_chemotaxis_worlds
 
 
 def make_forage_escape_omega_world() -> ChemicalBathSchedule:
-    """20 s continuous multi-state sequence: 0-5s forage -> 5-10s 250 mM NaCl hit -> 10-20s clear (omega -> forage)."""
+    """20 s continuous multi-state sequence: 0-0.2s neutral baseline -> 0.2-5s forage -> 5-10s 250 mM NaCl hit -> 10-20s clear (omega -> forage)."""
 
     return ChemicalBathSchedule(
-        times_s=jnp.asarray([0.0, 5.0, 10.0], dtype=jnp.float64),
+        times_s=jnp.asarray([0.0, 0.2, 5.0, 10.0], dtype=jnp.float64),
         concentration_um=jnp.asarray([
+            [0.0, 0.0, 50000.0],
             [5.0, 0.0, 50000.0],
             [0.0, 0.0, 250000.0],
             [5.0, 0.0, 50000.0],
@@ -132,10 +133,10 @@ def main() -> None:
         "FLAT_end_y_mm": round(float(rf["pos"][-1, 1] * 1e3), 4),
     }
 
-    # 3. Liquid Swimming (dopamine-like medium switch m_swim=1.0)
+    # 3. Liquid Swimming (dopamine-like medium switch m_swim=1.0; starts at 0 uM baseline at t=0, onset at t=0.2s!)
     w_liq = ChemicalBathSchedule(
-        times_s=jnp.asarray([0.0, 1.0], dtype=jnp.float64),
-        concentration_um=jnp.asarray([[5.0, 0.0, 50000.0], [5.0, 0.0, 50000.0]], dtype=jnp.float64),
+        times_s=jnp.asarray([0.0, 0.2], dtype=jnp.float64),
+        concentration_um=jnp.asarray([[0.0, 0.0, 50000.0], [5.0, 0.0, 50000.0]], dtype=jnp.float64),
     )
     r_liq = _run(ast_liq, w_liq, nm_liq, 8.0)
     swim_summary = {
