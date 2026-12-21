@@ -19753,3 +19753,11 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **User clarification (2026-12-21):** *"OK, no more cheating. The goal is to get a behaving worm that only utilizes known biological circuitry and extra cellular modulators. However, everything must have a molecular/biological basis."*
   - Every extracellular modulator added to the ODE must explicitly cite: **releasing neuron(s)**, **ligand** (e.g., tyramine, serotonin, octopamine, neuropeptide), **receptor(s)**, **expressing target neuron(s)** (e.g., CeNGEN), and **biophysical mechanism** (ion conductance / `E_rev` or intracellular signaling cascade).
   - Updated `AGENTS.md` H3.2 accordingly.
+
+### 2026-12-21 — AUDIT RECONCILIATION (closing open documentation gaps)
+
+1. **`G0A-cmd-agar` ("11/11 command-gated H1.2") reclassified:** External `AVB`/`RIB` current injection is an **imposed command control**, NOT sensory-driven H1.2 start/stop and NOT a pure-biology claim under H3.2 (kept as a historical motor-CPG diagnostic only).
+2. **H3.0 deferral explicitly reconciled:** H3.0 (2026-12-09) was never formally lifted by user directive. The 2026-12-14 to 2026-12-21 behavior campaigns were H2-on-H3.1 exploration on frozen `CORE-seed1`. Under H3.2 (2026-12-21), **no engineered controllers count**; future behavior work must use only known biological circuitry and extracellular modulators with an explicit molecular/biological basis.
+3. **E144–E235 status:** Legacy pre-H3.0 behavior entries (E144–E235) remain preserved in `LAB_NOTEBOOK.md`; they are **superseded** by H3.0/H3.1/H3.2 and intentionally not reconciled into the archived E143 section of `CURRENT_MODEL.md`.
+4. **Tier-2 / Tier-3 run status verified:** Evidenced Tier-2 result is **`7/8`** (`be8ee1e`); the off-food `ablate_sleep` fix (`a02a1d8`) and Tier-3 (`validate_unified_tier3.py`) remain **unrun**.
+5. **Provenance & vault status (open):** Raw checkpoints, logs, and vault manifests live on `mbslnx2.niddk.nih.gov` (and earlier fits in `OneDrive/r-elegans/fits`) and remain **unverifiable from the Mac** until audited on the server.
