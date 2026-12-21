@@ -93,3 +93,32 @@ def test_unified_transition_scorer_compile():
         )
     )(jnp.zeros((63,), dtype=jnp.float64))
     assert np.isfinite(float(lo)) and "omega_deg" in mo and "peak_head" in mo
+
+
+def test_unified_tier1_sensory_modalities():
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    import fit_core_h31 as fc
+    from r_elegans.body.embodied_sensory import ChemicalBathSchedule
+    from r_elegans.body.h31_worm import build_worm_static_assets
+    from r_elegans.body.unified_worm import NeuromodConfig, Tier1World, build_unified_params_from_z, rollout_unified_worm
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    up = build_unified_params_from_z(np.zeros(68), np.zeros(67), np.zeros(63), np.zeros(63))
+    w = ChemicalBathSchedule(times_s=jnp.array([0.0, 0.2]), concentration_um=jnp.array([[0., 0., 50000.], [5., 0., 50000.]]))
+    t1 = Tier1World(
+        times_s=jnp.array([0.0, 0.4, 0.8]),
+        co2_pct=jnp.array([0.0, 5.0, 0.0]),
+        o2_pct=jnp.array([21.0, 21.0, 21.0]),
+        touch_ant=jnp.array([0.0, 0.0, 0.0]),
+        touch_post=jnp.array([0.0, 0.0, 0.0]),
+    )
+    nm = NeuromodConfig(tau_esc_on_s=0.05, tau_esc_off_s=0.05)
+    r_on = jax.jit(lambda: rollout_unified_worm(up, ast, w, neuromod=nm, dt_s=0.04, n_steps=30, brain_substeps=5, stride=2, tier1_world=t1))()
+    r_ab = jax.jit(lambda: rollout_unified_worm(up, ast, w, neuromod=nm, dt_s=0.04, n_steps=30, brain_substeps=5, stride=2, tier1_world=t1, ablate_aero=True))()
+    assert float(jnp.max(r_on["m_esc"])) > 0.50
+    assert float(jnp.max(r_ab["m_esc"])) < 0.01

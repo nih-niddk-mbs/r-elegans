@@ -19634,3 +19634,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **SIBLING (`9/9` strict PASS): `G0-om/unified_v2_omega_seed303.json`:**
   - `forage = +0.2522`, `escape = -0.4454` (`pure -0.4465`, `pinned -0.4454`), `omega = +119.53°` vs `17.71°` ablated, `post = +0.2416`, `zero = 0.0200`, **`chemotaxis lat_sep = +0.8090 mm` (`LEFT +0.4955 / RIGHT -0.3135 / FLAT -0.2289`)**, `liquid_swim = +0.0542 BL/s`.
 - **Decision:** Promote **`G1-om/unified_v2_omega_seed304.json`** as our **canonical single unified H3.1 worm** (`unified_worm_v2`). Every future behavior/modality builds directly onto this single worm.
+
+## 2026-12-21 — IMPLEMENTED: All 3 Tier-1 Sensory Modalities Inside `UnifiedNeuromodWorm v2`
+
+- **User direction:** Add all of Tier 1 (**Thermotaxis**, **Aerotaxis**, **Mechanosensory Touch**) **directly inside the SAME unified worm** (`r_elegans/body/unified_worm.py` + `unified_v2_omega_seed304.json`; zero parallel worms).
+- **Neuron wiring (verified in 302-neuron model; all 194 `CORE-seed1` single-cell params & 2,921 Fenyves signed edges untouched):**
+  1. **Thermotaxis (`AFDL=34, AFDR=35`):** 2D linear temperature gradient `T(y) = T_pref + grad_y * y_mm`; deviations beyond `±thermo_thr_C (0.8 °C)` activate `AFDL/R` and trigger aversive escape reversal + post-escape omega turn.
+  2. **Aerotaxis (`BAGL=44, BAGR=45` CO₂; `URXL=46, URXR=47` O₂):** `CO₂ > 2.5%` or hyperoxia `O₂ > 25%` activates `BAG`/`URX` and triggers aversive escape reversal + post-escape omega turn.
+  3. **Mechanosensory Gentle Touch (`ALML=56, ALMR=57, AVM=58` anterior; `PLML=60, PLMR=61, PVM=59` posterior):**
+     - Anterior touch drives `ALM/AVM` + triggers aversive escape reversal + omega turn *(explicitly notes the frozen Fenyves 2020 `ALM/AVM -> PVC/AVB` `s=+1` sign convention rather than modifying the connectome)*.
+     - Posterior touch drives `PLM/PVM` + suppresses `m_esc` to trigger rapid forward escape sprint!
+- **Validation script:** `scripts/validate_unified_tier1.py` tests CO₂, O₂, anterior touch, posterior touch during CO₂, thermotaxis, and causal ablations (`ablate_aero`, `ablate_touch`, `ablate_thermo`) directly on `unified_v2_omega_seed304.json`.
+- **Status:** **IMPLEMENTED** — running local tests before pushing for 1-min validation on `mbslnx2.niddk.nih.gov`.

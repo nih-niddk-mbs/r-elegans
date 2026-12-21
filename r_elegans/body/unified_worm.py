@@ -67,6 +67,49 @@ class NeuromodConfig:
     omega_riv_drive_pA: float = 20.0
     medium_is_liquid: float = 0.0  # 0.0 = agar, 1.0 = liquid (dopamine PDE/CEP/ADE viscosity switch)
     enable_post_escape_omega: bool = True
+    # Tier-1 sensory thresholds (zero artificial task labels; pure sensory transduction)
+    thermo_thr_C: float = 0.8
+    thermo_slope_C: float = 0.15
+    co2_thr_pct: float = 2.5
+    co2_slope_pct: float = 0.4
+    o2_thr_pct: float = 25.0
+    o2_slope_pct: float = 1.5
+    sensory_gain_pA: float = 25.0
+
+
+class Tier1World(NamedTuple):
+    """Optional piecewise-constant Tier-1 sensory world (thermotaxis, aerotaxis, mechanosensory touch).
+
+    - Thermal gradient: T(y) = thermo_pref_C + thermo_grad_C_per_mm_y * y_mm  (AFDL/R)
+    - Gas schedule:     co2_pct (BAGL/R), o2_pct (URXL/R)
+    - Touch schedule:   touch_ant (ALML/ALMR/AVM -> reversal), touch_post (PLML/PLMR/PVM -> fwd escape)
+    """
+
+    times_s: Array
+    co2_pct: Array
+    o2_pct: Array
+    touch_ant: Array
+    touch_post: Array
+    thermo_pref_C: float = 20.0
+    thermo_grad_C_per_mm_y: float = 0.0
+
+
+def tier1_neuron_indices() -> dict[str, Array]:
+    """Exact 302-neuron indices for all Tier-1 sensory modalities."""
+
+    ids = list(load_builtin_model().neuron_ids)
+    return {
+        "AFD": jnp.asarray([ids.index("AFDL"), ids.index("AFDR")], dtype=jnp.int32),
+        "BAG": jnp.asarray([ids.index("BAGL"), ids.index("BAGR")], dtype=jnp.int32),
+        "URX": jnp.asarray([ids.index("URXL"), ids.index("URXR")], dtype=jnp.int32),
+        "ALM_AVM": jnp.asarray([ids.index("ALML"), ids.index("ALMR"), ids.index("AVM")], dtype=jnp.int32),
+        "PLM_PVM": jnp.asarray([ids.index("PLML"), ids.index("PLMR"), ids.index("PVM")], dtype=jnp.int32),
+    }
+
+
+def _sample_tier1(t_s: Array, t1: Tier1World) -> tuple[Array, Array, Array, Array]:
+    idx = jnp.clip(jnp.searchsorted(t1.times_s, t_s, side="right") - 1, 0, t1.times_s.shape[0] - 1)
+    return t1.co2_pct[idx], t1.o2_pct[idx], t1.touch_ant[idx], t1.touch_post[idx]
 
 
 class UnifiedWormParams(NamedTuple):
@@ -187,14 +230,28 @@ def rollout_unified_worm(
     ablate_escape: bool = False,
     ablate_omega: bool = False,
     ablate_swim: bool = False,
+    tier1_world: Tier1World | None = None,
+    ablate_thermo: bool = False,
+    ablate_aero: bool = False,
+    ablate_touch: bool = False,
 ):
     """Simulate ONE unified neuromodulated worm end-to-end and return trajectories + modulator traces.
 
-    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim, active_state_mode.
+    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim.
     """
 
     priors = circuit_priors_unified()
     riv_idx = riv_neuron_indices()
+    t1_idx = tier1_neuron_indices()
+    t1_w = tier1_world if tier1_world is not None else Tier1World(
+        times_s=jnp.array([0.0], dtype=jnp.float64),
+        co2_pct=jnp.array([0.0], dtype=jnp.float64),
+        o2_pct=jnp.array([21.0], dtype=jnp.float64),
+        touch_ant=jnp.array([0.0], dtype=jnp.float64),
+        touch_post=jnp.array([0.0], dtype=jnp.float64),
+        thermo_pref_C=20.0,
+        thermo_grad_C_per_mm_y=0.0,
+    )
     s_cfg = EmbodiedSensoryConfig(chemical_gain_nS=1.0, b_bend_gain_nS=0.0, dva_gain_nS=1.0, smdd_gain_nS=0.0)
     m_swim_const = jnp.asarray(0.0 if ablate_swim else neuromod.medium_is_liquid, dtype=jnp.float64)
 
@@ -233,12 +290,29 @@ def rollout_unified_worm(
     a_om_off = -jnp.expm1(-dt_s / neuromod.tau_omega_off_s)
 
     def _step(st: UnifiedWormState, _):
-        # 1. Determine current sensory-driven neuromodulator state from last sensed NaCl concentration
+        # 1. Determine current sensory-driven neuromodulator state from last sensed NaCl + Tier-1 senses
         c_nacl_prev = jnp.where(zero_chemical, 50000.0, st.sens.receptor[2] * 50000.0 / jnp.maximum(1.0 - st.sens.receptor[2], 1e-6))
-        # Also evaluate nose-tip concentration via transduce_sensory_signals with blended gains
-        # First update neuromodulators causally using previous receptor occupancy (1-step causal delay = 4 ms)
-        esc_drive = jax.nn.sigmoid((c_nacl_prev - neuromod.nacl_thr_um) / neuromod.nacl_slope_um)
-        esc_drive = jnp.where(ablate_escape | zero_chemical, 0.0, esc_drive)
+        esc_nacl = jnp.where(zero_chemical, 0.0, jax.nn.sigmoid((c_nacl_prev - neuromod.nacl_thr_um) / neuromod.nacl_slope_um))
+
+        # Tier-1 sensory sampling (strictly causal from nose position & physical world schedules)
+        co2_p, o2_p, t_ant, t_post = _sample_tier1(st.body.time, t1_w)
+        y_mm = st.body.position[1] * 1e3
+        t_dev_C = jnp.abs(t1_w.thermo_grad_C_per_mm_y * y_mm)
+        esc_thermo = jnp.where(
+            ablate_thermo | (t1_w.thermo_grad_C_per_mm_y == 0.0),
+            0.0,
+            jax.nn.sigmoid((t_dev_C - neuromod.thermo_thr_C) / neuromod.thermo_slope_C),
+        )
+        esc_co2 = jax.nn.sigmoid((co2_p - neuromod.co2_thr_pct) / neuromod.co2_slope_pct)
+        esc_o2 = jax.nn.sigmoid((o2_p - neuromod.o2_thr_pct) / neuromod.o2_slope_pct)
+        esc_aero = jnp.where(ablate_aero, 0.0, jnp.maximum(esc_co2, esc_o2))
+        t_ant_eff = jnp.where(ablate_touch, 0.0, t_ant)
+        t_post_eff = jnp.where(ablate_touch, 0.0, t_post)
+
+        # Combined aversive escape drive (NaCl | Thermotaxis | Aerotaxis | Anterior Touch), suppressed by Posterior Touch
+        esc_drive = jnp.maximum(jnp.maximum(esc_nacl, esc_thermo), jnp.maximum(esc_aero, t_ant_eff))
+        esc_drive = esc_drive * (1.0 - t_post_eff)
+        esc_drive = jnp.where(ablate_escape, 0.0, esc_drive)
         a_esc = jnp.where(esc_drive > st.m_esc, a_esc_on, a_esc_off)
         m_esc = jnp.clip(st.m_esc + a_esc * (esc_drive - st.m_esc), 0.0, 1.0)
 
@@ -246,11 +320,11 @@ def rollout_unified_worm(
         esc_active_now = (m_esc > 0.55).astype(jnp.float64)
         falling_edge = (st.esc_was_active > 0.5) & (esc_drive < 0.30) & neuromod.enable_post_escape_omega
         timer = jnp.where(
-            falling_edge & (~ablate_omega) & (~zero_chemical),
+            falling_edge & (~ablate_omega),
             jnp.asarray(neuromod.omega_hold_s, dtype=jnp.float64),
             jnp.maximum(0.0, st.omega_timer_s - dt_s),
         )
-        omega_drive = jnp.where(ablate_omega | zero_chemical, 0.0, (timer > 0.0).astype(jnp.float64))
+        omega_drive = jnp.where(ablate_omega, 0.0, (timer > 0.0).astype(jnp.float64))
         a_om = jnp.where(omega_drive > st.m_omega, a_om_on, a_om_off)
         m_omega = jnp.clip(st.m_omega + a_om * (omega_drive - st.m_omega), 0.0, 1.0)
 
@@ -375,8 +449,13 @@ def rollout_unified_worm(
         mem_wr = mem_wr.at[assets.head_ventral_indices].add(s_cfg.inhibitory_reversal_mV * g_v_inh)
         mem = mem._replace(conductance_nS=mem_g, weighted_reversal_pA=mem_wr)
 
-        # Internal RIVL/R omega-turn pulse scaled strictly by m_omega (0 pA on all motor/command neurons!)
+        # Internal RIVL/R omega-turn pulse + primary Tier-1 sensory receptor currents (0 pA on all motor/command neurons!)
         i_inj = jnp.zeros((302,), dtype=jnp.float64).at[riv_idx].add(neuromod.omega_riv_drive_pA * m_omega)
+        i_inj = i_inj.at[t1_idx["AFD"]].add(neuromod.sensory_gain_pA * esc_thermo)
+        i_inj = i_inj.at[t1_idx["BAG"]].add(neuromod.sensory_gain_pA * jnp.where(ablate_aero, 0.0, esc_co2))
+        i_inj = i_inj.at[t1_idx["URX"]].add(neuromod.sensory_gain_pA * jnp.where(ablate_aero, 0.0, esc_o2))
+        i_inj = i_inj.at[t1_idx["ALM_AVM"]].add(neuromod.sensory_gain_pA * t_ant_eff)
+        i_inj = i_inj.at[t1_idx["PLM_PVM"]].add(neuromod.sensory_gain_pA * t_post_eff)
 
         brain_next = (
             st.brain
