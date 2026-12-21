@@ -19761,3 +19761,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 3. **E144–E235 status:** Legacy pre-H3.0 behavior entries (E144–E235) remain preserved in `LAB_NOTEBOOK.md`; they are **superseded** by H3.0/H3.1/H3.2 and intentionally not reconciled into the archived E143 section of `CURRENT_MODEL.md`.
 4. **Tier-2 / Tier-3 run status verified:** Evidenced Tier-2 result is **`7/8`** (`be8ee1e`); the off-food `ablate_sleep` fix (`a02a1d8`) and Tier-3 (`validate_unified_tier3.py`) remain **unrun**.
 5. **Provenance & vault status (open):** Raw checkpoints, logs, and vault manifests live on `mbslnx2.niddk.nih.gov` (and earlier fits in `OneDrive/r-elegans/fits`) and remain **unverifiable from the Mac** until audited on the server.
+
+### 2026-12-21 — H3.2 STEP 1 COMPLETE: Polarity & Modulator Audit (Zero Fixed-Input Edits)
+
+- **Record:** [experiments/records/h32_polarity_audit_2026-12-21.md](experiments/records/h32_polarity_audit_2026-12-21.md).
+- **Verified `[post, pre]` indexing** in `r_elegans/assets/edge_polarity_v1.npz`:
+  - `AVB ↔ AVA`: `s=0, src=0` (undetermined in Fenyves 2020) — **left unchanged** (`-40 mV`) pending primary source extraction.
+  - `AWA → AIY`: `s=0, src=0` (undetermined in Fenyves 2020) — **left unchanged** (`-40 mV`) pending primary source extraction.
+  - `RIM → AVB` (fast ACh): `s=+1, src=1 (NT+R), c=0` — **kept `+1`**, NOT flipped in the chemical table.
+  - `RIM → AVB/RMD/SMD` (tyramine / `LGC-55` Cl⁻ channel): Pirri et al. 2009 *Neuron* 62(4):526–538 (`10.1016/j.neuron.2009.04.013`) — routed to **Step 2 molecular modulator layer**.
+  - Noted Fenyves method sign conflicts (`c=1`) on `AWC → AIY` (`s=-1`) and `ASE → AIY` (`s=-1`).
+- **Confirmed bundled extrasynaptic asset:** `r_elegans/assets/extrasynaptic_v1.npz` (`269` neuropeptide–GPCR pairs, `50` receptors, Ripoll-Sánchez / Beets 2023 + CeNGEN threshold 3, `EC50 ≤ 500 nM`).
+- **Next:** Step 2 — opt-in molecular modulator layer with unit tests & numerical stability check (no training).
