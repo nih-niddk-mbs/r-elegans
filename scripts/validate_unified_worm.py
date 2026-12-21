@@ -118,12 +118,26 @@ def main() -> None:
     pure_esc_fwd = round(_window_fwd(r_pure_esc["pos"], r_pure_esc["head"], ix(4.0), ix(8.5), sample_dt), 4)
     pure_esc_rng = round(_window_rng(r_pure_esc["angles"], ix(4.0), ix(8.5)), 4)
 
+    # Compare against m_esc pinned to 1.0 from t=0 (exact E2 initial state check!)
+    nm_esc_pin = NeuromodConfig(nacl_thr_um=-1e6, tau_esc_on_s=1e-4, medium_is_liquid=0.0, enable_post_escape_omega=False)
+    r_pin_esc = _run(ast_agar, w_pure_esc, nm_esc_pin, 12.0, ablate_omega=True)
+    pin_esc_fwd = round(_window_fwd(r_pin_esc["pos"], r_pin_esc["head"], ix(4.0), ix(8.5), sample_dt), 4)
+    pin_esc_rng = round(_window_rng(r_pin_esc["angles"], ix(4.0), ix(8.5)), 4)
+
+    # Also check faster neuromodulator onset (tau_esc_on_s=0.02) for crisp forage -> escape switching
+    nm_fast = NeuromodConfig(tau_esc_on_s=0.02, tau_esc_off_s=0.25, medium_is_liquid=0.0)
+    r_fast_esc = _run(ast_agar, w_pure_esc, nm_fast, 12.0, ablate_omega=True)
+    fast_esc_fwd = round(_window_fwd(r_fast_esc["pos"], r_fast_esc["head"], ix(4.0), ix(8.5), sample_dt), 4)
+
     seq_summary = {
         "forage_1_to_5s_fwd_bl_s": round(_window_fwd(r_seq["pos"], r_seq["head"], ix(1.0), ix(5.0), sample_dt), 4),
         "escape_6_to_10s_fwd_bl_s": round(_window_fwd(r_seq["pos"], r_seq["head"], ix(6.0), ix(10.0), sample_dt), 4),
         "escape_6_to_10s_max_rng": round(_window_rng(r_seq["angles"], ix(6.0), ix(10.0)), 4),
         "pure_escape_4_to_8p5s_fwd": pure_esc_fwd,
         "pure_escape_4_to_8p5s_rng": pure_esc_rng,
+        "pinned_e2_4_to_8p5s_fwd": pin_esc_fwd,
+        "pinned_e2_4_to_8p5s_rng": pin_esc_rng,
+        "fast_switch_4_to_8p5s_fwd": fast_esc_fwd,
         "escape_max_m_esc": round(float(np.max(r_seq["m_esc"][ix(5.0) : ix(10.0)])), 4),
         "omega_max_m_omega": round(float(np.max(r_seq["m_omega"][ix(10.0) : ix(14.0)])), 4),
         "omega_d_head_deg": round(float(np.degrees(abs(r_seq["head"][ix(14.0)] - r_seq["head"][ix(10.0)]))), 2),
