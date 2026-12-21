@@ -787,3 +787,39 @@ def test_chemo_smooth_subset_and_omega_turn_compile():
         )
     )(z0)
     assert np.isfinite(float(l_o)) and "peak_head_rad" in m_o and "dir_cos" in m_o and "straight_dh" in m_o
+
+
+def test_unified_72p_forage_escape_and_omega_compile():
+    import jax
+    import fit_core_h31 as fc
+    from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors_chemotaxis_awc, circuit_priors_unified
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+    from train_h31_chemotaxis_2d import make_chemotaxis_worlds
+    from train_h31_omega_turn import make_omega_worlds, make_riv_schedule
+    from train_h31_unified import make_nacl_escape_single_world, score_unified_jax
+
+    p72 = circuit_priors_unified()
+    p68 = circuit_priors_chemotaxis_awc()
+    assert len(p72) == 72 and len(p68) == 68
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    wl, wr, wf, wz = make_chemotaxis_worlds(2.6, 1.6, 4.0, 1.8, plume_mode="awc_benzaldehyde", awc_pre_adapted=True)
+    w_esc = make_nacl_escape_single_world()
+    l_e, m_e = jax.jit(
+        lambda z: score_unified_jax(
+            z, ast, p72, wl, wr, wf, wz, mode="forage_escape", w_extra=w_esc,
+            dt_s=0.04, n_steps_chemo=375, n_steps_zero=150, n_steps_extra=300, brain_substeps=5, stride=5,
+        )
+    )(jnp.zeros((72,), dtype=jnp.float64))
+    assert np.isfinite(float(l_e)) and "rev_fwd" in m_e and "lat_sep_mm" in m_e
+
+    w_om, _ = make_omega_worlds(5.0)
+    sched = make_riv_schedule(60, 0.20, t_on_s=3.0, t_off_s=5.0, riv_pA=20.0)
+    l_o, m_o = jax.jit(
+        lambda z: score_unified_jax(
+            z, ast, p68, wl, wr, wf, wz, mode="forage_omega", w_extra=w_om, sched_riv=sched,
+            dt_s=0.04, n_steps_chemo=375, n_steps_zero=150, n_steps_extra=300, brain_substeps=5, stride=5,
+        )
+    )(jnp.zeros((68,), dtype=jnp.float64))
+    assert np.isfinite(float(l_o)) and "omega_deg" in m_o and "lat_sep_mm" in m_o

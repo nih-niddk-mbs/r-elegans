@@ -200,6 +200,19 @@ def circuit_priors_chemotaxis_awc() -> list[Prior]:
     return out
 
 
+def circuit_priors_unified() -> list[Prior]:
+    """72 structured circuit priors: 68 AWC+RIA chemotaxis + 4 A-class anterior-stretch backward-escape params."""
+
+    out = list(circuit_priors_chemotaxis_awc())
+    out.extend([
+        Prior("a_bend_gain_DA_nS", "lognormal", 0.50, 0.9, 4),  # idx 68 (White 1986 anterior stretch -> DA01..09)
+        Prior("a_bend_gain_VA_nS", "lognormal", 0.50, 0.9, 4),  # idx 69 (White 1986 anterior stretch -> VA01..12)
+        Prior("a_bend_tau_s", "lognormal", 0.14, 0.6, 3),       # idx 70 (A-class stretch lag)
+        Prior("nmj_gain_VA_scale", "lognormal", 1.0, 0.7, 4),   # idx 71 (D/V balance for VA vs DA NMJs)
+    ])
+    return out
+
+
 class WormStaticAssets(NamedTuple):
     """Precomputed static masks and body/NMJ arrays for fast GPU-batched rollouts."""
 
@@ -463,6 +476,8 @@ def apply_circuit_params(
     nmj_log = jnp.einsum("k,ki->i", jnp.log(vals[48:58]), assets.nmj_group_masks)
     if vals.shape[0] == 67:
         nmj_log = nmj_log + jnp.log(vals[66]) * assets.va_neuron_mask
+    elif vals.shape[0] >= 72:
+        nmj_log = nmj_log + jnp.log(vals[71]) * assets.va_neuron_mask
     nmj_per_neuron = jnp.exp(jnp.clip(nmj_log, -3.5, 3.5))
     nmj_off = jnp.where(assets.head_motor_mask > 0.5, vals[58], vals[59])
     nmj_thr = assets.v_rest_iso + nmj_off
@@ -516,9 +531,10 @@ def rollout_h31_worm(
     smdv_g_nS = jnp.where(zero_proprio | zero_smd_proprio, 0.0, sp[7])
     smd_tau_s = jnp.clip(sp[8], 0.01, 0.6)
     if enable_a_proprio:
-        a_da_g = jnp.where(zero_proprio | zero_a_proprio, 0.0, vals[63])
-        a_va_g = jnp.where(zero_proprio | zero_a_proprio, 0.0, vals[64])
-        a_tau_s = jnp.clip(vals[65], 0.005, 0.5)
+        a_off = 68 if vals.shape[0] >= 72 else 63
+        a_da_g = jnp.where(zero_proprio | zero_a_proprio, 0.0, vals[a_off])
+        a_va_g = jnp.where(zero_proprio | zero_a_proprio, 0.0, vals[a_off + 1])
+        a_tau_s = jnp.clip(vals[a_off + 2], 0.005, 0.5)
         a_alpha = -jnp.expm1(-dt_s / a_tau_s)
         a_gains_21 = jnp.where(assets.da_local_mask > 0.5, a_da_g, a_va_g)
     else:

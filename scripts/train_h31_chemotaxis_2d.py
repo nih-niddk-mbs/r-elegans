@@ -188,6 +188,7 @@ def score_chemotaxis_2d_jax(
     enable_awc_steering: bool = False,
     smooth_penalty: bool = False,
     steer_priority: bool = False,
+    sym_balance: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 3750,
     n_steps_zero: int = 1500,
@@ -304,12 +305,22 @@ def score_chemotaxis_2d_jax(
         )
         head_floor = 0.38
         head_w = 22.0
-    flat_loss = (
-        16.0 * (jnp.maximum(0.0, flat_abs_y - 0.15) / 0.35) ** 2
-        + 10.0 * (jnp.maximum(0.0, flat_max_abs_y - 0.25) / 0.40) ** 2
-        + 10.0 * (jnp.maximum(0.0, flat_abs_h - 0.20) / 0.35) ** 2
-        + 12.0 * (jnp.maximum(0.0, 1.8 - flat_x) / 0.6) ** 2
-    )
+    if sym_balance:
+        # Eliminate residual FLAT drift (C12: y=-0.22 mm RIGHT) and boost weaker-side bilateral symmetry
+        flat_loss = (
+            38.0 * (jnp.maximum(0.0, flat_abs_y - 0.08) / 0.25) ** 2
+            + 20.0 * (jnp.maximum(0.0, flat_max_abs_y - 0.16) / 0.30) ** 2
+            + 20.0 * (jnp.maximum(0.0, flat_abs_h - 0.12) / 0.25) ** 2
+            + 12.0 * (jnp.maximum(0.0, 1.8 - flat_x) / 0.6) ** 2
+        )
+        steer_loss = steer_loss + 32.0 * jnp.maximum(0.0, 0.55 - lat_min) ** 2
+    else:
+        flat_loss = (
+            16.0 * (jnp.maximum(0.0, flat_abs_y - 0.15) / 0.35) ** 2
+            + 10.0 * (jnp.maximum(0.0, flat_max_abs_y - 0.25) / 0.40) ** 2
+            + 10.0 * (jnp.maximum(0.0, flat_abs_h - 0.20) / 0.35) ** 2
+            + 12.0 * (jnp.maximum(0.0, 1.8 - flat_x) / 0.6) ** 2
+        )
     gait_loss = (
         8.0 * (jnp.maximum(0.0, 0.45 - m_f["adj_wquad"]) / 0.25) ** 2
         + 6.0 * (jnp.maximum(0.0, 0.25 - m_f["min_reg_brms"]) / 0.12) ** 2
@@ -388,6 +399,7 @@ def main() -> None:
     ap.add_argument("--freeze-crawl", action="store_true", help="Stage 1: freeze 57 crawling/AWA/cord params at R2/C4 and optimize ONLY the 11 AWC/RIA/head steering params")
     ap.add_argument("--freeze-crawl-smooth", action="store_true", help="Polish stage: freeze 55 crawling/AWA/cord params and optimize 13 params (11 AWC/RIA/head + muscle_slope + release_slope_mV) to remove stiffness")
     ap.add_argument("--steer-priority", action="store_true", help="Reweight objective so lateral steering dominates gait_loss (head_brms floor 0.25 rad, 2.5x steer reward)")
+    ap.add_argument("--sym-balance", action="store_true", help="Stronger FLAT centering (eliminates -0.22 mm drift) and weaker-side bilateral symmetry reward")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
@@ -483,6 +495,7 @@ def main() -> None:
                 enable_awc_steering=a.awc_steering,
                 smooth_penalty=smooth_pen,
                 steer_priority=a.steer_priority,
+                sym_balance=a.sym_balance,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -558,6 +571,7 @@ def main() -> None:
                 "plume_mode": a.plume_mode,
                 "smooth_penalty": bool(smooth_pen),
                 "steer_priority": bool(a.steer_priority),
+                "sym_balance": bool(a.sym_balance),
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "enable_awc_steering": bool(a.awc_steering),
                 "freeze_crawl": bool(a.freeze_crawl),

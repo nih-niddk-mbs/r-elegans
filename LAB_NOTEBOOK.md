@@ -19559,3 +19559,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **`C13-chemo-s003` (`sigma0 = 0.03`, seed `221`):** lowered loss `56.51 -> 54.02` (`repro_diff = 9.3e-5`, `dt_pos = 0.1175 mm`, tightest yet), nudged `RIGHT` `-0.3610 -> -0.3763 mm` (`ci_R 0.519 -> 0.521`), and kept `FAR_LEFT/RIGHT` PASS (`+2.765 mm` sep), but traded `LEFT` (`+0.5001 -> +0.4646 mm`) so `lat_sep` slipped `0.861 -> 0.841 mm` and `fine_15s` `RIGHT` slipped `-0.448 -> -0.270 mm` (`6/9` strict).
 - **Diagnosis:** `C12/C13` are trading `LEFT` vs `RIGHT` against a residual `FLAT` drift (`end_y = -0.22 to -0.29 mm` RIGHT). Net of `FLAT`, `LEFT` steers **`+0.72 mm`** while `RIGHT` only steers **`-0.14 mm`**; breaking this asymmetry requires either stronger `flat_abs_y` centering + longer budget or a fresh symmetric seed.
 - **Decision:** Keep **`C12-chemo-polish`** (`7/9`, `repro_diff = 3.2e-5`, `dt_pos = 0.1257 mm`, `fine_dt_bilateral_ok = TRUE`) as primary `CHE-02 + MOV-03` champion; retain `C13` as backup.
+
+## 2026-12-20 — PLANNED: 13-hour 2-GPU Overnight Unification & Strict-Gate Campaign (`h31-13h-unify`)
+
+- **Schedule:** 13.0 h training + ~15 min validation (9 PM → ~10:15 AM, ~1.75 h buffer before noon). NO automatic movies.
+- **GPU 0 (`3.5 h + 9.5 h = 13.0 h`):**
+  1. **`U1-chemo-sym` (`3.5 h`, seed `231`, `68/68` free, `sigma0 = 0.05`):** Warm-starts from promoted `C12-chemo-polish` (`7/9`, `repro_diff = 3.2e-5`) with new `--sym-balance` (`flat_abs_y` weight `38.0`, deadzone `0.08 mm`, extra `32.0 * max(0, 0.55 - lat_min)^2` weaker-side penalty) to remove the `-0.22 mm` `FLAT` drift and hit **strict `9/9`**. Validates immediately.
+  2. **`U2-forage-escape` (`9.5 h`, seed `232`, `72/72` free, `sigma0 = 0.18`):** First unified pure-`0.0 pA` **Forage + Escape** single-brain worm (`circuit_priors_unified()` = 68 AWC+RIA chemotaxis + 4 A-class reversal params at indices `68..71`). Warm-starts from `U1` + splices `E2`'s 4 A-class reversal params; jointly scores 2D benzaldehyde chemotaxis + `250 mM` NaCl aversive escape reversal. Validates both skills.
+- **GPU 1 (`3.5 h + 9.5 h = 13.0 h`):**
+  1. **`O5-omega-strict` (`3.5 h`, seed `233`, `63/63` free, `sigma0 = 0.07`):** Continues promoted `O4-omega-tight` (`+129.1°`, `5/10`, `repro_diff = 0.0`) with `--strict-polish`. Validates immediately.
+  2. **`U3-forage-omega` (`9.5 h`, seed `234`, `68/68` free, `sigma0 = 0.18`):** First unified **Forage + Omega Turn** single-brain worm (`MOV-01 + CHE-02/MOV-03 + MOV-04`). Warm-starts from `C12-chemo-polish`; jointly scores 2D benzaldehyde chemotaxis + `RIVL/R`-triggered omega turn. Validates both skills.
+- **Frozen:** All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill agar mechanics. `0` circuit params frozen in any job.
+- **Command:** `sh scripts/launch_h31_13h_unify_mbslnx2.sh`
+- **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).

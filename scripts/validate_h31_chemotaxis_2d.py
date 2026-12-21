@@ -78,6 +78,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
     plume_mode = str(d.get("plume_mode", "diacetyl"))
     smooth_pen = bool(d.get("smooth_penalty", False))
     steer_pri = bool(d.get("steer_priority", False))
+    sym_bal = bool(d.get("sym_balance", False))
     has_zero = "train_n_steps_zero" in cfg_r
     tonic_min = float(d.get("chemo_tonic_min", 0.15))
     src_x, src_y = float(arena["src_x_mm"]), float(arena["src_y_mm"])
@@ -108,6 +109,7 @@ def validate_chemotaxis_2d(path: str, index: int = 0) -> dict:
             enable_awc_steering=enable_awc,
             smooth_penalty=smooth_pen,
             steer_priority=steer_pri,
+            sym_balance=sym_bal,
             dt_s=dt_s, n_steps=n_tr, n_steps_zero=n_tr_z, brain_substeps=substeps, stride=stride,
         )
     )(z)
