@@ -1,0 +1,56 @@
+"""Unit tests for the single UnifiedNeuromodWorm combining all 5 validated skill circuits."""
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+jax.config.update("jax_enable_x64", True)
+
+
+def test_unified_worm_smoke_and_causal_modulators():
+    import sys
+    import os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    import fit_core_h31 as fc
+    from r_elegans.body.embodied_sensory import ChemicalBathSchedule
+    from r_elegans.body.h31_worm import build_worm_static_assets
+    from r_elegans.body.unified_worm import (
+        NeuromodConfig,
+        build_unified_params_from_z,
+        rollout_unified_worm,
+    )
+    from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
+
+    c_pri, _ = fc.build("CORE")
+    base_net, _ = build_h31_network_from_core_sample({p.name: p.center for p in c_pri}, H31NetworkConfig())
+    ast = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    up = build_unified_params_from_z(
+        np.zeros(68), np.zeros(67), np.zeros(63), np.zeros(63)
+    )
+    assert up.z_forage.shape == (72,) and up.z_escape.shape == (72,)
+
+    w = ChemicalBathSchedule(
+        times_s=jnp.asarray([0.0, 0.4, 0.8], dtype=jnp.float64),
+        concentration_um=jnp.asarray([
+            [5.0, 0.0, 50000.0],
+            [0.0, 0.0, 250000.0],
+            [5.0, 0.0, 50000.0],
+        ], dtype=jnp.float64),
+    )
+    nm = NeuromodConfig(omega_hold_s=0.4, tau_esc_on_s=0.05, tau_esc_off_s=0.05)
+    out = jax.jit(
+        lambda: rollout_unified_worm(up, ast, w, neuromod=nm, dt_s=0.04, n_steps=40, brain_substeps=5, stride=2)
+    )()
+    assert out["angles"].shape == (20, 11)
+    assert float(jnp.max(out["m_esc"])) > 0.50
+    assert float(jnp.max(out["m_omega"])) > 0.30
+    assert np.all(np.isfinite(np.asarray(out["pos"])))
+
+    out_ab = jax.jit(
+        lambda: rollout_unified_worm(
+            up, ast, w, neuromod=nm, dt_s=0.04, n_steps=40, brain_substeps=5, stride=2,
+            ablate_escape=True, ablate_omega=True,
+        )
+    )()
+    assert float(jnp.max(out_ab["m_esc"])) == 0.0
+    assert float(jnp.max(out_ab["m_omega"])) == 0.0

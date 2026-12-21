@@ -1,0 +1,410 @@
+"""Single Unified H3.1 C. elegans Worm combining all 5 validated skill circuits via neuromodulatory state switching.
+
+Architecture (ONE frozen CORE-seed1 302-neuron brain, ONE SI body, ONE checkpoint):
+  - Base state (Foraging & 2D Chemotaxis):  C12-chemo-polish  (68-D, AWA + AWC->RIA, 0 pA)
+  - Escape modulator m_esc(t)  [tyramine/octopamine-like]:
+      Triggered causally by sensed high NaCl (>120 mM at the nose tip -> ASEL).
+      Smoothly blends circuit gains toward E2-escape-polish (-0.332 BL/s tail-to-head reversal).
+  - Omega modulator m_omega(t) [post-reversal / RIV-coupled reorientation]:
+      Triggered causally on the falling edge of an escape bout (canonical Gray 2005 sequence:
+      hit barrier -> reverse -> omega turn -> crawl away in new heading) or direct RIVL/R depolarization.
+      Smoothly blends circuit gains toward O4-omega-tight (+129 deg reorientation).
+  - Swim modulator m_swim(t)   [dopamine-like medium sensing, Vidal-Gadea 2011]:
+      Triggered causally by physical medium (agar=0, liquid=1).
+      Smoothly blends circuit gains toward L3-liq-head-polish (1.75 Hz SI water swimming).
+
+All 194 H3.1 CORE single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs,
+bias_pA = 0.0, and SI Lighthill body mechanics remain 100% frozen. No task oracle enters the worm.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from typing import NamedTuple
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from r_elegans.body.actuation import MuscleBodyState, initialize_muscle_body, muscle_body_step
+from r_elegans.body.embodied_sensory import (
+    EmbodiedSensoryConfig,
+    EmbodiedSensoryState,
+    initial_embodied_sensory_state,
+    transduce_sensory_signals,
+)
+from r_elegans.body.h31_worm import (
+    WormStaticAssets,
+    apply_circuit_params,
+    circuit_priors_unified,
+    decode_circuit_z,
+)
+from r_elegans.body.neuromuscular import project_muscles_to_joints
+from r_elegans.brain.conductance_network_h31 import (
+    H31NetworkConfig,
+    H31NetworkState,
+    advance_h31_network,
+    initial_h31_network_state,
+)
+from r_elegans.model import load_builtin_model
+
+Array = jax.Array
+
+
+@dataclass(frozen=True)
+class NeuromodConfig:
+    """Continuous, causally-driven neuromodulatory state-switching kinetics (no oracle labels)."""
+
+    nacl_thr_um: float = 120000.0
+    nacl_slope_um: float = 20000.0
+    tau_esc_on_s: float = 0.12
+    tau_esc_off_s: float = 0.45
+    tau_omega_on_s: float = 0.12
+    tau_omega_off_s: float = 0.65
+    omega_hold_s: float = 2.0
+    omega_riv_drive_pA: float = 20.0
+    medium_is_liquid: float = 0.0  # 0.0 = agar, 1.0 = liquid (dopamine PDE/CEP/ADE viscosity switch)
+    enable_post_escape_omega: bool = True
+
+
+class UnifiedWormParams(NamedTuple):
+    """Unified 72-D z-space prototypes for all 5 skills inside ONE worm."""
+
+    z_forage: Array   # (72,) from C12-chemo-polish (68-D -> 72-D, includes R2 forward crawl + AWC->RIA chemotaxis)
+    z_escape: Array   # (72,) from E2-escape-polish (67-D -> 72-D, A-class params mapped 63..66 -> 68..71)
+    z_omega: Array    # (72,) from O4-omega-tight   (63-D -> 72-D)
+    z_swim: Array     # (72,) from L3-liq-head-polish (63-D -> 72-D)
+
+
+class UnifiedWormState(NamedTuple):
+    brain: H31NetworkState
+    body: MuscleBodyState
+    sens: EmbodiedSensoryState
+    curv_prev: Array       # (11,)
+    head_prev: Array       # ()
+    ria_slow: Array        # ()
+    m_esc: Array           # () in [0, 1]
+    m_omega: Array         # () in [0, 1]
+    esc_was_active: Array  # () in [0, 1] hysteresis for falling-edge omega trigger
+    omega_timer_s: Array   # () remaining post-escape omega turn window
+
+
+def _embed_skill_z(z_raw: np.ndarray) -> np.ndarray:
+    """Embed a 63-D (R2/L3/O4), 67-D (E2), or 68-D (C12) skill vector into the unified 72-D layout."""
+
+    z = np.asarray(z_raw, dtype=np.float64)
+    out = np.zeros((72,), dtype=np.float64)
+    if z.shape[0] == 72:
+        out[:] = z
+    elif z.shape[0] == 68:
+        out[:68] = z
+    elif z.shape[0] == 67:
+        out[:63] = z[:63]
+        out[68:72] = z[63:67]  # A-class params live at indices 68..71 in the 72-D unified space
+    elif z.shape[0] == 63:
+        out[:63] = z[:63]
+    else:
+        raise ValueError(f"Unsupported skill z length: {z.shape[0]} (expected 63, 67, 68, or 72)")
+    return out
+
+
+def build_unified_params_from_z(
+    z_forage: np.ndarray,
+    z_escape: np.ndarray,
+    z_omega: np.ndarray,
+    z_swim: np.ndarray,
+) -> UnifiedWormParams:
+    return UnifiedWormParams(
+        z_forage=jnp.asarray(_embed_skill_z(z_forage), dtype=jnp.float64),
+        z_escape=jnp.asarray(_embed_skill_z(z_escape), dtype=jnp.float64),
+        z_omega=jnp.asarray(_embed_skill_z(z_omega), dtype=jnp.float64),
+        z_swim=jnp.asarray(_embed_skill_z(z_swim), dtype=jnp.float64),
+    )
+
+
+def load_unified_params_from_checkpoints(
+    forage_json: str,
+    escape_json: str,
+    omega_json: str,
+    swim_json: str,
+) -> UnifiedWormParams:
+    """Load the unified single-worm parameter bundle from our 4 validated skill checkpoints."""
+
+    def _z(path: str) -> np.ndarray:
+        return np.asarray(json.load(open(path))["candidates"][0]["z"], dtype=np.float64)
+
+    return build_unified_params_from_z(_z(forage_json), _z(escape_json), _z(omega_json), _z(swim_json))
+
+
+def save_unified_checkpoint(
+    out_path: str,
+    params: UnifiedWormParams,
+    neuromod: NeuromodConfig,
+    core_fit: str,
+    sources: dict[str, str],
+) -> None:
+    """Save ONE single unified worm checkpoint file (replaces parallel per-skill files)."""
+
+    payload = {
+        "schema": "h31_unified_neuromod_worm_v1",
+        "core_fit": core_fit,
+        "sources": sources,
+        "neuromod": neuromod.__dict__,
+        "priors": [p.__dict__ for p in circuit_priors_unified()],
+        "params": {
+            "z_forage": [float(v) for v in np.asarray(params.z_forage)],
+            "z_escape": [float(v) for v in np.asarray(params.z_escape)],
+            "z_omega": [float(v) for v in np.asarray(params.z_omega)],
+            "z_swim": [float(v) for v in np.asarray(params.z_swim)],
+        },
+    }
+    with open(out_path, "w") as f:
+        json.dump(payload, f, indent=2)
+
+
+def riv_neuron_indices() -> Array:
+    ids = list(load_builtin_model().neuron_ids)
+    return jnp.asarray([ids.index("RIVL"), ids.index("RIVR")], dtype=jnp.int32)
+
+
+def rollout_unified_worm(
+    uparams: UnifiedWormParams,
+    assets: WormStaticAssets,
+    world,
+    *,
+    neuromod: NeuromodConfig = NeuromodConfig(),
+    dt_s: float = 0.004,
+    n_steps: int = 3750,
+    brain_substeps: int = 20,
+    config: H31NetworkConfig = H31NetworkConfig(),
+    stride: int = 5,
+    chemo_tonic_min: float = 0.50,
+    hold_voltage: bool = False,
+    zero_chemical: bool = False,
+    ablate_escape: bool = False,
+    ablate_omega: bool = False,
+    ablate_swim: bool = False,
+):
+    """Simulate ONE unified neuromodulated worm end-to-end and return trajectories + modulator traces.
+
+    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim, active_state_mode.
+    """
+
+    priors = circuit_priors_unified()
+    riv_idx = riv_neuron_indices()
+    s_cfg = EmbodiedSensoryConfig(chemical_gain_nS=1.0, b_bend_gain_nS=0.0, dva_gain_nS=1.0, smdd_gain_nS=0.0)
+    m_swim_const = jnp.asarray(0.0 if ablate_swim else neuromod.medium_is_liquid, dtype=jnp.float64)
+
+    # Precompute initial network state using the base foraging circuit
+    vals_init = decode_circuit_z(uparams.z_forage, priors)
+    net0, _, _, _, _, _ = apply_circuit_params(
+        vals_init, assets, decouple_avb_gap=False, enable_awc_steering=True
+    )
+    brain0 = initial_h31_network_state(net0, config)
+    body0 = initialize_muscle_body(12)
+    j_idx = jnp.arange(11, dtype=jnp.float64)
+    body0 = body0._replace(joint_angles=0.05 * jnp.sin(2.0 * math.pi * j_idx / 11.0))
+    sens0 = initial_embodied_sensory_state(body0, assets.body_params, world, s_cfg)
+    curv0 = assets.proprio_curv_sign * body0.joint_angles / assets.body_params.mechanics.segment_length
+    head0 = assets.sensory_maps.head_weights @ curv0 / s_cfg.curvature_reference_per_m
+    ria_slow0 = jnp.mean(brain0.voltage_mV[assets.ria_indices])
+    state0 = UnifiedWormState(
+        brain=brain0,
+        body=body0,
+        sens=sens0,
+        curv_prev=curv0,
+        head_prev=head0,
+        ria_slow=ria_slow0,
+        m_esc=jnp.asarray(0.0, dtype=jnp.float64),
+        m_omega=jnp.asarray(0.0, dtype=jnp.float64),
+        esc_was_active=jnp.asarray(0.0, dtype=jnp.float64),
+        omega_timer_s=jnp.asarray(0.0, dtype=jnp.float64),
+    )
+
+    n_chunks = n_steps // stride
+    occ0 = sens0.receptor
+    a_esc_on = -jnp.expm1(-dt_s / neuromod.tau_esc_on_s)
+    a_esc_off = -jnp.expm1(-dt_s / neuromod.tau_esc_off_s)
+    a_om_on = -jnp.expm1(-dt_s / neuromod.tau_omega_on_s)
+    a_om_off = -jnp.expm1(-dt_s / neuromod.tau_omega_off_s)
+
+    def _step(st: UnifiedWormState, _):
+        # 1. Determine current sensory-driven neuromodulator state from last sensed NaCl concentration
+        c_nacl_prev = jnp.where(zero_chemical, 50000.0, st.sens.receptor[2] * 50000.0 / jnp.maximum(1.0 - st.sens.receptor[2], 1e-6))
+        # Also evaluate nose-tip concentration via transduce_sensory_signals with blended gains
+        # First update neuromodulators causally using previous receptor occupancy (1-step causal delay = 4 ms)
+        esc_drive = jax.nn.sigmoid((c_nacl_prev - neuromod.nacl_thr_um) / neuromod.nacl_slope_um)
+        esc_drive = jnp.where(ablate_escape | zero_chemical, 0.0, esc_drive)
+        a_esc = jnp.where(esc_drive > st.m_esc, a_esc_on, a_esc_off)
+        m_esc = jnp.clip(st.m_esc + a_esc * (esc_drive - st.m_esc), 0.0, 1.0)
+
+        # Falling edge of an escape bout launches a brief post-reversal omega turn (Gray 2005)
+        esc_active_now = (m_esc > 0.55).astype(jnp.float64)
+        falling_edge = (st.esc_was_active > 0.5) & (esc_drive < 0.30) & neuromod.enable_post_escape_omega
+        timer = jnp.where(
+            falling_edge & (~ablate_omega) & (~zero_chemical),
+            jnp.asarray(neuromod.omega_hold_s, dtype=jnp.float64),
+            jnp.maximum(0.0, st.omega_timer_s - dt_s),
+        )
+        omega_drive = jnp.where(ablate_omega | zero_chemical, 0.0, (timer > 0.0).astype(jnp.float64))
+        a_om = jnp.where(omega_drive > st.m_omega, a_om_on, a_om_off)
+        m_omega = jnp.clip(st.m_omega + a_om * (omega_drive - st.m_omega), 0.0, 1.0)
+
+        # Normalized convex blend across the 4 neuromodulatory states (sum = 1.0)
+        w_esc = m_esc * (1.0 - m_swim_const)
+        w_om = m_omega * (1.0 - m_swim_const) * (1.0 - m_esc)
+        w_sw = m_swim_const
+        w_fo = jnp.maximum(0.0, 1.0 - w_esc - w_om - w_sw)
+        z_eff = (
+            w_fo * uparams.z_forage
+            + w_esc * uparams.z_escape
+            + w_om * uparams.z_omega
+            + w_sw * uparams.z_swim
+        )
+        vals = decode_circuit_z(z_eff, priors)
+
+        # 2. Apply blended circuit gains cleanly to the frozen CORE-seed1 network
+        net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(
+            vals, assets, decouple_avb_gap=False, enable_awc_steering=True
+        )
+        chem_g_nS = jnp.where(zero_chemical, 0.0, sp[0])
+        awc_phasic_g_nS = jnp.where(zero_chemical, 0.0, vals[66]) * w_fo
+        chemo_tonic = chemo_tonic_min + (1.0 - chemo_tonic_min) * jax.nn.sigmoid(sp[1])
+
+        b_db_g = sp[2]
+        b_vb_g = sp[3]
+        b_tau_s = jnp.clip(sp[4], 0.005, 0.5)
+        dva_g_nS = sp[5]
+        smdd_g_nS = sp[6]
+        smdv_g_nS = sp[7]
+        smd_tau_s = jnp.clip(sp[8], 0.01, 0.6)
+
+        a_da_g = vals[68] * w_esc
+        a_va_g = vals[69] * w_esc
+        a_tau_s = jnp.clip(vals[70], 0.005, 0.5)
+        a_gains_21 = jnp.where(assets.da_local_mask > 0.5, a_da_g, a_va_g)
+
+        ria_gain = vals[63] * w_fo
+        ria_tau_s = jnp.clip(vals[64], 0.05, 4.0)
+        ria_alpha = -jnp.expm1(-dt_s / ria_tau_s)
+        ria_slope = jnp.clip(vals[65], 0.2, 20.0)
+
+        # 3. Exact sensory transduction matching h31_worm.py
+        sens1, mem, obs = transduce_sensory_signals(
+            st.sens,
+            st.body,
+            assets.body_params,
+            world,
+            assets.sensory_maps,
+            dt_s,
+            s_cfg,
+            gain_multipliers=jnp.array([chem_g_nS * (1.0 - chemo_tonic), 0.0, dva_g_nS], dtype=jnp.float64),
+        )
+        tonic_resp = sens1.receptor - occ0
+        signed_tonic = jnp.array([
+            tonic_resp[0], tonic_resp[0],
+            -tonic_resp[1], -tonic_resp[1],
+            tonic_resp[2], -tonic_resp[2],
+        ])
+        tonic_exc = chem_g_nS * chemo_tonic * jnp.maximum(signed_tonic, 0.0)
+        tonic_exc = tonic_exc.at[2:4].set(0.0)
+        awc_exc = awc_phasic_g_nS * jnp.maximum(-obs.chemical_response[1], 0.0)
+        awc_inh = awc_phasic_g_nS * jnp.maximum(obs.chemical_response[1], 0.0)
+        mem_g = mem.conductance_nS.at[assets.sensory_maps.chemical_indices].add(tonic_exc)
+        mem_g = mem_g.at[assets.sensory_maps.chemical_indices[2:4]].add(awc_exc + awc_inh)
+        mem_wr = mem.weighted_reversal_pA.at[assets.sensory_maps.chemical_indices[2:4]].add(
+            s_cfg.inhibitory_reversal_mV * awc_inh
+        )
+
+        # Proprioception (B-class + A-class scaled by m_esc + opposing SMD)
+        curv_raw = assets.proprio_curv_sign * st.body.joint_angles / assets.body_params.mechanics.segment_length
+        b_alpha = -jnp.expm1(-dt_s / b_tau_s)
+        curv_b = st.curv_prev + b_alpha * (curv_raw - st.curv_prev)
+        b_stretch = (assets.sensory_maps.b_receptive_weights @ curv_b) / s_cfg.curvature_reference_per_m
+        b_act = jnp.maximum(jnp.tanh(assets.sensory_maps.b_dorsal_sign * b_stretch), 0.0)
+        b_gains_18 = jnp.where(assets.db_local_mask > 0.5, b_db_g, b_vb_g)
+        mem_g = mem_g.at[assets.sensory_maps.b_indices].add(b_gains_18 * b_act)
+
+        a_alpha = -jnp.expm1(-dt_s / a_tau_s)
+        curv_a = st.curv_prev + a_alpha * (curv_raw - st.curv_prev)
+        a_stretch = (assets.a_receptive_weights @ curv_a) / s_cfg.curvature_reference_per_m
+        a_act = jnp.maximum(jnp.tanh(assets.a_dorsal_sign * a_stretch), 0.0)
+        mem_g = mem_g.at[assets.a_indices].add(a_gains_21 * a_act)
+
+        head_raw = assets.sensory_maps.head_weights @ curv_raw / s_cfg.curvature_reference_per_m
+        s_alpha = -jnp.expm1(-dt_s / smd_tau_s)
+        head_f = st.head_prev + s_alpha * (head_raw - st.head_prev)
+        mem_g = mem_g.at[assets.sensory_maps.smdd_indices].add(smdd_g_nS * jnp.maximum(-head_f, 0.0))
+        mem_g = mem_g.at[assets.smdv_indices].add(smdv_g_nS * jnp.maximum(head_f, 0.0))
+
+        # RIA axonal compartments (active in foraging mode)
+        ria_v = jnp.mean(st.brain.voltage_mV[assets.ria_indices])
+        ria_slow = st.ria_slow + ria_alpha * (ria_v - st.ria_slow)
+        ria_ac = ria_v - ria_slow
+        gate_d = jax.nn.sigmoid(ria_slope * head_raw)
+        gate_v = 1.0 - gate_d
+        exc_s = jnp.maximum(ria_gain * ria_ac, 0.0)
+        inh_s = jnp.maximum(-ria_gain * ria_ac, 0.0)
+        g_d_exc, g_v_exc = exc_s * gate_d, exc_s * gate_v
+        g_d_inh, g_v_inh = inh_s * gate_d, inh_s * gate_v
+        mem_g = mem_g.at[assets.head_dorsal_indices].add(g_d_exc + g_d_inh)
+        mem_g = mem_g.at[assets.head_ventral_indices].add(g_v_exc + g_v_inh)
+        mem_wr = mem_wr.at[assets.head_dorsal_indices].add(s_cfg.inhibitory_reversal_mV * g_d_inh)
+        mem_wr = mem_wr.at[assets.head_ventral_indices].add(s_cfg.inhibitory_reversal_mV * g_v_inh)
+        mem = mem._replace(conductance_nS=mem_g, weighted_reversal_pA=mem_wr)
+
+        # Internal RIVL/R omega-turn pulse scaled strictly by m_omega (0 pA on all motor/command neurons!)
+        i_inj = jnp.zeros((302,), dtype=jnp.float64).at[riv_idx].add(neuromod.omega_riv_drive_pA * m_omega)
+
+        brain_next = (
+            st.brain
+            if hold_voltage
+            else advance_h31_network(
+                st.brain, net, dt_s, brain_substeps, config,
+                injected_current_pA=i_inj, membrane_input=mem,
+            )
+        )
+
+        # NMJ -> muscle -> SI body (exact match to h31_worm.py)
+        eff_nmj_w = assets.nmj_weights * nmj_gain[None, :]
+        nmj_denom = jnp.maximum(eff_nmj_w.sum(axis=1), 1.0)
+        signed_nmj = eff_nmj_w * assets.nmj_signs
+        m_thr_vec = jnp.where(assets.dorsal_muscle_mask > 0.5, m_params[0], m_params[1])
+        m_slope = jnp.maximum(m_params[2], 0.10)
+        rel = jax.nn.sigmoid((brain_next.voltage_mV - nmj_thr) / rel_slope)
+        drive = (signed_nmj @ rel) / nmj_denom
+        muscles = jnp.clip(jax.nn.sigmoid((drive - m_thr_vec) / m_slope), 1e-5, 1.0 - 1e-5)
+        dorsal, ventral = project_muscles_to_joints(muscles, assets.muscle_projection)
+        body_next = muscle_body_step(st.body, assets.body_params, dorsal, ventral, dt_s)
+
+        new_st = UnifiedWormState(
+            brain=brain_next, body=body_next, sens=sens1,
+            curv_prev=curv_b, head_prev=head_f, ria_slow=ria_slow,
+            m_esc=m_esc, m_omega=m_omega,
+            esc_was_active=jnp.where(esc_active_now > 0.5, 1.0, jnp.where(falling_edge, 0.0, st.esc_was_active)),
+            omega_timer_s=timer,
+        )
+        return new_st, None
+
+    def _chunk(st, _):
+        st_out, _ = jax.lax.scan(_step, st, None, length=stride)
+        return st_out, (
+            st_out.body.joint_angles,
+            st_out.body.position,
+            st_out.body.heading,
+            st_out.m_esc,
+            st_out.m_omega,
+            m_swim_const,
+        )
+
+    _, (angles, pos, head, m_esc_t, m_om_t, m_sw_t) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
+    return {
+        "angles": angles,
+        "pos": pos,
+        "head": head,
+        "m_esc": m_esc_t,
+        "m_omega": m_om_t,
+        "m_swim": m_sw_t,
+    }
