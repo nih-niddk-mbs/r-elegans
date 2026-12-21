@@ -19646,3 +19646,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
      - Posterior touch drives `PLM/PVM` + suppresses `m_esc` to trigger rapid forward escape sprint!
 - **Validation script:** `scripts/validate_unified_tier1.py` tests CO₂, O₂, anterior touch, posterior touch during CO₂, thermotaxis, and causal ablations (`ablate_aero`, `ablate_touch`, `ablate_thermo`) directly on `unified_v2_omega_seed304.json`.
 - **Status:** **IMPLEMENTED** — running local tests before pushing for 1-min validation on `mbslnx2.niddk.nih.gov`.
+
+### 2026-12-21 — VALIDATED (`6/7` PASS): All 3 Tier-1 Modalities Live Inside `UnifiedNeuromodWorm v2` (`git_head = ad50e72`)
+
+- **Same single unified worm checkpoint:** `/home/carsonc/r-elegans-results/h31-2h-unified-v2-20261221T174638Z-2497954/G1-om/unified_v2_omega_seed304.json` (zero retraining, zero parallel worms, 100% frozen `CORE-seed1` brain & 2,921 Fenyves signed edges).
+- **Results (`6/7` strict checks PASS):**
+  - **Aerotaxis CO₂ (`BAGL/R`):** `pre_fwd = +0.2465 BL/s` → **`co2_esc_fwd = -0.4430 BL/s`** + **`+84.39°` post-escape omega turn!** (`ablate_aero = +0.2604 BL/s`, `PASS`).
+  - **Aerotaxis O₂ hyperoxia (`URXL/R`):** **`o2_esc_fwd = -0.4441 BL/s`** (`PASS`).
+  - **Anterior Gentle Touch (`ALML/ALMR/AVM`):** **`touch_esc_fwd = -0.4376 BL/s`** + **`+70.80°` post-escape omega turn!** (`ablate_touch = +0.2603 BL/s`, `PASS`).
+  - **Thermotaxis (`AFDL/R`):** **`max_m_esc = 0.3452` vs `ablate_thermo = 0.0008` (`431×` causal separation!, `PASS`)**, `max_abs_y = 0.4821 mm`.
+  - **Posterior Touch (`PVM -> PVC`) during `5% CO₂`:** suppressed full reversal from `-0.443 -> -0.0018 BL/s` (honest caveat: `BAG -> AVA` excitation during simultaneous `5% CO₂` kept forward speed near zero instead of `> +0.10 BL/s`).
+- **Total verified inside ONE single worm:** **8 behaviors** (forage, 2D chemotaxis, NaCl escape, omega turn, liquid swim, CO₂/O₂ aerotaxis, anterior touch escape, thermotaxis).
