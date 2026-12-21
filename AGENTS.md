@@ -4,14 +4,15 @@ Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
 
 - User instruction 2026-12-21 (H3.2 — biology only, no engineered state machines): engineered causal
   state machines do NOT count as worm behaviors. Every behavior must emerge from the worm's own
-  biophysical model (neurons, ion channels, synapses, gap junctions, neuropeptides/neuromodulators
-  modeled as biological state, sensory receptors, muscles, and body mechanics). Only biological
-  parameters may be changed or optimized. External/phenomenological control variables — including
-  `UnifiedNeuromodWorm`'s `m_esc`, `m_omega`, `m_swim`, falling-edge `omega_timer_s`, convex blending
-  of separate parameter vectors (`z_forage`, `z_escape`, `z_omega`, `z_swim`), Tier-1 `esc_drive`
-  routing, Tier-2 `m_dwell`/`m_sleep`/`loco_gain`/synthetic `dmp_phase` & `pump_phase`, and Tier-3
-  `m_adapt`/`m_assoc` — are explicitly disqualified as biological behavior claims and must be labeled
-  as non-qualifying engineered-controller prototypes.
+  biophysical model (neurons, ion channels, synapses, gap junctions, extracellular modulators/neuropeptides
+  with an explicit molecular/biological basis — named releasing neuron(s), ligand, receptor(s), target
+  neurons expressing the receptor, and conductance/reversal mechanism — sensory receptors, muscles, and
+  body mechanics). Only biological parameters may be changed or optimized. External/phenomenological
+  control variables — including `UnifiedNeuromodWorm`'s `m_esc`, `m_omega`, `m_swim`, falling-edge
+  `omega_timer_s`, convex blending of separate parameter vectors (`z_forage`, `z_escape`, `z_omega`,
+  `z_swim`), Tier-1 `esc_drive` routing, Tier-2 `m_dwell`/`m_sleep`/`loco_gain`/synthetic `dmp_phase` &
+  `pump_phase`, and Tier-3 `m_adapt`/`m_assoc` — are explicitly disqualified as biological behavior
+  claims (retained solely as potential teacher/diagnostic prototypes).
 
 - User instruction 2026-12-10 (H3.1): in neuron fits every parameter floats under its prior unless it is
   known to be fixed or there is a stated, evidenced reason to fix or set it. Fixed or set parameters

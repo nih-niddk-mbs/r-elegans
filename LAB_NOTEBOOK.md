@@ -19750,3 +19750,6 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   1. Parameterize per-pathway biological conductances (`AVB<->AVA`, `AWA/AWC/ASE/ASH -> AIY/AIB/AVA/AVD`, `RIM -> AVB`, `AVB<->B`, `AVA<->A`, `RIV<->SMD`) in **one single static parameter vector**.
   2. Train that single vector jointly on forward crawl (diacetyl), escape reversal (`250 mM` NaCl), and neutral rest (`50 mM` NaCl) at `0 pA`, optionally using `UnifiedNeuromodWorm v2` trajectories as teacher targets.
   3. Add 2D chemotaxis (`AWC->RIA`), then test liquid swimming by changing **only fluid drag** (zero parameter changes), then add sensory-triggered omega turning via internal biophysical currents/connectivity.
+- **User clarification (2026-12-21):** *"OK, no more cheating. The goal is to get a behaving worm that only utilizes known biological circuitry and extra cellular modulators. However, everything must have a molecular/biological basis."*
+  - Every extracellular modulator added to the ODE must explicitly cite: **releasing neuron(s)**, **ligand** (e.g., tyramine, serotonin, octopamine, neuropeptide), **receptor(s)**, **expressing target neuron(s)** (e.g., CeNGEN), and **biophysical mechanism** (ion conductance / `E_rev` or intracellular signaling cascade).
+  - Updated `AGENTS.md` H3.2 accordingly.
