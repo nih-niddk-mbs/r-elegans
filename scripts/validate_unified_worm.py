@@ -109,9 +109,21 @@ def main() -> None:
     r_no_om = _run(ast_agar, w_seq, nm_agar, 20.0, ablate_omega=True)
     r_zero = _run(ast_agar, w_seq, nm_agar, 20.0, zero_chemical=True)
 
+    # Also test pure standalone E2 escape inside the exact same unified worm (0->250 mM NaCl from rest)
+    w_pure_esc = ChemicalBathSchedule(
+        times_s=jnp.asarray([0.0, 1.5, 8.5], dtype=jnp.float64),
+        concentration_um=jnp.asarray([[0.0, 0.0, 50000.0], [0.0, 0.0, 250000.0], [0.0, 0.0, 50000.0]], dtype=jnp.float64),
+    )
+    r_pure_esc = _run(ast_agar, w_pure_esc, nm_agar, 12.0, ablate_omega=True)
+    pure_esc_fwd = round(_window_fwd(r_pure_esc["pos"], r_pure_esc["head"], ix(4.0), ix(8.5), sample_dt), 4)
+    pure_esc_rng = round(_window_rng(r_pure_esc["angles"], ix(4.0), ix(8.5)), 4)
+
     seq_summary = {
         "forage_1_to_5s_fwd_bl_s": round(_window_fwd(r_seq["pos"], r_seq["head"], ix(1.0), ix(5.0), sample_dt), 4),
         "escape_6_to_10s_fwd_bl_s": round(_window_fwd(r_seq["pos"], r_seq["head"], ix(6.0), ix(10.0), sample_dt), 4),
+        "escape_6_to_10s_max_rng": round(_window_rng(r_seq["angles"], ix(6.0), ix(10.0)), 4),
+        "pure_escape_4_to_8p5s_fwd": pure_esc_fwd,
+        "pure_escape_4_to_8p5s_rng": pure_esc_rng,
         "escape_max_m_esc": round(float(np.max(r_seq["m_esc"][ix(5.0) : ix(10.0)])), 4),
         "omega_max_m_omega": round(float(np.max(r_seq["m_omega"][ix(10.0) : ix(14.0)])), 4),
         "omega_d_head_deg": round(float(np.degrees(abs(r_seq["head"][ix(14.0)] - r_seq["head"][ix(10.0)]))), 2),
