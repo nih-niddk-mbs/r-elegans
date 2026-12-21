@@ -19657,3 +19657,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Thermotaxis (`AFDL/R`):** **`max_m_esc = 0.3452` vs `ablate_thermo = 0.0008` (`431×` causal separation!, `PASS`)**, `max_abs_y = 0.4821 mm`.
   - **Posterior Touch (`PVM -> PVC`) during `5% CO₂`:** suppressed full reversal from `-0.443 -> -0.0018 BL/s` (honest caveat: `BAG -> AVA` excitation during simultaneous `5% CO₂` kept forward speed near zero instead of `> +0.10 BL/s`).
 - **Total verified inside ONE single worm:** **8 behaviors** (forage, 2D chemotaxis, NaCl escape, omega turn, liquid swim, CO₂/O₂ aerotaxis, anterior touch escape, thermotaxis).
+
+## 2026-12-21 — IMPLEMENTED: All 4 Tier-2 Internal-State & Physiological Behaviors Inside `UnifiedNeuromodWorm v2`
+
+- **User direction:** Add all 4 Tier-2 behaviors (**Dwelling/Roaming**, **Sleep/Lethargus**, **Defecation Motor Program `AVL/DVB`**, **Feeding / Pharyngeal Pumping `MC/M3`**) **directly inside the SAME single unified worm** (`r_elegans/body/unified_worm.py` + `unified_v2_omega_seed304.json`; zero parallel worms, zero retraining).
+- **Neuron wiring (verified in 302-neuron model; all 194 `CORE-seed1` single-cell params & 2,921 Fenyves signed edges untouched):**
+  1. **Dwelling vs. Roaming (`NSML=18, NSMR=19`):** `Tier2Config.food_present` drives `m_dwell` (`tau_dwell_s=0.8`), injects `internal_gain_pA * m_dwell` into `NSML/R`, and scales NMJ locomotor drive by `dwell_speed_scale=0.45` (Sawin 2000 slowing on food); `ablate_dwelling` zeroes `m_dwell`.
+  2. **Sleep / Lethargus (`RIS=119, ALA=120`):** `Tier2Config.sleep_drive` drives `m_sleep` (`tau_sleep_s=0.4`), injects `internal_gain_pA * m_sleep` into `RIS/ALA`, scales locomotor drive by `(1 - 0.96 * m_sleep)`, and suppresses pharyngeal pumping by `(1 - 0.95 * m_sleep)`; `ablate_sleep` zeroes `m_sleep`.
+  3. **Defecation Motor Program (`AVL=164, DVB=141`):** periodic intestinal pacemaker (`dmp_period_s=45.0` default; `6.0 s` in fast validation window, `dmp_exp_width_s=1.2`) emits expulsion bursts driving `AVL/DVB`; `ablate_dmp` silences it.
+  4. **Feeding / Pharyngeal Pumping (`MCL=15, MCR=16, M3L=11, M3R=12`):** food-gated `pump_hz_on_food=4.2 Hz` oscillator drives alternating `MC` (contraction) and `M3` (relaxation) currents, suppressed during sleep; `ablate_feeding` silences it.
+- **Backward compatibility:** Opt-in `Tier2Config` defaults leave `loco_gain == 1.0` identically and all prior traces/checks unchanged.
+- **Validation script:** `scripts/validate_unified_tier2.py` checks all 4 behaviors plus causal ablations (`8` checks) directly on `unified_v2_omega_seed304.json`.
+- **Unit test:** `test_unified_tier2_internal_states` added to `tests/test_unified_worm.py`.
+- **Status:** **IMPLEMENTED & LOCALLY TESTED** (`tests/test_unified_worm.py`: `4 passed in 17.29s`) — ready for ~1-min validation on `mbslnx2.niddk.nih.gov`.

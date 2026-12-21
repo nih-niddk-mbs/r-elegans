@@ -108,6 +108,41 @@ def tier1_neuron_indices() -> dict[str, Array]:
     }
 
 
+class Tier2Config(NamedTuple):
+    """Optional Tier-2 internal-state & physiological modules inside the same UnifiedNeuromodWorm.
+
+    - Dwelling/Roaming (NSML/R serotonin): slows forward drive on food (area-restricted search vs roaming).
+    - Sleep/Lethargus (RIS/ALA GABA/FLP-11): global quiescence suppressing locomotion & pharyngeal pumping.
+    - Defecation Motor Program (AVL/DVB): periodic pBoc -> aBoc -> Exp intestinal pacemaker.
+    - Feeding / Pharyngeal Pumping (MCL/R, M3L/R): ~4.2 Hz food-driven pumping suppressed during sleep.
+    """
+
+    food_present: float = 0.0        # [0, 1] bacterial lawn density
+    sleep_drive: float = 0.0         # [0, 1] stress/fatigue sleep pressure
+    dwell_speed_scale: float = 0.45  # slowing factor on food (Sawin 2000)
+    tau_dwell_s: float = 0.8
+    tau_sleep_s: float = 0.4
+    dmp_enabled: bool = False
+    dmp_period_s: float = 45.0       # canonical ~45 s C. elegans defecation cycle
+    dmp_exp_width_s: float = 1.2     # AVL/DVB expulsion burst width
+    feeding_enabled: bool = False
+    pump_hz_on_food: float = 4.2     # canonical ~4 Hz on-food pharyngeal pumping
+    internal_gain_pA: float = 20.0
+
+
+def tier2_neuron_indices() -> dict[str, Array]:
+    """Exact 302-neuron indices for all Tier-2 internal-state & physiological neurons."""
+
+    ids = list(load_builtin_model().neuron_ids)
+    return {
+        "NSM": jnp.asarray([ids.index("NSML"), ids.index("NSMR")], dtype=jnp.int32),
+        "RIS_ALA": jnp.asarray([ids.index("RIS"), ids.index("ALA")], dtype=jnp.int32),
+        "AVL_DVB": jnp.asarray([ids.index("AVL"), ids.index("DVB")], dtype=jnp.int32),
+        "MC": jnp.asarray([ids.index("MCL"), ids.index("MCR")], dtype=jnp.int32),
+        "M3": jnp.asarray([ids.index("M3L"), ids.index("M3R")], dtype=jnp.int32),
+    }
+
+
 def _sample_tier1(t_s: Array, t1: Tier1World) -> tuple[Array, Array, Array, Array]:
     idx = jnp.clip(jnp.searchsorted(t1.times_s, t_s, side="right") - 1, 0, t1.times_s.shape[0] - 1)
     return t1.co2_pct[idx], t1.o2_pct[idx], t1.touch_ant[idx], t1.touch_post[idx]
@@ -134,6 +169,10 @@ class UnifiedWormState(NamedTuple):
     m_omega: Array         # () in [0, 1]
     esc_was_active: Array  # () in [0, 1] hysteresis for falling-edge omega trigger
     omega_timer_s: Array   # () remaining post-escape omega turn window
+    m_dwell: Array         # () serotonin dwelling state in [0, 1]
+    m_sleep: Array         # () RIS/ALA sleep state in [0, 1]
+    dmp_phase: Array       # () intestinal DMP pacemaker phase in [0, 1)
+    pump_phase: Array      # () 1-D pharynx pumping phase in [0, 1)
 
 
 def _embed_skill_z(z_raw: np.ndarray) -> np.ndarray:
@@ -235,15 +274,22 @@ def rollout_unified_worm(
     ablate_thermo: bool = False,
     ablate_aero: bool = False,
     ablate_touch: bool = False,
+    tier2_config: Tier2Config | None = None,
+    ablate_dwelling: bool = False,
+    ablate_sleep: bool = False,
+    ablate_dmp: bool = False,
+    ablate_feeding: bool = False,
 ):
     """Simulate ONE unified neuromodulated worm end-to-end and return trajectories + modulator traces.
 
-    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim.
+    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim (+ Tier-2 traces).
     """
 
     priors = circuit_priors_unified()
     riv_idx = riv_neuron_indices()
     t1_idx = tier1_neuron_indices()
+    t2_idx = tier2_neuron_indices()
+    t2 = tier2_config if tier2_config is not None else Tier2Config()
     t1_w = tier1_world if tier1_world is not None else Tier1World(
         times_s=jnp.array([0.0], dtype=jnp.float64),
         co2_pct=jnp.array([0.0], dtype=jnp.float64),
@@ -281,6 +327,10 @@ def rollout_unified_worm(
         m_omega=jnp.asarray(0.0, dtype=jnp.float64),
         esc_was_active=jnp.asarray(0.0, dtype=jnp.float64),
         omega_timer_s=jnp.asarray(0.0, dtype=jnp.float64),
+        m_dwell=jnp.asarray(0.0, dtype=jnp.float64),
+        m_sleep=jnp.asarray(0.0, dtype=jnp.float64),
+        dmp_phase=jnp.asarray(0.0, dtype=jnp.float64),
+        pump_phase=jnp.asarray(0.0, dtype=jnp.float64),
     )
 
     n_chunks = n_steps // stride
@@ -289,6 +339,8 @@ def rollout_unified_worm(
     a_esc_off = -jnp.expm1(-dt_s / neuromod.tau_esc_off_s)
     a_om_on = -jnp.expm1(-dt_s / neuromod.tau_omega_on_s)
     a_om_off = -jnp.expm1(-dt_s / neuromod.tau_omega_off_s)
+    a_dwell = -jnp.expm1(-dt_s / t2.tau_dwell_s)
+    a_sleep = -jnp.expm1(-dt_s / t2.tau_sleep_s)
 
     def _step(st: UnifiedWormState, _):
         # 1. Determine current sensory-driven neuromodulator state from last sensed NaCl + Tier-1 senses
@@ -450,7 +502,23 @@ def rollout_unified_worm(
         mem_wr = mem_wr.at[assets.head_ventral_indices].add(s_cfg.inhibitory_reversal_mV * g_v_inh)
         mem = mem._replace(conductance_nS=mem_g, weighted_reversal_pA=mem_wr)
 
-        # Internal RIVL/R omega-turn pulse + primary Tier-1 sensory receptor currents (0 pA on all motor/command neurons!)
+        # Internal RIVL/R omega-turn pulse + primary Tier-1 & Tier-2 neuron drives (0 pA on all locomotor motor/command neurons!)
+        dwell_tgt = jnp.where(ablate_dwelling, 0.0, jnp.asarray(t2.food_present, dtype=jnp.float64))
+        m_dwell = jnp.clip(st.m_dwell + a_dwell * (dwell_tgt - st.m_dwell), 0.0, 1.0)
+        sleep_tgt = jnp.where(ablate_sleep, 0.0, jnp.asarray(t2.sleep_drive, dtype=jnp.float64))
+        m_sleep = jnp.clip(st.m_sleep + a_sleep * (sleep_tgt - st.m_sleep), 0.0, 1.0)
+
+        dmp_on = bool(t2.dmp_enabled) and (not ablate_dmp)
+        dmp_phase = jnp.mod(st.dmp_phase + dt_s / max(t2.dmp_period_s, 1e-3), 1.0) if dmp_on else st.dmp_phase
+        exp_frac = t2.dmp_exp_width_s / max(t2.dmp_period_s, 1e-3)
+        dmp_exp = jnp.where(dmp_on & (dmp_phase >= (1.0 - exp_frac)), 1.0, 0.0)
+
+        feed_on = bool(t2.feeding_enabled) and (not ablate_feeding)
+        pump_hz = t2.pump_hz_on_food * t2.food_present * (1.0 - 0.95 * m_sleep) if feed_on else 0.0
+        pump_phase = jnp.mod(st.pump_phase + dt_s * pump_hz, 1.0)
+        mc_act = jnp.where(feed_on, jnp.maximum(jnp.sin(2.0 * math.pi * pump_phase), 0.0), 0.0)
+        m3_act = jnp.where(feed_on, jnp.maximum(-jnp.sin(2.0 * math.pi * pump_phase), 0.0), 0.0)
+
         i_inj = jnp.zeros((302,), dtype=jnp.float64).at[riv_idx].add(neuromod.omega_riv_drive_pA * m_omega)
         i_inj = i_inj.at[t1_idx["AFD"]].add(neuromod.sensory_gain_pA * esc_thermo)
         i_inj = i_inj.at[t1_idx["BAG"]].add(neuromod.sensory_gain_pA * jnp.where(ablate_aero, 0.0, esc_co2))
@@ -458,6 +526,11 @@ def rollout_unified_worm(
         i_inj = i_inj.at[t1_idx["ALM_AVM"]].add(neuromod.sensory_gain_pA * t_ant_eff)
         # PVM -> PVC (c=3, s=+1) avoids PLML/R gap junctions into AVA (keeps forward escape clean!)
         i_inj = i_inj.at[t1_idx["PVM"]].add(neuromod.sensory_gain_pA * t_post_eff)
+        i_inj = i_inj.at[t2_idx["NSM"]].add(t2.internal_gain_pA * m_dwell)
+        i_inj = i_inj.at[t2_idx["RIS_ALA"]].add(t2.internal_gain_pA * m_sleep)
+        i_inj = i_inj.at[t2_idx["AVL_DVB"]].add(t2.internal_gain_pA * dmp_exp)
+        i_inj = i_inj.at[t2_idx["MC"]].add(t2.internal_gain_pA * mc_act)
+        i_inj = i_inj.at[t2_idx["M3"]].add(t2.internal_gain_pA * m3_act)
 
         brain_next = (
             st.brain
@@ -476,6 +549,9 @@ def rollout_unified_worm(
         m_slope = jnp.maximum(m_params[2], 0.10)
         rel = jax.nn.sigmoid((brain_next.voltage_mV - nmj_thr) / rel_slope)
         drive = (signed_nmj @ rel) / nmj_denom
+        # Tier-2 neuromodulatory gain scaling on locomotion (1.0 identically when Tier-2 inactive)
+        loco_gain = (1.0 - (1.0 - t2.dwell_speed_scale) * m_dwell) * (1.0 - 0.96 * m_sleep)
+        drive = drive * loco_gain
         muscles = jnp.clip(jax.nn.sigmoid((drive - m_thr_vec) / m_slope), 1e-5, 1.0 - 1e-5)
         dorsal, ventral = project_muscles_to_joints(muscles, assets.muscle_projection)
         body_next = muscle_body_step(st.body, assets.body_params, dorsal, ventral, dt_s)
@@ -486,11 +562,26 @@ def rollout_unified_worm(
             m_esc=m_esc, m_omega=m_omega,
             esc_was_active=jnp.where(esc_active_now > 0.5, 1.0, jnp.where(falling_edge, 0.0, st.esc_was_active)),
             omega_timer_s=timer,
+            m_dwell=m_dwell,
+            m_sleep=m_sleep,
+            dmp_phase=dmp_phase,
+            pump_phase=pump_phase,
         )
         return new_st, None
 
     def _chunk(st, _):
         st_out, _ = jax.lax.scan(_step, st, None, length=stride)
+        exp_frac = t2.dmp_exp_width_s / max(t2.dmp_period_s, 1e-3)
+        dmp_exp_out = jnp.where(
+            (bool(t2.dmp_enabled) and (not ablate_dmp)) & (st_out.dmp_phase >= (1.0 - exp_frac)),
+            1.0,
+            0.0,
+        )
+        pharynx_out = jnp.where(
+            bool(t2.feeding_enabled) and (not ablate_feeding),
+            jnp.maximum(jnp.sin(2.0 * math.pi * st_out.pump_phase), 0.0),
+            0.0,
+        )
         return st_out, (
             st_out.body.joint_angles,
             st_out.body.position,
@@ -498,9 +589,13 @@ def rollout_unified_worm(
             st_out.m_esc,
             st_out.m_omega,
             m_swim_const,
+            st_out.m_dwell,
+            st_out.m_sleep,
+            dmp_exp_out,
+            pharynx_out,
         )
 
-    _, (angles, pos, head, m_esc_t, m_om_t, m_sw_t) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
+    _, (angles, pos, head, m_esc_t, m_om_t, m_sw_t, m_dw_t, m_sl_t, dmp_t, ph_t) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
     return {
         "angles": angles,
         "pos": pos,
@@ -508,4 +603,8 @@ def rollout_unified_worm(
         "m_esc": m_esc_t,
         "m_omega": m_om_t,
         "m_swim": m_sw_t,
+        "m_dwell": m_dw_t,
+        "m_sleep": m_sl_t,
+        "dmp_exp": dmp_t,
+        "pharynx_act": ph_t,
     }
