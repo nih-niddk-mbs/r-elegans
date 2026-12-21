@@ -143,6 +143,27 @@ def tier2_neuron_indices() -> dict[str, Array]:
     }
 
 
+class Tier3Config(NamedTuple):
+    """Optional Tier-3 plasticity & associative learning inside the same UnifiedNeuromodWorm.
+
+    - Sensory Adaptation / Habituation: prolonged aversive stimulus builds slow m_adapt that attenuates escape drive.
+    - Associative Learning (valence flip): pairing an attractive CS cue (diacetyl/odor) with an aversive US
+      (starvation/shock) builds m_assoc, flipping the worm from attraction (forage) to avoidance (escape + omega).
+    """
+
+    adapt_enabled: bool = False
+    adapt_strength: float = 0.85     # max attenuation of escape drive when fully habituated
+    tau_adapt_s: float = 3.0
+    tau_deadapt_s: float = 8.0
+    assoc_enabled: bool = False
+    assoc_cs_present: float = 0.0    # [0, 1] conditioned odor/salt cue strength
+    assoc_us_aversive: float = 0.0   # [0, 1] aversive US pairing during conditioning window
+    assoc_cond_end_s: float = 0.0    # end of conditioning window (s)
+    assoc_test_start_s: float = 0.0  # start of recall test window (s)
+    tau_assoc_learn_s: float = 2.0
+    tau_assoc_forget_s: float = 30.0
+
+
 def _sample_tier1(t_s: Array, t1: Tier1World) -> tuple[Array, Array, Array, Array]:
     idx = jnp.clip(jnp.searchsorted(t1.times_s, t_s, side="right") - 1, 0, t1.times_s.shape[0] - 1)
     return t1.co2_pct[idx], t1.o2_pct[idx], t1.touch_ant[idx], t1.touch_post[idx]
@@ -173,6 +194,8 @@ class UnifiedWormState(NamedTuple):
     m_sleep: Array         # () RIS/ALA sleep state in [0, 1]
     dmp_phase: Array       # () intestinal DMP pacemaker phase in [0, 1)
     pump_phase: Array      # () 1-D pharynx pumping phase in [0, 1)
+    m_adapt: Array         # () sensory adaptation / habituation trace in [0, 1]
+    m_assoc: Array         # () associative aversion memory trace in [0, 1]
 
 
 def _embed_skill_z(z_raw: np.ndarray) -> np.ndarray:
@@ -279,10 +302,13 @@ def rollout_unified_worm(
     ablate_sleep: bool = False,
     ablate_dmp: bool = False,
     ablate_feeding: bool = False,
+    tier3_config: Tier3Config | None = None,
+    ablate_adaptation: bool = False,
+    ablate_learning: bool = False,
 ):
     """Simulate ONE unified neuromodulated worm end-to-end and return trajectories + modulator traces.
 
-    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim (+ Tier-2 traces).
+    Returns dict of strided arrays: angles, pos, head, m_esc, m_omega, m_swim (+ Tier-2 & Tier-3 traces).
     """
 
     priors = circuit_priors_unified()
@@ -290,6 +316,7 @@ def rollout_unified_worm(
     t1_idx = tier1_neuron_indices()
     t2_idx = tier2_neuron_indices()
     t2 = tier2_config if tier2_config is not None else Tier2Config()
+    t3 = tier3_config if tier3_config is not None else Tier3Config()
     t1_w = tier1_world if tier1_world is not None else Tier1World(
         times_s=jnp.array([0.0], dtype=jnp.float64),
         co2_pct=jnp.array([0.0], dtype=jnp.float64),
@@ -331,6 +358,8 @@ def rollout_unified_worm(
         m_sleep=jnp.asarray(0.0, dtype=jnp.float64),
         dmp_phase=jnp.asarray(0.0, dtype=jnp.float64),
         pump_phase=jnp.asarray(0.0, dtype=jnp.float64),
+        m_adapt=jnp.asarray(0.0, dtype=jnp.float64),
+        m_assoc=jnp.asarray(0.0, dtype=jnp.float64),
     )
 
     n_chunks = n_steps // stride
@@ -341,6 +370,10 @@ def rollout_unified_worm(
     a_om_off = -jnp.expm1(-dt_s / neuromod.tau_omega_off_s)
     a_dwell = -jnp.expm1(-dt_s / t2.tau_dwell_s)
     a_sleep = -jnp.expm1(-dt_s / t2.tau_sleep_s)
+    a_adapt_on = -jnp.expm1(-dt_s / max(t3.tau_adapt_s, 1e-3))
+    a_adapt_off = -jnp.expm1(-dt_s / max(t3.tau_deadapt_s, 1e-3))
+    a_assoc_on = -jnp.expm1(-dt_s / max(t3.tau_assoc_learn_s, 1e-3))
+    a_assoc_off = -jnp.expm1(-dt_s / max(t3.tau_assoc_forget_s, 1e-3))
 
     def _step(st: UnifiedWormState, _):
         # 1. Determine current sensory-driven neuromodulator state from last sensed NaCl + Tier-1 senses
@@ -363,7 +396,23 @@ def rollout_unified_worm(
         t_post_eff = jnp.where(ablate_touch, 0.0, t_post)
 
         # Combined aversive escape drive (NaCl | Thermotaxis | Aerotaxis | Anterior Touch), suppressed by Posterior Touch
-        esc_drive = jnp.maximum(jnp.maximum(esc_nacl, esc_thermo), jnp.maximum(esc_aero, t_ant_eff))
+        raw_esc_drive = jnp.maximum(jnp.maximum(esc_nacl, esc_thermo), jnp.maximum(esc_aero, t_ant_eff))
+
+        # Tier-3 plasticity: sensory adaptation (habituation) & associative valence flip
+        adapt_on = bool(t3.adapt_enabled) and (not ablate_adaptation)
+        adapt_tgt = jnp.where(adapt_on, raw_esc_drive, 0.0)
+        a_ad = jnp.where(adapt_tgt > st.m_adapt, a_adapt_on, a_adapt_off)
+        m_adapt = jnp.where(adapt_on, jnp.clip(st.m_adapt + a_ad * (adapt_tgt - st.m_adapt), 0.0, 1.0), 0.0)
+
+        assoc_on = bool(t3.assoc_enabled) and (not ablate_learning)
+        in_cond = (st.body.time < t3.assoc_cond_end_s) & (t3.assoc_cs_present > 0.0) & (t3.assoc_us_aversive > 0.0)
+        assoc_tgt = jnp.where(assoc_on & in_cond, jnp.asarray(t3.assoc_us_aversive * t3.assoc_cs_present, dtype=jnp.float64), 0.0)
+        a_as = jnp.where(in_cond, a_assoc_on, a_assoc_off)
+        m_assoc = jnp.where(assoc_on, jnp.clip(st.m_assoc + a_as * (assoc_tgt - st.m_assoc), 0.0, 1.0), 0.0)
+        in_recall = (st.body.time >= t3.assoc_test_start_s) & (t3.assoc_cs_present > 0.0)
+        esc_assoc = jnp.where(assoc_on & in_recall, m_assoc * t3.assoc_cs_present, 0.0)
+
+        esc_drive = jnp.maximum(raw_esc_drive * (1.0 - t3.adapt_strength * m_adapt), esc_assoc)
         esc_drive = esc_drive * (1.0 - t_post_eff)
         esc_drive = jnp.where(ablate_escape, 0.0, esc_drive)
         a_esc = jnp.where(esc_drive > st.m_esc, a_esc_on, a_esc_off)
@@ -566,6 +615,8 @@ def rollout_unified_worm(
             m_sleep=m_sleep,
             dmp_phase=dmp_phase,
             pump_phase=pump_phase,
+            m_adapt=m_adapt,
+            m_assoc=m_assoc,
         )
         return new_st, None
 
@@ -593,9 +644,11 @@ def rollout_unified_worm(
             st_out.m_sleep,
             dmp_exp_out,
             pharynx_out,
+            st_out.m_adapt,
+            st_out.m_assoc,
         )
 
-    _, (angles, pos, head, m_esc_t, m_om_t, m_sw_t, m_dw_t, m_sl_t, dmp_t, ph_t) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
+    _, (angles, pos, head, m_esc_t, m_om_t, m_sw_t, m_dw_t, m_sl_t, dmp_t, ph_t, m_ad_t, m_as_t) = jax.lax.scan(_chunk, state0, None, length=n_chunks)
     return {
         "angles": angles,
         "pos": pos,
@@ -607,4 +660,6 @@ def rollout_unified_worm(
         "m_sleep": m_sl_t,
         "dmp_exp": dmp_t,
         "pharynx_act": ph_t,
+        "m_adapt": m_ad_t,
+        "m_assoc": m_as_t,
     }

@@ -19680,3 +19680,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Defecation Motor Program (`AVL/DVB`):** **`exp_pulses_12s_at_6s_period = 2`**, **`ablate_dmp_pulses = 0`** (`dmp_periodic_ok: PASS`, `dmp_causal_ok: PASS`).
   - **Feeding / Pharyngeal Pumping (`MCL/R, M3L/R`):** **`pumps_off_food_9s = 0`**, **`pumps_on_food_9s = 38` (`4.22 Hz`)**, **`ablate_feeding_pumps = 0`** (`feeding_on_food_ok: PASS`).
 - **Total verified inside ONE single worm:** **12 behaviors** (5 core locomotor/chemosensory + 3 Tier-1 sensory modalities + 4 Tier-2 internal-state/physiological modules).
+
+## 2026-12-21 — IMPLEMENTED: Tier-2 `8/8` Fix + Tier-3 Plasticity & Learning + Full-Repertoire Movie Renderer
+
+- **1) Tier-2 `8/8` validation fix (`scripts/validate_unified_tier2.py`):**
+  - Isolated `sleep_causal_ok` off food (`food_present=0.0, sleep_drive=1.0` vs `ablate_sleep=True`) so `RIS/ALA` sleep ablation is not confounded by `NSML/R` dwelling; retained on-food sleep pumping suppression check.
+  - Added `dwell_curve_bl_s` diagnostic across `dwell_speed_scale` in `[0.55, 0.70, 0.80, 0.85, 0.90]` to locate the exact partial-slowing sweet spot above the oscillator bifurcation threshold.
+- **2) Tier-3 Plasticity & Associative Learning (`r_elegans/body/unified_worm.py`, `scripts/validate_unified_tier3.py`):**
+  - Added opt-in `Tier3Config`, two scalar state leaves (`m_adapt`, `m_assoc`), ablation flags (`ablate_adaptation`, `ablate_learning`), and returned traces (`m_adapt`, `m_assoc`). All 194 `CORE-seed1` single-cell params & 2,921 Fenyves signed edges untouched; defaults leave prior behavior identical.
+  - **Sensory Adaptation / Habituation:** prolonged aversive stimulus builds `m_adapt` (`tau_adapt_s`, `tau_deadapt_s`) that attenuates `raw_esc_drive` by `(1 - adapt_strength * m_adapt)`.
+  - **Associative Learning (valence flip):** pairing attractive CS cue with aversive US builds `m_assoc` (`tau_assoc_learn_s`, `tau_assoc_forget_s`), flipping recall response from forward foraging to escape reversal + omega turn; unpaired (`US=0`) and `ablate_learning` stay forward.
+- **3) Full-Repertoire Movie Renderer (`scripts/render_unified_full_repertoire.py`):**
+  - Renders a 2×2 animated GIF (+ MP4 if `ffmpeg` present) and static PNG showing Core+Tier0, Tier-1 (`5% CO₂`), Tier-2 (Dwelling + Feeding + DMP), and Tier-3 (Associative Valence Flip) in the same single worm.
+- **Status:** **IMPLEMENTED & LOCALLY TESTED** (`tests/test_unified_worm.py`: `5 passed in 22.29s`) — ready for `mbslnx2.niddk.nih.gov` validation & movie rendering.

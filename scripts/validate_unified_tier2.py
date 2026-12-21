@@ -78,10 +78,18 @@ def main() -> None:
     r_dwell = _run(t2_dwell, sec=12.0)
     r_dwell_ab = _run(t2_dwell, sec=12.0, ablate_dwelling=True, ablate_dmp=True, ablate_feeding=True)
 
-    # 2. Sleep / Lethargus (RIS/ALA) on food (must suppress both locomotion and pumping!)
-    t2_sleep = Tier2Config(food_present=1.0, sleep_drive=1.0, feeding_enabled=True)
-    r_sleep = _run(t2_sleep, sec=10.0)
-    r_sleep_ab = _run(t2_sleep, sec=10.0, ablate_sleep=True)
+    # 2. Sleep / Lethargus (RIS/ALA): off-food isolates sleep causality from dwelling; on-food checks pumping suppression
+    t2_sleep_off = Tier2Config(food_present=0.0, sleep_drive=1.0, feeding_enabled=True)
+    r_sleep_off = _run(t2_sleep_off, sec=10.0)
+    r_sleep_off_ab = _run(t2_sleep_off, sec=10.0, ablate_sleep=True)
+    t2_sleep_on = Tier2Config(food_present=1.0, sleep_drive=1.0, feeding_enabled=True)
+    r_sleep_on = _run(t2_sleep_on, sec=10.0)
+
+    # 3. Quick dwelling slowing curve diagnostic (finds exact partial-slowing gain above oscillator threshold)
+    dwell_curve = {}
+    for sc in (0.55, 0.70, 0.80, 0.85, 0.90):
+        rc = _run(Tier2Config(food_present=1.0, dwell_speed_scale=sc), sec=8.0)
+        dwell_curve[f"scale_{sc:.2f}"] = round(_window_fwd(rc["pos"], rc["head"], ix(3.0), ix(8.0), sample_dt), 4)
 
     res = {
         "unified_json": a.unified_json,
@@ -89,12 +97,13 @@ def main() -> None:
             "roam_fwd_bl_s": round(_window_fwd(r_roam["pos"], r_roam["head"], ix(3.0), ix(12.0), sample_dt), 4),
             "dwell_fwd_bl_s": round(_window_fwd(r_dwell["pos"], r_dwell["head"], ix(3.0), ix(12.0), sample_dt), 4),
             "ablate_dwell_fwd_bl_s": round(_window_fwd(r_dwell_ab["pos"], r_dwell_ab["head"], ix(3.0), ix(12.0), sample_dt), 4),
+            "dwell_curve_bl_s": dwell_curve,
         },
         "sleep_ris_ala": {
-            "sleep_max_rng": round(_window_rng(r_sleep["angles"], ix(3.0), ix(10.0)), 4),
-            "sleep_fwd_bl_s": round(_window_fwd(r_sleep["pos"], r_sleep["head"], ix(3.0), ix(10.0), sample_dt), 4),
-            "ablate_sleep_fwd_bl_s": round(_window_fwd(r_sleep_ab["pos"], r_sleep_ab["head"], ix(3.0), ix(10.0), sample_dt), 4),
-            "sleep_pumps_7s": _count_pulses(r_sleep["pharynx_act"][ix(3.0):]),
+            "sleep_max_rng": round(_window_rng(r_sleep_off["angles"], ix(3.0), ix(10.0)), 4),
+            "sleep_fwd_bl_s": round(_window_fwd(r_sleep_off["pos"], r_sleep_off["head"], ix(3.0), ix(10.0), sample_dt), 4),
+            "ablate_sleep_fwd_bl_s": round(_window_fwd(r_sleep_off_ab["pos"], r_sleep_off_ab["head"], ix(3.0), ix(10.0), sample_dt), 4),
+            "sleep_on_food_pumps_7s": _count_pulses(r_sleep_on["pharynx_act"][ix(3.0):]),
         },
         "dmp_avl_dvb": {
             "exp_pulses_12s_at_6s_period": _count_pulses(r_dwell["dmp_exp"]),
@@ -115,7 +124,7 @@ def main() -> None:
         "dmp_periodic_ok": res["dmp_avl_dvb"]["exp_pulses_12s_at_6s_period"] >= 1,
         "dmp_causal_ok": res["dmp_avl_dvb"]["ablate_dmp_pulses"] == 0,
         "feeding_on_food_ok": res["feeding_mc_m3"]["pump_hz_on_food"] >= 3.0 and res["feeding_mc_m3"]["pumps_off_food_9s"] == 0,
-        "feeding_sleep_suppressed": res["sleep_ris_ala"]["sleep_pumps_7s"] <= 2,
+        "feeding_sleep_suppressed": res["sleep_ris_ala"]["sleep_on_food_pumps_7s"] <= 2,
     }
     print(json.dumps(res, indent=2))
 
