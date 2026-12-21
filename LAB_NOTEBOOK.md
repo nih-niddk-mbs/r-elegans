@@ -19610,3 +19610,11 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Zero-chemical silence:** `0.0200 rad` (`PASS`).
   - **Escape ablation:** `ablate_escape_6_to_10s = +0.2689 BL/s` (continues foraging forward, `PASS`).
 - **Exact remaining issue (transition-basin mismatch):** Switching mid-run from `C12` (`t = 0..1.5 s` or `0..5.0 s`) into `E2` stalls at `+0.0017 / +0.0061 BL/s` (`fast_switch` `+0.0016`) because `C12`'s resting/forward brain+body state differs from `E2`'s own `t = 0..1.5 s` (`0.022 rad`) basin. Next step: train **directly inside `UnifiedNeuromodWorm`** on the continuous `Forage -> NaCl Escape -> Omega Turn -> Forage` episode so transitions are learned and robust across states.
+
+## 2026-12-21 — PLANNED: 2-hour 2-GPU `UnifiedNeuromodWorm` Live-Transition Run (`h31-2h-unified-v2`)
+
+- **Question:** Can optimizing `z_escape` (67 free params) and `z_omega` (63 free params) **directly inside the live 20 s continuous sequence** (`Forage -> 250 mM NaCl Escape -> Omega Turn -> Forage`, keeping `z_forage` (`C12`) and `z_swim` (`L3`) locked verbatim) close the remaining `3/9` checks in `unified_worm_v1.json` for a **9/9 single unified worm**?
+- **Method:** Two parallel independent seeds (`POP=128`, `T_ESC=3600 s` → `T_OM=3600 s` = `2.0 h` total): GPU 0 (`sigma0=0.14`, seeds `301 -> 303`), GPU 1 (`sigma0=0.26`, seeds `302 -> 304`). Validates both final unified checkpoints with `scripts/validate_unified_worm.py --unified-json`.
+- **Frozen:** All 194 H3.1 `CORE-seed1` single-cell params, Bridge v3, 2,921 Fenyves signed edges, Wang 2024 NMJ signs, `bias_pA = 0.0`, SI Lighthill body mechanics, plus `z_forage` (`C12`) and `z_swim` (`L3`) locked verbatim to preserve 2D chemotaxis & liquid swimming.
+- **Command:** `sh scripts/launch_h31_2h_unified_v2_mbslnx2.sh` (NO automatic movies).
+- **Status:** **PLANNED** (awaiting user launch on `mbslnx2.niddk.nih.gov`).

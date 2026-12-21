@@ -69,6 +69,7 @@ def main() -> None:
     ap.add_argument("--escape-json", required=True, help="E2-escape-polish checkpoint")
     ap.add_argument("--omega-json", required=True, help="O4-omega-tight checkpoint")
     ap.add_argument("--swim-json", required=True, help="L3-liq-head-polish checkpoint")
+    ap.add_argument("--unified-json", default=None, help="Optional pre-built/trained unified_worm JSON to validate directly")
     ap.add_argument("--save-unified", default=None, help="Optional path to save the single unified worm JSON")
     ap.add_argument("--dt-s", type=float, default=0.004)
     ap.add_argument("--brain-substeps", type=int, default=20)
@@ -80,7 +81,17 @@ def main() -> None:
     base_net, _ = build_h31_network_from_core_sample(sample, H31NetworkConfig())
     ast_agar = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
     ast_liq = build_worm_static_assets(base_net, medium="liquid", proprio_mode="boyle2012")
-    uparams = load_unified_params_from_checkpoints(a.forage_json, a.escape_json, a.omega_json, a.swim_json)
+    if a.unified_json:
+        from r_elegans.body.unified_worm import UnifiedWormParams
+        du = json.load(open(a.unified_json))["params"]
+        uparams = UnifiedWormParams(
+            z_forage=jnp.asarray(du["z_forage"], dtype=jnp.float64),
+            z_escape=jnp.asarray(du["z_escape"], dtype=jnp.float64),
+            z_omega=jnp.asarray(du["z_omega"], dtype=jnp.float64),
+            z_swim=jnp.asarray(du["z_swim"], dtype=jnp.float64),
+        )
+    else:
+        uparams = load_unified_params_from_checkpoints(a.forage_json, a.escape_json, a.omega_json, a.swim_json)
     nm_agar = NeuromodConfig(medium_is_liquid=0.0)
     nm_liq = NeuromodConfig(medium_is_liquid=1.0)
     sample_dt = a.dt_s * a.stride
