@@ -19708,3 +19708,45 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Standalone **single-parameter-vector** circuits on frozen `CORE-seed1` (`R2-head_active`: `12/12` std / `9/12` strict, `E2-escape-polish`: `9/13`, `L3-liq-head-polish`: `9/12`, `C12-chemo-polish`: `7/9`, `O4-omega-tight`: `5/10` with `20 pA` `RIVL/R` pulse) do **not** swap parameter vectors at runtime, **but** they remain **5 separate H2-on-H3.1 checkpoints** (63–68 circuit params fit to behavior).
   - Unifying foraging and escape into **one single static biological parameter vector** remains **unsolved** (`U2-forage-escape`, `h31-13h-unify-20261221T023401Z-2398196`).
 - **Implication for next steps:** Do not expand `unified_worm.py`'s engineered state machines. Any multi-behavior unified worm must emerge from **one single parameter vector** of the worm's own biophysical model (and only biological parameters may be modified or optimized).
+
+### 2026-12-21 — NOTE & CONNECTOME AUDIT: Role of Engineered Prototype + Fenyves Switching-Hub Table
+
+- **User note (2026-12-21):** *"OK, the causal machine worm may have utility in training the biological one. So document everything have."*
+- **Intended utility of `UnifiedNeuromodWorm v2` (strictly as a teacher / diagnostic, never as a biological claim):**
+  - Target behavior trajectories & kinematic benchmarks (forage → escape → omega → recovery, 2D chemotaxis, liquid swim).
+  - Causal ablation test harness structure (what constitutes a genuine switching proof).
+  - Distillation / curriculum initialization: once a single-vector biophysical model is parameterized by pathway, `UnifiedNeuromodWorm v2`'s neural/body trajectories can serve as warm-start imitation targets before fine-tuning purely on biological behavioral/ephys losses.
+- **Verified H3.1 Fenyves 2020 switching-hub table** (measured directly via `build_h31_network_from_core_sample` on `CORE` prior centers):
+  | Pathway | `chem_g (nS)` | `gap_g (nS)` | `E_rev (mV)` | Note |
+  |---|---:|---:|---:|---|
+  | `AWA -> AIY` | 0.16 | 0.00 | `-40.0` | **Unsigned default** |
+  | `AWC -> AIY` | 0.45 | 0.00 | `-85.0` | Inhibitory (clean) |
+  | `AWC -> AIB` | 0.38 | 0.00 | `0.0` | Excitatory (clean) |
+  | `ASE -> AIY` | 0.68 | 0.00 | `-85.0` | Inhibitory (clean) |
+  | `ASE -> AIB` | 0.53 | 0.00 | `0.0` | Excitatory (clean) |
+  | `ASH -> AVA` | 0.28 | 0.02 | `0.0` | Excitatory (clean) |
+  | `ASH -> AVD` | 0.48 | 0.00 | `0.0` | Excitatory (clean) |
+  | `ASH -> AIB` | 0.22 | 0.00 | `0.0` | Excitatory (clean) |
+  | `AIY -> AIZ` | 0.58 | 0.00 | `-85.0` | Inhibitory (clean) |
+  | `AIB -> AVA` | 0.13 | 0.00 | `0.0` | Excitatory (clean) |
+  | `AIB -> RIM` | 0.62 | 0.03 | `0.0` | Excitatory (clean) |
+  | `AIB -> RIV` | 0.00 | 0.03 | — | Gap-only (weak) |
+  | `RIM -> AVA` | 0.23 | 0.09 | `0.0` | Excitatory (clean) |
+  | `RIM -> AVB` | 0.45 | 0.00 | `0.0` | Excitatory (no tyramine inhibition yet) |
+  | `AVB -> AVA` | 0.48 | 0.02 | `-40.0` | **Unsigned default (no winner-take-all inhibition!)** |
+  | `AVA -> AVB` | 0.18 | 0.02 | `-40.0` | **Unsigned default (no winner-take-all inhibition!)** |
+  | `PVC -> AVB` | 0.57 | 0.00 | `0.0` | Excitatory (clean) |
+  | `PVC -> AVA` | 0.36 | 0.17 | `0.0` | Excitatory (clean) |
+  | `RIV -> SMDD` | 0.18 | 0.00 | `0.0` | Excitatory (clean) |
+  | `RIV -> SMDV` | 0.11 | 0.05 | `0.0` | Excitatory (clean) |
+  | `AVD -> AVA` | 0.90 | 0.13 | `0.0` | Excitatory (clean) |
+  | `AVE -> AVA` | 0.54 | 0.03 | `0.0` | Excitatory (clean) |
+- **Key biological bottlenecks identified for single-vector unification:**
+  1. `AVB -> AVA` (`0.48 nS`) and `AVA -> AVB` (`0.18 nS`) both sit at the **unsigned `E_rev = -40 mV` default**, so mutual winner-take-all inhibition between forward and reversal command interneurons is absent.
+  2. `AWA -> AIY` (`0.16 nS`) also sits at `E_rev = -40 mV`.
+  3. `RIM -> AVB` is excitatory (`0.0 mV`) rather than modeling tyramine-mediated suppression of forward locomotion during reversal.
+  4. `AVA -> RIV` is absent and `AIB -> RIV` is only a weak gap junction (`0.03 nS`), so post-reversal omega turning requires either stronger `AIB/RIM -> RIV` coupling or another anatomical route.
+- **Concrete biological-only unification plan (no state machines):**
+  1. Parameterize per-pathway biological conductances (`AVB<->AVA`, `AWA/AWC/ASE/ASH -> AIY/AIB/AVA/AVD`, `RIM -> AVB`, `AVB<->B`, `AVA<->A`, `RIV<->SMD`) in **one single static parameter vector**.
+  2. Train that single vector jointly on forward crawl (diacetyl), escape reversal (`250 mM` NaCl), and neutral rest (`50 mM` NaCl) at `0 pA`, optionally using `UnifiedNeuromodWorm v2` trajectories as teacher targets.
+  3. Add 2D chemotaxis (`AWC->RIA`), then test liquid swimming by changing **only fluid drag** (zero parameter changes), then add sensory-triggered omega turning via internal biophysical currents/connectivity.
