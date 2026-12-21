@@ -57,8 +57,8 @@ Array = jax.Array
 class NeuromodConfig:
     """Continuous, causally-driven neuromodulatory state-switching kinetics (no oracle labels)."""
 
-    nacl_thr_um: float = 120000.0
-    nacl_slope_um: float = 20000.0
+    nacl_thr_um: float = 150000.0
+    nacl_slope_um: float = 10000.0
     tau_esc_on_s: float = 0.12
     tau_esc_off_s: float = 0.45
     tau_omega_on_s: float = 0.12
@@ -82,7 +82,8 @@ class UnifiedWormState(NamedTuple):
     brain: H31NetworkState
     body: MuscleBodyState
     sens: EmbodiedSensoryState
-    curv_prev: Array       # (11,)
+    curv_prev: Array       # (11,) B-class filtered curvature
+    a_curv_prev: Array     # (11,) A-class filtered curvature (independent lag a_tau_s, exact match to h31_worm.py)
     head_prev: Array       # ()
     ria_slow: Array        # ()
     m_esc: Array           # () in [0, 1]
@@ -215,6 +216,7 @@ def rollout_unified_worm(
         body=body0,
         sens=sens0,
         curv_prev=curv0,
+        a_curv_prev=curv0,
         head_prev=head0,
         ria_slow=ria_slow0,
         m_esc=jnp.asarray(0.0, dtype=jnp.float64),
@@ -346,7 +348,7 @@ def rollout_unified_worm(
         mem_g = mem_g.at[assets.sensory_maps.b_indices].add(b_gains_18 * b_act)
 
         a_alpha = -jnp.expm1(-dt_s / a_tau_s)
-        curv_a = st.curv_prev + a_alpha * (curv_raw - st.curv_prev)
+        curv_a = st.a_curv_prev + a_alpha * (curv_raw - st.a_curv_prev)
         a_stretch = (assets.a_receptive_weights @ curv_a) / s_cfg.curvature_reference_per_m
         a_act = jnp.maximum(jnp.tanh(assets.a_dorsal_sign * a_stretch), 0.0)
         mem_g = mem_g.at[assets.a_indices].add(a_gains_21 * a_act)
@@ -399,7 +401,7 @@ def rollout_unified_worm(
 
         new_st = UnifiedWormState(
             brain=brain_next, body=body_next, sens=sens1,
-            curv_prev=curv_b, head_prev=head_f, ria_slow=ria_slow,
+            curv_prev=curv_b, a_curv_prev=curv_a, head_prev=head_f, ria_slow=ria_slow,
             m_esc=m_esc, m_omega=m_omega,
             esc_was_active=jnp.where(esc_active_now > 0.5, 1.0, jnp.where(falling_edge, 0.0, st.esc_was_active)),
             omega_timer_s=timer,
