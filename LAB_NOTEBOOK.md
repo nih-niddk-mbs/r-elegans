@@ -19787,3 +19787,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   4. `test_dt_half_numerical_stability_with_all_modulators` — PASSED (`dt/2` error `< 0.5 mV` across all 302 neurons with tyramine + all 269 neuropeptides active simultaneously).
 - **Training status:** **None performed** (per Step 2 plan).
 - **Next:** Step 3 — record the full pre-run experimental plan in `LAB_NOTEBOOK.md` and design a launchable server run (single static vector with floating circuit + molecular modulator parameters, H1.2 no-cue & sensory-blocked controls, and strictly held-out chemotaxis / liquid swim / omega turn tests).
+
+### 2026-12-21 — PLANNED: H3.2 4-Hour 2-GPU Single-Vector Biological Ensemble Run (`h32-4h-biounify`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Can **one single static biological parameter vector** (`0 pA` on all 302 neurons, **zero** engineered state machines, **zero** vector blending) jointly produce forward crawling (`5 µM` diacetyl), aversive escape reversal (`250 mM` NaCl), and neutral rest (`50 mM` NaCl) on the frozen H3.1 `CORE-seed1` brain — and does adding the documented `RIML/R` tyramine → `LGC-55` Cl⁻ channel pathway (Pirri et al. 2009 `10.1016/j.neuron.2009.04.013`) outperform the matched no-tyramine negative control?
+- **Parent model:** `h31-core-8h-20261214T035824Z-1495083/CORE-seed1/fit_CORE_h31_seed1.json` (194 single-cell params & 2,921 Fenyves signed edges frozen; `bias_pA = 0`; `proprio_mode="boyle2012"`).
+- **Fixed vs. trainable parameters (H3.1 accounting):**
+  - **Trainable GPU 0 (`B1-tyramine-on`, seed `401`, `dim=70`):** 67 circuit params (`circuit_priors_bidir()`) + 3 `RIM → LGC-55` params (`lgc55_g_avb_nS`, `lgc55_g_head_nS`, `lgc55_tau_ta_s`). All float under priors within `z in [-3.5, 3.5]`.
+  - **Trainable GPU 1 (`B2-tyramine-off`, seed `402`, `dim=67`):** matched negative control (same 67 circuit params, `LGC-55` fixed at `0.0 nS`).
+  - **Held fixed at `0.0 nS` with stated reason:** All `269 × 2 = 538` `extrasynaptic_v1` neuropeptide params are deferred from this 4 h Stage-1 screen to avoid swamping the CMA-ES budget before isolating the minimal `RIM → LGC-55` switching pathway.
+  - **Frozen from H3.1:** 194 `CORE-seed1` single-cell channel/passive params, `edge_polarity_v1` (`AVB↔AVA`, `AWA→AIY`, `RIM→AVB` unchanged per Step 1 audit), SI body mechanics.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_biounify_mbslnx2.sh`
+- **Budget & optimizer:** `TRAIN_SECONDS=14400` (4 h wall-clock on both GPUs = 8 GPU-hours), `POP=128`, `sigma0=0.65`, `dt_s=0.004`, `n_steps=2500` (10 s per condition), `brain_substeps=20`, `stride=5`, `float64`. Followed by untruncated validation (`scripts/validate_h32_biounify.py`).
+- **Acceptance criteria (strict; negative result explicitly expected as informative):**
+  - `forage_fwd_ok`: `fwd_f >= +0.12 BL/s`, `wq_f >= +0.35`
+  - `escape_rev_ok`: `fwd_e <= -0.12 BL/s`, `wq_e <= -0.35`
+  - `stop_silent_ok`: neutral stop `<= 0.04 rad`
+  - H1.2 controls: 24 s repeated/varied sequence (`stop → forage → stop → escape → stop → forage`), 21 s no-cue `<= 0.04 rad`, sensory-blocked `<= 0.04 rad`, `tyramine_ablation` on GPU 0 checkpoint
+  - **Strictly held-out (never trained on):** SI liquid swimming (changing **only** fluid drag agar → water)
+  - Numerical: `repro_diff < 1e-3`, `dt/2` `abs_diff_fwd <= 0.05 BL/s`
+  - H3.1 reporting: list all free parameters with `|z| > 1.0`.
