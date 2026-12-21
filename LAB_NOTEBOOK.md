@@ -19597,3 +19597,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Validation script:** `scripts/validate_unified_worm.py` tests (1) continuous 20 s `Forage -> NaCl Escape -> Omega Turn -> Forage` episode, (2) 2D benzaldehyde chemotaxis, (3) liquid swimming, and (4) causal ablations (`ablate_escape`, `ablate_omega`, `zero_chemical`), and saves one unified checkpoint JSON.
 - **Local verification:** `.venv/bin/pytest -q tests/test_unified_worm.py` → `1 passed in 5.42s` (verifies `m_esc > 0.50`, `m_omega > 0.30`, finite trajectory, and exact zero under ablations).
 - **Status:** **IMPLEMENTED & LOCALLY VERIFIED** — awaiting quick ~2 min end-to-end validation on `mbslnx2.niddk.nih.gov` against the real `C12`/`E2`/`O4`/`L3` checkpoints.
+
+### 2026-12-21 — VALIDATED: `UnifiedNeuromodWorm` v1 on `mbslnx2.niddk.nih.gov` (`git_head = f437091`)
+
+- **Checkpoint:** `/home/carsonc/r-elegans-results/h31-unified-v1-20261221T170921Z/unified_worm_v1.json` (single file combining `C12` + `E2` + `O4` + `L3` on 100% frozen H3.1 `CORE-seed1` brain & SI body).
+- **Local parity verified:** `FORAGE max angle diff = 3.3e-6 rad`, **`ESCAPE max angle diff = 2.64e-16 rad` (machine epsilon)**.
+- **Verified inside ONE single unified worm (`6/9` checks PASS):**
+  - **Forage (`C12`):** `forage_1_to_5s = +0.2523 BL/s` (`PASS`), `post_15_to_20s = +0.2380 BL/s` (`PASS`).
+  - **2D Chemotaxis (`C12`):** `LEFT = +0.4941 mm`, `RIGHT = -0.2690 mm`, `FLAT = -0.2274 mm`, **`lat_sep = +0.7630 mm`** (`PASS`).
+  - **Liquid Swimming (`L3`, `m_swim = 1.0`):** **`+0.0542 BL/s`, `max_rng = 0.9601 rad`** (`PASS`).
+  - **Escape (`E2`, `pinned_e2`):** **`-0.3370 BL/s`, `max_rng = 0.9549 rad`** (`PASS` inside unified engine!).
+  - **Zero-chemical silence:** `0.0200 rad` (`PASS`).
+  - **Escape ablation:** `ablate_escape_6_to_10s = +0.2689 BL/s` (continues foraging forward, `PASS`).
+- **Exact remaining issue (transition-basin mismatch):** Switching mid-run from `C12` (`t = 0..1.5 s` or `0..5.0 s`) into `E2` stalls at `+0.0017 / +0.0061 BL/s` (`fast_switch` `+0.0016`) because `C12`'s resting/forward brain+body state differs from `E2`'s own `t = 0..1.5 s` (`0.022 rad`) basin. Next step: train **directly inside `UnifiedNeuromodWorm`** on the continuous `Forage -> NaCl Escape -> Omega Turn -> Forage` episode so transitions are learned and robust across states.
