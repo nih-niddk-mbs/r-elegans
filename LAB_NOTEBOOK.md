@@ -19855,3 +19855,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   3. **Hysteresis in `S2-from-R2`:** `rest0=0.058`, `forage1=+0.310`, then `stop1=0.553` and `nocue=0.564` (once ignited, the wave keeps running after cue offset).
   4. **Held-out liquid swim:** `0.0 BL/s` on all 4 checkpoints.
 - **Decision:** Do **not** promote. Stop repeating the same `67+3` shared-scalar parameterization. Next steps: (a) check `validate_h32_biounify.py` to pass training loss weights (fix artificial `repro_diff`); (b) check primary functional polarity data (Randi 2023) for `AVB↔AVA` and `AWA→AIY`; and (c) test a targeted subset of `extrasynaptic_v1.npz` neuropeptide–GPCR pairs (`pdfr-1`, `ckr-1/2`, `npr-5`, `dmsr-7`, `frpr-3`) alongside `RIM → LGC-55`.
+
+### 2026-12-22 — PLANNED: H3.2 4-Hour 4-Arm Controlled Biological Screen (`h32-4h-screen`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Which single biological lever (targeted `extrasynaptic_v1` neuropeptides, hypothesized `AVB↔AVA` mutual inhibition probe, or per-pathway `AWA/AIY` vs `ASE/AIB` release thresholds) actually breaks the forward/reversal lock-in observed across `U2`, `h32-4h`, and `h32-8h`?
+- **Parent:** `CORE-seed1` + warm-start `R2-head_active` (`bio_agar_head_active_seed112.json`, `63-D` embedded) on all 4 arms.
+- **Common settings:** `bottleneck_loss=1` (`80*max(err_f, err_e)^2 + 20*(err_f^2 + err_e^2)`), `stop_weight=15`, `amp_weight=40`, `ta_min_weight=10`, `sigma0=0.45`, `POP=128`, `W_SECONDS=7200` (2 h/arm × 2 waves = 4 h wall-clock / 8 GPU-hours), `0 pA` on all 302 neurons, zero state machines.
+- **4 arms (exact free params):**
+  - **Wave 1 GPU 0 — `ArmA-peptides` (seed `501`, `84` free):** `67` circuit + `3` `RIM→LGC-55` + `14` targeted `extrasynaptic_v1` neuropeptides (`pdfr-1`, `ckr-1`, `ckr-2`, `npr-5`, `dmsr-7`, `frpr-3`).
+  - **Wave 1 GPU 1 — `ArmB-avb-ava-probe` (seed `502`, `70` free):** `67` circuit + `3` `RIM→LGC-55` + opt-in in-memory `AVB↔AVA` `-85 mV` probe (**explicitly labeled unproven hypothesis test**; `edge_polarity_v1` untouched!).
+  - **Wave 2 GPU 0 — `ArmC-pathway-rel` (seed `503`, `74` free):** `67` circuit + `3` `RIM→LGC-55` + `4` per-pathway release-threshold offsets (`AWA`, `AIY`, `ASE`, `AIB`).
+  - **Wave 2 GPU 1 — `ArmAC-combo` (seed `504`, `88` free):** `ArmA + ArmC` combined.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_screen_mbslnx2.sh`
+- **Validation:** `validate_h32_biounify.py` restores exact saved flags & weights (`repro_diff = 0.0`) on all 4 arms: H1.2 24 s sequence, 21 s no-cue, sensory-blocked, `tyramine_ablation`, held-out SI liquid swim, `dt/2`, and `|z| > 1.0` parameter shifts.

@@ -69,6 +69,44 @@ TYR_PRIOR_CENTERS = np.array([np.log(1.0), np.log(0.5), np.log(0.5)], dtype=np.f
 TYR_PRIOR_SCALES = np.array([1.5, 1.5, 1.0], dtype=np.float64)
 TYR_PARAM_NAMES = ("lgc55_g_avb_nS", "lgc55_g_head_nS", "lgc55_tau_ta_s")
 
+# 6 verified locomotion-hub neuropeptide-GPCR pairs from extrasynaptic_v1.npz (Beets/Ripoll-Sanchez 2023)
+PEP_SUBSET_IDX = (10, 210, 220, 244, 30, 25)  # pdfr-1, ckr-1, ckr-2, npr-5, dmsr-7, frpr-3
+PEP_SUBSET_LABELS = ("pdfr1", "ckr1", "ckr2", "npr5", "dmsr7", "frpr3")
+PEP_PARAM_NAMES = tuple(
+    [f"pep_{lbl}_exc" for lbl in PEP_SUBSET_LABELS]
+    + [f"pep_{lbl}_inh" for lbl in PEP_SUBSET_LABELS]
+    + ["pep_log_tau_s", "pep_unit_nS"]
+)  # 14 params
+
+# 4 per-pathway release threshold offsets (mV): decouples forward (AWA/AIY) vs aversive (ASE/AIB)
+PATHWAY_REL_NAMES = ("rel_off_AWA_mV", "rel_off_AIY_mV", "rel_off_ASE_mV", "rel_off_AIB_mV")
+
+
+def _pathway_neuron_indices() -> dict[str, jax.Array]:
+    from r_elegans.model import load_builtin_model
+    ids = list(load_builtin_model().neuron_ids)
+    return {
+        "AWA": jnp.asarray([ids.index("AWAL"), ids.index("AWAR")], dtype=jnp.int32),
+        "AIY": jnp.asarray([ids.index("AIYL"), ids.index("AIYR")], dtype=jnp.int32),
+        "ASE": jnp.asarray([ids.index("ASEL"), ids.index("ASER")], dtype=jnp.int32),
+        "AIB": jnp.asarray([ids.index("AIBL"), ids.index("AIBR")], dtype=jnp.int32),
+        "AVB": jnp.asarray([ids.index("AVBL"), ids.index("AVBR")], dtype=jnp.int32),
+        "AVA": jnp.asarray([ids.index("AVAL"), ids.index("AVAR")], dtype=jnp.int32),
+    }
+
+
+def decode_peptide_subset_z(z_pep: jax.Array, n_all: int = 269) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
+    zc = jnp.clip(z_pep, -3.5, 3.5)
+    # Map [-3.5, 3.5] cleanly into softplus raw range [-10, +1.5]
+    raw_exc_sub = -4.0 + 1.5 * zc[:6]
+    raw_inh_sub = -4.0 + 1.5 * zc[6:12]
+    idx = jnp.asarray(PEP_SUBSET_IDX, dtype=jnp.int32)
+    raw_exc = jnp.full((n_all,), -12.0, dtype=jnp.float64).at[idx].set(raw_exc_sub)
+    raw_inh = jnp.full((n_all,), -12.0, dtype=jnp.float64).at[idx].set(raw_inh_sub)
+    log_tau_s = jnp.clip(math.log(3.0) + 0.6 * zc[12], math.log(0.5), math.log(20.0))
+    unit_nS = jax.nn.softplus(-1.5 + 1.0 * zc[13])
+    return raw_exc, raw_inh, log_tau_s, unit_nS
+
 
 def decode_tyramine_z(z_tyr: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
     zc = jnp.clip(z_tyr, -3.5, 3.5)
@@ -95,6 +133,9 @@ def rollout_h32_biounify(
     world: ChemicalBathSchedule,
     *,
     enable_tyramine: bool = True,
+    enable_peptides: bool = False,
+    enable_pathway_rel: bool = False,
+    probe_avb_ava_inh: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 2500,
     brain_substeps: int = 20,
@@ -110,6 +151,42 @@ def rollout_h32_biounify(
     priors = circuit_priors_bidir()
     vals = decode_circuit_z(z_full[:67], priors)
     net, sp, nmj_gain, nmj_thr, rel_slope, m_params = apply_circuit_params(vals, assets)
+    pidx = _pathway_neuron_indices()
+
+    # Optional unproven hypothesis probe: set undetermined (s=0) AVB<->AVA edges to -85 mV in-memory ONLY
+    if probe_avb_ava_inh:
+        rev_mat = net.synapse_reversal_mV
+        for src_k, dst_k in (("AVB", "AVA"), ("AVA", "AVB")):
+            s_i, d_i = pidx[src_k], pidx[dst_k]
+            rev_mat = rev_mat.at[jnp.ix_(d_i, s_i)].set(-85.0)
+        net = net._replace(synapse_reversal_mV=rev_mat)
+
+    cursor = 67
+    mp = initial_molecular_modulator_params(mod_assets, g_lgc55_avb_nS=0.0, g_lgc55_head_nS=0.0, peptide_unit_nS=0.0)
+    if enable_tyramine:
+        lg_avb, lg_head, l_tau = decode_tyramine_z(z_full[cursor : cursor + 3])
+        mp = mp._replace(tyramine=mp.tyramine._replace(log_g_avb_nS=lg_avb, log_g_head_nS=lg_head, log_tau_ta_s=l_tau))
+        cursor += 3
+    use_ta = bool(enable_tyramine) and (not zero_tyramine)
+
+    use_pep = bool(enable_peptides)
+    if use_pep:
+        r_exc, r_inh, l_ptau, p_unit = decode_peptide_subset_z(z_full[cursor : cursor + 14], mod_assets.n_peptide_pairs)
+        mp = mp._replace(
+            peptide=mp.peptide._replace(raw_exc=r_exc, raw_inh=r_inh, log_tau_s=l_ptau),
+            peptide_unit_nS=p_unit,
+        )
+        cursor += 14
+
+    if enable_pathway_rel:
+        pr = 12.0 * jnp.clip(z_full[cursor : cursor + 4], -3.5, 3.5) / 3.5
+        rt = net.release_threshold_mV
+        rt = rt.at[pidx["AWA"]].add(pr[0])
+        rt = rt.at[pidx["AIY"]].add(pr[1])
+        rt = rt.at[pidx["ASE"]].add(pr[2])
+        rt = rt.at[pidx["AIB"]].add(pr[3])
+        net = net._replace(release_threshold_mV=rt)
+        cursor += 4
 
     chem_g_nS = jnp.where(zero_chemical, 0.0, sp[0])
     chemo_tonic = chemo_tonic_min + (1.0 - chemo_tonic_min) * jax.nn.sigmoid(sp[1])
@@ -122,12 +199,6 @@ def rollout_h32_biounify(
     a_tau_s = jnp.clip(vals[65], 0.005, 0.5)
     a_gains_21 = jnp.where(assets.da_local_mask > 0.5, a_da_g, a_va_g)
     b_gains_18 = jnp.where(assets.db_local_mask > 0.5, b_db_g, b_vb_g)
-
-    mp = initial_molecular_modulator_params(mod_assets, g_lgc55_avb_nS=0.0, g_lgc55_head_nS=0.0, peptide_unit_nS=0.0)
-    if enable_tyramine and z_full.shape[0] >= 70:
-        lg_avb, lg_head, l_tau = decode_tyramine_z(z_full[67:70])
-        mp = mp._replace(tyramine=mp.tyramine._replace(log_g_avb_nS=lg_avb, log_g_head_nS=lg_head, log_tau_ta_s=l_tau))
-    use_ta = bool(enable_tyramine) and (not zero_tyramine)
 
     s_cfg = EmbodiedSensoryConfig(chemical_gain_nS=1.0, b_bend_gain_nS=0.0, dva_gain_nS=1.0, smdd_gain_nS=0.0)
     brain0 = initial_h31_network_state(net, config)
@@ -187,7 +258,7 @@ def rollout_h32_biounify(
         else:
             brain_next, mod_next = advance_h31_with_modulators(
                 st.brain, st.mod, net, mp, mod_assets, dt_s, brain_substeps, config,
-                base_membrane_input=base_mem, enable_tyramine=use_ta, enable_peptides=False,
+                base_membrane_input=base_mem, enable_tyramine=use_ta, enable_peptides=use_pep,
             )
 
         rel = jax.nn.sigmoid((brain_next.voltage_mV - nmj_thr) / rel_slope)
@@ -249,6 +320,10 @@ def score_biounify_jax(
     worlds: tuple[ChemicalBathSchedule, ChemicalBathSchedule, ChemicalBathSchedule],
     *,
     enable_tyramine: bool = True,
+    enable_peptides: bool = False,
+    enable_pathway_rel: bool = False,
+    probe_avb_ava_inh: bool = False,
+    bottleneck_loss: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 2500,
     brain_substeps: int = 20,
@@ -264,10 +339,17 @@ def score_biounify_jax(
     i0 = int(round(3.0 / sample_dt))
     i1 = int(round((n_steps * dt_s) / sample_dt))
 
-    rf = rollout_h32_biounify(z_full, assets, mod_assets, w_forage, enable_tyramine=enable_tyramine, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride)
-    re = rollout_h32_biounify(z_full, assets, mod_assets, w_escape, enable_tyramine=enable_tyramine, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride)
-    rs = rollout_h32_biounify(z_full, assets, mod_assets, w_stop, enable_tyramine=enable_tyramine, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride)
-    rb = rollout_h32_biounify(z_full, assets, mod_assets, w_forage, enable_tyramine=enable_tyramine, zero_chemical=True, dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride)
+    rk = dict(
+        enable_tyramine=enable_tyramine,
+        enable_peptides=enable_peptides,
+        enable_pathway_rel=enable_pathway_rel,
+        probe_avb_ava_inh=probe_avb_ava_inh,
+        dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride,
+    )
+    rf = rollout_h32_biounify(z_full, assets, mod_assets, w_forage, **rk)
+    re = rollout_h32_biounify(z_full, assets, mod_assets, w_escape, **rk)
+    rs = rollout_h32_biounify(z_full, assets, mod_assets, w_stop, **rk)
+    rb = rollout_h32_biounify(z_full, assets, mod_assets, w_forage, zero_chemical=True, **rk)
 
     mf = window_bio_agar_metrics(rf["angles"], rf["pos"], rf["head"], rf["cord_v"], rf["head_v"], rf["dv_cmd"], i0, i1, sample_dt)
     me = window_bio_agar_metrics(re["angles"], re["pos"], re["head"], re["cord_v"], re["head_v"], re["dv_cmd"], i0, i1, sample_dt)
@@ -282,10 +364,16 @@ def score_biounify_jax(
     freq_e = me["dom_freq"]
 
     ta_e_mean = jnp.mean(re["ta_level"][i0:i1])
-    # Joint loss: tunable curriculum weights (Stage 1: ignite both directions + RIM release; Stage 2: tighten stop/blk)
+    err_f = jnp.clip(0.22 - fwd_f, 0.0, 0.5)
+    err_e = jnp.clip(fwd_e + 0.22, 0.0, 0.5)
+    spd_term = (
+        80.0 * jnp.square(jnp.maximum(err_f, err_e)) + 20.0 * (jnp.square(err_f) + jnp.square(err_e))
+        if bottleneck_loss
+        else 60.0 * (jnp.square(err_f) + jnp.square(err_e))
+    )
+    # Joint loss: tunable curriculum weights (bottleneck_loss forces lifting the weaker direction first!)
     loss = (
-        60.0 * jnp.square(jnp.clip(0.22 - fwd_f, 0.0, 0.5))
-        + 60.0 * jnp.square(jnp.clip(fwd_e + 0.22, 0.0, 0.5))
+        spd_term
         + 25.0 * jnp.square(jnp.clip(0.55 - wq_f, 0.0, 1.5))
         + 25.0 * jnp.square(jnp.clip(wq_e + 0.55, 0.0, 1.5))
         + amp_weight * jnp.square(jnp.clip(0.22 - mf["mid_brms"], 0.0, 0.5))
@@ -333,6 +421,10 @@ def main() -> None:
     ap.add_argument("--out-json", required=True)
     ap.add_argument("--init-json", default=None)
     ap.add_argument("--enable-tyramine", type=int, default=1)
+    ap.add_argument("--enable-peptides", type=int, default=0)
+    ap.add_argument("--enable-pathway-rel", type=int, default=0)
+    ap.add_argument("--probe-avb-ava-inh", type=int, default=0)
+    ap.add_argument("--bottleneck-loss", type=int, default=0)
     ap.add_argument("--seed", type=int, default=401)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
@@ -347,7 +439,11 @@ def main() -> None:
     a = ap.parse_args()
 
     enable_ta = bool(a.enable_tyramine)
-    dim = 70 if enable_ta else 67
+    enable_pep = bool(a.enable_peptides)
+    enable_pr = bool(a.enable_pathway_rel)
+    probe_inh = bool(a.probe_avb_ava_inh)
+    bn_loss = bool(a.bottleneck_loss)
+    dim = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + (4 if enable_pr else 0)
     d_core = json.load(open(a.core_fit))
     base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
@@ -355,7 +451,8 @@ def main() -> None:
     worlds = make_train_worlds()
 
     print(
-        f"H3.2 Single-Vector Biological Trainer | enable_tyramine={enable_ta} | dim={dim} | "
+        f"H3.2 Single-Vector Biological Trainer | ta={enable_ta} pep={enable_pep} p_rel={enable_pr} "
+        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} | dim={dim} | "
         f"init={a.init_json or 'zero'} | w_stop={a.stop_weight} w_amp={a.amp_weight} w_ta={a.ta_min_weight} | "
         f"seed={a.seed} popsize={a.popsize} steps={a.n_steps} train_s={a.train_seconds:.0f}"
     )
@@ -365,7 +462,9 @@ def main() -> None:
     def eval_pop(z_batch: jax.Array):
         return jax.vmap(
             lambda z: score_biounify_jax(
-                z, assets, mod_assets, worlds, enable_tyramine=enable_ta,
+                z, assets, mod_assets, worlds,
+                enable_tyramine=enable_ta, enable_peptides=enable_pep,
+                enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh, bottleneck_loss=bn_loss,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
                 stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
             )
@@ -400,14 +499,23 @@ def main() -> None:
     gen = 0
     restarts = 0
     priors = circuit_priors_bidir()
-    names = [p.name for p in priors] + (list(TYR_PARAM_NAMES) if enable_ta else [])
+    names = (
+        [p.name for p in priors]
+        + (list(TYR_PARAM_NAMES) if enable_ta else [])
+        + (list(PEP_PARAM_NAMES) if enable_pep else [])
+        + (list(PATHWAY_REL_NAMES) if enable_pr else [])
+    )
 
     def _save():
         shifted = [names[i] for i in range(dim) if abs(best_z[i]) > 1.0]
         payload = {
-            "schema": "h32_biounify_v1",
+            "schema": "h32_biounify_v2",
             "core_fit": a.core_fit,
             "enable_tyramine": enable_ta,
+            "enable_peptides": enable_pep,
+            "enable_pathway_rel": enable_pr,
+            "probe_avb_ava_inh": probe_inh,
+            "bottleneck_loss": bn_loss,
             "dim": dim,
             "param_names": names,
             "z": best_z.tolist(),

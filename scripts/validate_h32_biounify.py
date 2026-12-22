@@ -36,6 +36,10 @@ def validate_one(path: str) -> dict:
     d = json.load(open(path))
     z = jnp.asarray(d["z"], dtype=jnp.float64)
     enable_ta = bool(d["enable_tyramine"])
+    enable_pep = bool(d.get("enable_peptides", False))
+    enable_pr = bool(d.get("enable_pathway_rel", False))
+    probe_inh = bool(d.get("probe_avb_ava_inh", False))
+    bn_loss = bool(d.get("bottleneck_loss", False))
     dt_s = float(d.get("dt_s", 0.004))
     substeps = int(d.get("brain_substeps", 20))
     stride = int(d.get("stride", 5))
@@ -50,13 +54,21 @@ def validate_one(path: str) -> dict:
     worlds = make_train_worlds()
     w_forage, w_escape, w_stop = worlds
 
+    rk = dict(
+        enable_tyramine=enable_ta,
+        enable_peptides=enable_pep,
+        enable_pathway_rel=enable_pr,
+        probe_avb_ava_inh=probe_inh,
+        dt_s=dt_s, brain_substeps=substeps, stride=stride,
+    )
     repro_loss, repro_m = jax.jit(
         lambda zz: score_biounify_jax(
-            zz, ast_agar, mod_ast, worlds, enable_tyramine=enable_ta,
-            dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride,
+            zz, ast_agar, mod_ast, worlds,
+            bottleneck_loss=bn_loss, n_steps=n_steps,
             stop_weight=float(d.get("stop_weight", 120.0)),
             amp_weight=float(d.get("amp_weight", 15.0)),
             ta_min_weight=float(d.get("ta_min_weight", 0.0)),
+            **rk,
         )
     )(z)
     repro_diff = abs(float(repro_loss) - float(d["best_loss"]))
@@ -74,13 +86,13 @@ def validate_one(path: str) -> dict:
         ], dtype=jnp.float64),
     )
     ix = lambda s: int(round(s / sample_dt))
-    r_seq = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_seq, enable_tyramine=enable_ta, dt_s=dt_s, n_steps=int(round(24.0 / dt_s)), brain_substeps=substeps, stride=stride))()
-    r_nc = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_stop, enable_tyramine=enable_ta, dt_s=dt_s, n_steps=int(round(21.0 / dt_s)), brain_substeps=substeps, stride=stride))()
-    r_blk = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, enable_tyramine=enable_ta, zero_chemical=True, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride))()
-    r_e_nota = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_escape, enable_tyramine=enable_ta, zero_tyramine=True, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride))()
-    r_liq = jax.jit(lambda: rollout_h32_biounify(z, ast_liq, mod_ast, w_forage, enable_tyramine=enable_ta, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride))()
-    r_fine = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, enable_tyramine=enable_ta, dt_s=dt_s * 0.5, n_steps=n_steps * 2, brain_substeps=substeps * 2, stride=stride * 2))()
-    r_coarse = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, enable_tyramine=enable_ta, dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride))()
+    r_seq = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_seq, n_steps=int(round(24.0 / dt_s)), **rk))()
+    r_nc = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_stop, n_steps=int(round(21.0 / dt_s)), **rk))()
+    r_blk = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, zero_chemical=True, n_steps=n_steps, **rk))()
+    r_e_nota = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_escape, zero_tyramine=True, n_steps=n_steps, **rk))()
+    r_liq = jax.jit(lambda: rollout_h32_biounify(z, ast_liq, mod_ast, w_forage, n_steps=n_steps, **rk))()
+    r_fine = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, enable_tyramine=enable_ta, enable_peptides=enable_pep, enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh, dt_s=dt_s * 0.5, n_steps=n_steps * 2, brain_substeps=substeps * 2, stride=stride * 2))()
+    r_coarse = jax.jit(lambda: rollout_h32_biounify(z, ast_agar, mod_ast, w_forage, n_steps=n_steps, **rk))()
 
     mf_seq = window_bio_agar_metrics(r_seq["angles"], r_seq["pos"], r_seq["head"], r_seq["cord_v"], r_seq["head_v"], r_seq["dv_cmd"], ix(3.0), ix(6.0), sample_dt)
     me_seq = window_bio_agar_metrics(r_seq["angles"], r_seq["pos"], r_seq["head"], r_seq["cord_v"], r_seq["head_v"], r_seq["dv_cmd"], ix(10.0), ix(14.0), sample_dt)
@@ -93,6 +105,10 @@ def validate_one(path: str) -> dict:
     return {
         "file": path,
         "enable_tyramine": enable_ta,
+        "enable_peptides": enable_pep,
+        "enable_pathway_rel": enable_pr,
+        "probe_avb_ava_inh": probe_inh,
+        "bottleneck_loss": bn_loss,
         "generations_done": d["generations_done"],
         "elapsed_s": d["elapsed_s"],
         "stored_loss": d["best_loss"],
