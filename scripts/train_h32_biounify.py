@@ -481,9 +481,23 @@ def main() -> None:
         if raw_z is None:
             raise KeyError(f"Could not find z vector in {a.init_json} (keys={list(dj.keys())})")
         zr = np.asarray(raw_z, dtype=np.float64).reshape(-1)
-        n_copy = min(zr.shape[0], dim)
-        init_z_np[:n_copy] = zr[:n_copy]
-        print(f"Loaded warm-start z ({zr.shape[0]} -> {n_copy}/{dim}) from {a.init_json}")
+        if zr.shape[0] == dim:
+            init_z_np[:] = zr
+        elif (
+            dj.get("enable_tyramine", False)
+            and not dj.get("enable_peptides", False)
+            and dj.get("enable_pathway_rel", False)
+            and zr.shape[0] == 74
+            and enable_ta and enable_pep and enable_pr and dim == 88
+        ):
+            # Exact slot mapping: ArmC (74-D) -> ArmAC (88-D), keeping peptide slots at 0
+            init_z_np[:70] = zr[:70]
+            init_z_np[84:88] = zr[70:74]
+            print(f"Mapped ArmC 74-D -> ArmAC 88-D (pathway_rel placed at 84:88, peptides at 0) from {a.init_json}")
+        else:
+            n_copy = min(zr.shape[0], dim)
+            init_z_np[:n_copy] = zr[:n_copy]
+        print(f"Loaded warm-start z ({zr.shape[0]} -> {dim}) from {a.init_json}")
     init_z_np = np.clip(init_z_np, -3.5, 3.5)
 
     z0 = jnp.asarray(init_z_np, dtype=jnp.float64)

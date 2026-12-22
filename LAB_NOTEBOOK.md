@@ -19888,3 +19888,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   3. **`ArmAC-combo` was the only arm to reach measurable backward physical speed** (`fwd_e = -0.0125 BL/s`, `brms_e = 0.0058`), shifting `pep_ckr2_exc`, `pep_npr5_exc`, `pep_frpr3_exc`, `pep_ckr1_inh`, `pep_dmsr7_inh`, `pep_unit_nS`, `rel_off_AWA_mV`, `rel_off_AIY_mV`, and `lgc55_g_avb_nS` beyond `1 sd`.
   4. **Exact remaining bottleneck:** In all 4 arms, `ta_e = 0.0` (`rim_v_e = -31 to -38 mV`) while `rim_v_f` was actually *more* depolarized (`-6.1 to -16.3 mV`). `DA/VA` produces the right tail-to-head wave (`wq_e = -0.649`), just below the oscillation amplitude threshold (`brms_e = 0.005`).
 - **Decision:** Do **not** promote yet (still `0/4` on full `escape_rev_ok`). **Next promising direction:** warm-start directly from **`ArmC-pathway-rel` (`armC_prel_seed503.json`)** — adding a small `brms_e` ignition push / checking `ASE → AIB → AVA` vs `AWA → AIY → AVB` drive — or run **ArmAC-combo** for longer with `ArmC` as the parent.
+
+### 2026-12-22 — PLANNED: H3.2 4-Hour ArmC Follow-Up Push (`h32-4h-armc-push`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Starting directly from `ArmC-pathway-rel` (`armC_prel_seed503.json`, `wq_f = +0.643`, `wq_e = -0.649`, `brms_e = 0.0048`, `stop = nocue = blk = 0.027 rad`), can stronger `brms` ignition (`amp_weight = 100.0`) — alone or with the 6 verified `extrasynaptic_v1` neuropeptides — lift `brms_e` past the oscillation threshold so **one single static `0 pA` biological vector** both crawls forward AND escapes backward?
+- **Arms (`TRAIN_SECONDS=14400`, `4 h/GPU`, `POP=128`, `sigma0=0.35`, `bottleneck_loss=1`, `stop_weight=25`, `amp_weight=100`, `ta_min_weight=10`):**
+  - **GPU 0 (`C1-armc-ignite`, seed `601`, `74` free):** `ArmC-pathway-rel` continuation (`67` circuit + `3` `RIM→LGC-55` + `4` `AWA/AIY/ASE/AIB` `rel_off`).
+  - **GPU 1 (`C2-armac-from-armc`, seed `602`, `88` free):** `ArmC + 6 verified neuropeptides` (`pdfr-1`, `ckr-1`, `ckr-2`, `npr-5`, `dmsr-7`, `frpr-3`), using exact `74-D → 88-D` slot mapping (`pathway_rel` placed at `84:88`, peptide slots initialized at `0`).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_armc_push_mbslnx2.sh`
+- **Validation:** `validate_h32_biounify.py` with exact saved flags & weights (`repro_diff = 0.0`), H1.2 24 s sequence, 21 s no-cue, sensory-blocked, `tyramine_ablation`, held-out SI liquid swim, `dt/2`, and `|z| > 1.0` shifts.
