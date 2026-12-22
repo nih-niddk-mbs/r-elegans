@@ -19870,3 +19870,21 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_screen_mbslnx2.sh`
 - **Validation:** `validate_h32_biounify.py` restores exact saved flags & weights (`repro_diff = 0.0`) on all 4 arms: H1.2 24 s sequence, 21 s no-cue, sensory-blocked, `tyramine_ablation`, held-out SI liquid swim, `dt/2`, and `|z| > 1.0` parameter shifts.
+
+### 2026-12-22 — RESULT (DIAGNOSTIC WINNER: `ArmC-pathway-rel`, `wq_f = +0.643` / `wq_e = -0.649`): `h32-4h-screen-20261222T151822Z-2612158` (`git_head = 130639f`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_screen_validation.err = 0 bytes`. All 4 arms completed 2 h (`57–63` gens, `restarts=0`), **`repro_diff = 0.0` on ALL 4**, **`dt/2 abs_diff_fwd = 0.0006–0.0088 BL/s` on ALL 4**.
+- **Head-to-head comparison (`0/4` passed full `escape_rev_ok`; `3/4` passed `6/7` checks including `forage_fwd_ok`, `stop`, `nocue_21s`, `sensory_blocked`, `repro_ok`, `dt_half_ok`):**
+  | Arm | `loss` | `fwd_f` / `freq_f` | `fwd_e` / `brms_e` | `wq_f` / `wq_e` | `stop` / `nocue` / `blk` | `dt/2` | `|z|>1 sd` |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | `ArmA-peptides` (501, 84 free) | `5.45` | `+0.2392` / `1.00 Hz` | `0.0000` / `0.0014` | `+0.639` / `-0.469` | **`0.010` / `0.010` / `0.010`** | `0.0006` | `41/84` |
+  | `ArmB-avb-ava-probe` (502, 70 free) | `5.13` | `+0.3095` / `1.00 Hz` | `0.0000` / `0.0011` | `+0.661` / `-0.425` | **`0.010` / `0.010` / `0.010`** | `0.0088` | `41/70` |
+  | **`ArmC-pathway-rel` (503, 74 free)** | **`4.61`** | **`+0.2898` / `0.99 Hz`** | `0.0000` / `0.0048` | **`+0.643` / `-0.649`** | `0.027` / `0.027` / `0.027` | `0.0025` | `37/74` |
+  | `ArmAC-combo` (504, 88 free) | `5.78` | `+0.1456` / `1.02 Hz` | **`-0.0125` / `0.0058`** | `+0.581` / `-0.494` | `0.165` / `0.165` / `0.165` | `0.0034` | `53/88` |
+- **Key scientific conclusions:**
+  1. **Clear winner: `ArmC-pathway-rel` (per-pathway `AWA/AIY/ASE/AIB` release thresholds).** Achieved the lowest loss (`4.61`) and **nearly symmetric full-quality traveling waves (`wq_f = +0.643`, `wq_e = -0.649`)** in **one single static `0 pA` biological brain** while keeping `stop = nocue = sensory_blocked = 0.0268 rad`.
+  2. **`ArmB` (`AVB↔AVA = -85 mV` probe) did NOT break the lock-in** (`loss=5.13`, `wq_e=-0.425`, `brms_e=0.0011`) — confirms missing `AVB↔AVA` inhibition alone is **not** the primary bottleneck (no edit to `edge_polarity_v1` warranted).
+  3. **`ArmAC-combo` was the only arm to reach measurable backward physical speed** (`fwd_e = -0.0125 BL/s`, `brms_e = 0.0058`), shifting `pep_ckr2_exc`, `pep_npr5_exc`, `pep_frpr3_exc`, `pep_ckr1_inh`, `pep_dmsr7_inh`, `pep_unit_nS`, `rel_off_AWA_mV`, `rel_off_AIY_mV`, and `lgc55_g_avb_nS` beyond `1 sd`.
+  4. **Exact remaining bottleneck:** In all 4 arms, `ta_e = 0.0` (`rim_v_e = -31 to -38 mV`) while `rim_v_f` was actually *more* depolarized (`-6.1 to -16.3 mV`). `DA/VA` produces the right tail-to-head wave (`wq_e = -0.649`), just below the oscillation amplitude threshold (`brms_e = 0.005`).
+- **Decision:** Do **not** promote yet (still `0/4` on full `escape_rev_ok`). **Next promising direction:** warm-start directly from **`ArmC-pathway-rel` (`armC_prel_seed503.json`)** — adding a small `brms_e` ignition push / checking `ASE → AIB → AVA` vs `AWA → AIY → AVB` drive — or run **ArmAC-combo** for longer with `ArmC` as the parent.
