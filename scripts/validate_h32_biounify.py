@@ -54,6 +54,9 @@ def validate_one(path: str) -> dict:
         lambda zz: score_biounify_jax(
             zz, ast_agar, mod_ast, worlds, enable_tyramine=enable_ta,
             dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride,
+            stop_weight=float(d.get("stop_weight", 120.0)),
+            amp_weight=float(d.get("amp_weight", 15.0)),
+            ta_min_weight=float(d.get("ta_min_weight", 0.0)),
         )
     )(z)
     repro_diff = abs(float(repro_loss) - float(d["best_loss"]))

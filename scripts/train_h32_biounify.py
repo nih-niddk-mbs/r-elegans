@@ -424,6 +424,9 @@ def main() -> None:
             "dt_s": a.dt_s,
             "brain_substeps": a.brain_substeps,
             "stride": a.stride,
+            "stop_weight": a.stop_weight,
+            "amp_weight": a.amp_weight,
+            "ta_min_weight": a.ta_min_weight,
             "peptides_held_zero_reason": "538 extra free params deferred from Stage-1 4h budget to isolate RIM->LGC-55",
         }
         save_atomic(a.out_json, payload)
