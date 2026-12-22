@@ -19835,3 +19835,23 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_curriculum_mbslnx2.sh`
 - **Schedule:** Stage 1 (`4 h/GPU`, seeds `411/412`, `sigma0=0.45`, `stop_weight=10`, `amp_weight=45`, `ta_min_weight=15`) → Stage 2 (`4 h/GPU`, seeds `421/422`, `sigma0=0.25`, `stop_weight=120`, `amp_weight=25`, `ta_min_weight=10`) → untruncated `validate_h32_biounify.py` on all 4 checkpoints (`S1/S2 × R2/E2`), logging `rim_v_f`, `rim_v_e`, `ta_f`, `ta_e`, H1.2 24 s sequence, 21 s no-cue, sensory-blocked, `tyramine_ablation`, held-out SI liquid swim, `repro_diff`, `dt/2`, and `|z| > 1.0` shifts.
+
+### 2026-12-22 — RESULT (NEGATIVE FOR JOINT SWITCHING, POSITIVE FOR `RIM → LGC-55` ENGAGEMENT): `h32-8h-curriculum-20261222T045251Z-2542621` (`git_head = 379e38b`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** CLEAN. `5 passed in 501.98s`, `h32_curriculum_validation.err = 0 bytes`. All 4 runs finished 126 generations cleanly (`~14459–14478 s`, `restarts=0`).
+  - **`repro_diff` note (validator weight mismatch):** `validate_h32_biounify.py` re-scored with default `(120, 15, 0)` instead of training weights (`S1`: `10/45/15`; `S2`: `120/25/10`), causing artificial loss offsets (`0.42–29.13`). All **physical metrics** (`fwd_f`, `fwd_e`, `wq_f`, `wq_e`, `ta_e`, `rim_v_e`) reproduced to 4 decimal places.
+  - **`dt/2` refinement check (`forage`):** EXCELLENT (`S1-R2`: `0.3162` vs `0.3144`, `abs_diff=0.0017 BL/s`; `S2-R2`: `0.3206` vs `0.3188`, `abs_diff=0.0018 BL/s`).
+- **Outcome (`0/4` passed both directions simultaneously):**
+  | Checkpoint | `fwd_f` / `freq_f` | `fwd_e` / `freq_e` | `wq_f` / `wq_e` | `rim_v_e` / `ta_e` | `stop` / `nocue` | `|z|>1 sd` |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `S1-from-R2` (411) | **`+0.3162` / `0.85 Hz`** | `+0.0014` / `0.62 Hz` | `+0.767` / `-0.311` | `-30.5 mV` / `0.000` | `0.118` / `0.670` | `44/70` |
+  | `S1-from-E2` (412) | `-0.0002` / `0.64 Hz` | **`-0.3165` / `1.12 Hz`** | `-0.002` / **`-0.971`** | **`-14.2 mV` / `0.908`** | `0.398` / `0.398` | `46/70` |
+  | `S2-from-R2` (421) | **`+0.3206` / `0.85 Hz`** | `+0.0003` / `0.63 Hz` | `+0.738` / `-0.390` | `-30.0 mV` / `0.000` | `0.051` / `0.564` | `39/70` |
+  | `S2-from-E2` (422) | `-0.0001` / `0.63 Hz` | `-0.0327` / `0.62 Hz` | `+0.001` / `-0.379` | `-31.0 mV` / `0.033` | `0.069` / `0.069` | `45/70` |
+- **Key scientific findings:**
+  1. **First genuine `RIM → LGC-55` engagement in the 302-neuron H3.1 brain (`S1-from-E2`):** `RIML/R` depolarized to `-14.23 mV` (`ta_e = 0.9081`) during `250 mM` NaCl vs `-31.21 mV` (`ta_f = 0.0004`) during diacetyl. Ablating `LGC-55` weakened escape speed from **`-0.3165` to `-0.3024 BL/s`** (`+4.5%` stronger reversal with `LGC-55` intact).
+  2. **Basin lock-in across 3 independent runs (`U2`, `h32-4h`, `h32-8h`):** Starting from `R2` kept forward crawl (`+0.321 BL/s`, `wq_e=-0.390` subthreshold backward wave) while starting from `E2` kept escape reversal (`-0.317 BL/s`, `wq_e=-0.971`). Stage 2's `stop_weight=120` crushed `S2-from-E2` escape amplitude (`-0.317 -> -0.033 BL/s`).
+  3. **Hysteresis in `S2-from-R2`:** `rest0=0.058`, `forage1=+0.310`, then `stop1=0.553` and `nocue=0.564` (once ignited, the wave keeps running after cue offset).
+  4. **Held-out liquid swim:** `0.0 BL/s` on all 4 checkpoints.
+- **Decision:** Do **not** promote. Stop repeating the same `67+3` shared-scalar parameterization. Next steps: (a) check `validate_h32_biounify.py` to pass training loss weights (fix artificial `repro_diff`); (b) check primary functional polarity data (Randi 2023) for `AVB↔AVA` and `AWA→AIY`; and (c) test a targeted subset of `extrasynaptic_v1.npz` neuropeptide–GPCR pairs (`pdfr-1`, `ckr-1/2`, `npr-5`, `dmsr-7`, `frpr-3`) alongside `RIM → LGC-55`.
