@@ -198,10 +198,11 @@ def rollout_h32_biounify(
         cord_v = jnp.mean(jnp.abs(brain_next.voltage_mV[assets.sensory_maps.b_indices]))
         head_v = jnp.mean(jnp.abs(brain_next.voltage_mV[assets.sensory_maps.smdd_indices]))
         dv_cmd = jnp.mean(jnp.abs(dorsal - ventral))
-        return BioUnifyState(brain_next, mod_next, body_next, sens1, b_curv, a_curv, head_f), (cord_v, head_v, dv_cmd)
+        rim_v = jnp.mean(brain_next.voltage_mV[mod_assets.rim_indices])
+        return BioUnifyState(brain_next, mod_next, body_next, sens1, b_curv, a_curv, head_f), (cord_v, head_v, dv_cmd, rim_v)
 
     def _chunk(st, _):
-        st_out, (cv_s, hv_s, dv_s) = jax.lax.scan(_step, st, None, length=stride)
+        st_out, (cv_s, hv_s, dv_s, rv_s) = jax.lax.scan(_step, st, None, length=stride)
         return st_out, (
             st_out.body.joint_angles,
             st_out.body.position,
@@ -209,15 +210,16 @@ def rollout_h32_biounify(
             cv_s[-1],
             hv_s[-1],
             dv_s[-1],
+            rv_s[-1],
             st_out.mod.ta_level,
         )
 
     st0 = BioUnifyState(brain0, mod0, body0, sens0, curv0, curv0, head0)
-    _, (angles, pos, head, cord_v_t, head_v_t, dv_cmd_t, ta_t) = jax.lax.scan(_chunk, st0, None, length=n_steps // stride)
+    _, (angles, pos, head, cord_v_t, head_v_t, dv_cmd_t, rim_v_t, ta_t) = jax.lax.scan(_chunk, st0, None, length=n_steps // stride)
     return {
         "angles": angles, "pos": pos, "head": head,
         "cord_v": cord_v_t, "head_v": head_v_t, "dv_cmd": dv_cmd_t,
-        "ta_level": ta_t,
+        "rim_v": rim_v_t, "ta_level": ta_t,
     }
 
 
@@ -251,6 +253,9 @@ def score_biounify_jax(
     n_steps: int = 2500,
     brain_substeps: int = 20,
     stride: int = 5,
+    stop_weight: float = 120.0,
+    amp_weight: float = 15.0,
+    ta_min_weight: float = 0.0,
 ) -> tuple[jax.Array, dict[str, jax.Array]]:
     """Evaluate ONE static biological vector across Forage + Escape + Stop + Sensory-Blocked."""
 
@@ -276,18 +281,20 @@ def score_biounify_jax(
     freq_f = mf["dom_freq"]
     freq_e = me["dom_freq"]
 
-    # Joint loss: strong symmetric incentive for BOTH forward crawl AND escape reversal + quiet stop/blocked
+    ta_e_mean = jnp.mean(re["ta_level"][i0:i1])
+    # Joint loss: tunable curriculum weights (Stage 1: ignite both directions + RIM release; Stage 2: tighten stop/blk)
     loss = (
         60.0 * jnp.square(jnp.clip(0.22 - fwd_f, 0.0, 0.5))
         + 60.0 * jnp.square(jnp.clip(fwd_e + 0.22, 0.0, 0.5))
         + 25.0 * jnp.square(jnp.clip(0.55 - wq_f, 0.0, 1.5))
         + 25.0 * jnp.square(jnp.clip(wq_e + 0.55, 0.0, 1.5))
-        + 15.0 * jnp.square(jnp.clip(0.18 - mf["mid_brms"], 0.0, 0.5))
-        + 15.0 * jnp.square(jnp.clip(0.18 - me["mid_brms"], 0.0, 0.5))
+        + amp_weight * jnp.square(jnp.clip(0.22 - mf["mid_brms"], 0.0, 0.5))
+        + amp_weight * jnp.square(jnp.clip(0.22 - me["mid_brms"], 0.0, 0.5))
         + 4.0 * jnp.square(freq_f - 0.85)
         + 4.0 * jnp.square(freq_e - 1.05)
-        + 120.0 * jnp.square(jnp.maximum(stop_rng - 0.025, 0.0))
-        + 120.0 * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
+        + stop_weight * jnp.square(jnp.maximum(stop_rng - 0.025, 0.0))
+        + stop_weight * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
+        + ta_min_weight * jnp.square(jnp.maximum(0.10 - ta_e_mean, 0.0))
         + 0.05 * jnp.mean(jnp.square(z_full))
     )
     # Soft bonus once both directions genuinely emerge
@@ -313,7 +320,9 @@ def score_biounify_jax(
         "stop_rng": stop_rng,
         "blk_rng": blk_rng,
         "ta_f": jnp.mean(rf["ta_level"][i0:i1]),
-        "ta_e": jnp.mean(re["ta_level"][i0:i1]),
+        "ta_e": ta_e_mean,
+        "rim_v_f": jnp.mean(rf["rim_v"][i0:i1]),
+        "rim_v_e": jnp.mean(re["rim_v"][i0:i1]),
     }
     return loss, metrics
 
@@ -322,11 +331,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--core-fit", required=True)
     ap.add_argument("--out-json", required=True)
+    ap.add_argument("--init-json", default=None)
     ap.add_argument("--enable-tyramine", type=int, default=1)
     ap.add_argument("--seed", type=int, default=401)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
     ap.add_argument("--sigma0", type=float, default=0.65)
+    ap.add_argument("--stop-weight", type=float, default=120.0)
+    ap.add_argument("--amp-weight", type=float, default=15.0)
+    ap.add_argument("--ta-min-weight", type=float, default=0.0)
     ap.add_argument("--dt-s", type=float, default=0.004)
     ap.add_argument("--n-steps", type=int, default=2500)
     ap.add_argument("--brain-substeps", type=int, default=20)
@@ -343,6 +356,7 @@ def main() -> None:
 
     print(
         f"H3.2 Single-Vector Biological Trainer | enable_tyramine={enable_ta} | dim={dim} | "
+        f"init={a.init_json or 'zero'} | w_stop={a.stop_weight} w_amp={a.amp_weight} w_ta={a.ta_min_weight} | "
         f"seed={a.seed} popsize={a.popsize} steps={a.n_steps} train_s={a.train_seconds:.0f}"
     )
     t0 = time.time()
@@ -353,18 +367,27 @@ def main() -> None:
             lambda z: score_biounify_jax(
                 z, assets, mod_assets, worlds, enable_tyramine=enable_ta,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
+                stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
             )
         )(z_batch)
 
-    z0 = jnp.zeros((dim,), dtype=jnp.float64)
+    init_z_np = np.zeros((dim,), dtype=np.float64)
+    if a.init_json:
+        dj = json.load(open(a.init_json))
+        zr = np.asarray(dj.get("z", dj.get("best_z")), dtype=np.float64)
+        n_copy = min(zr.shape[0], dim)
+        init_z_np[:n_copy] = zr[:n_copy]
+    init_z_np = np.clip(init_z_np, -3.5, 3.5)
+
+    z0 = jnp.asarray(init_z_np, dtype=jnp.float64)
     l_pop, m_pop = eval_pop(jnp.repeat(z0[None, :], 2, axis=0))
     base_m = {k: round(float(v[0]), 4) for k, v in m_pop.items()}
-    print(f"JIT compiled in {time.time() - t0:.1f}s | z=0 baseline: {base_m}")
+    print(f"JIT compiled in {time.time() - t0:.1f}s | init baseline: {base_m}")
 
     import cma
     rng = np.random.default_rng(a.seed)
     best_loss = float(l_pop[0])
-    best_z = np.zeros((dim,), dtype=np.float64)
+    best_z = init_z_np.copy()
     best_m = base_m
     gen = 0
     restarts = 0
