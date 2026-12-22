@@ -19809,3 +19809,19 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Strictly held-out (never trained on):** SI liquid swimming (changing **only** fluid drag agar → water)
   - Numerical: `repro_diff < 1e-3`, `dt/2` `abs_diff_fwd <= 0.05 BL/s`
   - H3.1 reporting: list all free parameters with `|z| > 1.0`.
+
+### 2026-12-21 — RESULT (NEGATIVE, DIAGNOSTIC): `h32-4h-biounify-20261221T225738Z-2522103` (`git_head = 713021e`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs remain external on `mbslnx2.niddk.nih.gov`; unverifiable from the Mac).
+- **Execution & numerical integrity:** CLEAN. `5 passed in 497.21s`, `h32_biounify_validation.err = 0 bytes`. Both GPUs ran the full 4 h budget (`B1`: 124 gens, `14407.87 s`, `restarts=0`; `B2`: 125 gens, `14503.06 s`, `restarts=0`). **`repro_diff = 0.0`** on both; `dt/2 abs_diff_fwd = 0.0` (trivially, near-silent).
+- **Outcome (0/2 passed; expected informative negative result):**
+  - **`B1-tyramine-on` (`seed 401`, `70` free, `loss = 13.2607`):** `fwd_f = 0.0`, `fwd_e = 0.0`, `brms_f = 0.0009`, `brms_e = 0.0010`, `wq_f = +0.4041`, `wq_e = -0.1049`, `stop_rng = 0.0407`, `blk_rng = 0.0407`, `nocue_21s_rng = 0.0407`, **`ta_f = 0.0001`, `ta_e = 0.0001`**, held-out liquid swim `0.0 BL/s`. Checks: `repro_ok: true`, `dt_half_ok: true`, all behavior/H1.2 checks `false`.
+  - **`B2-tyramine-off` (`seed 402`, `67` free, `loss = 11.9908`):** `fwd_f = 0.0005`, `fwd_e = 0.0002`, `brms_f = 0.0042`, `brms_e = 0.0020`, `wq_f = +0.1762`, `wq_e = -0.3700`, `stop_rng = 0.0207`, `blk_rng = 0.0207`, `nocue_21s_rng = 0.0329`, held-out liquid swim `0.0 BL/s`. Checks: `repro_ok: true`, `stop/nocue/sensory_blocked: true`, `dt_half_ok: true`, `forage_fwd_ok: false`, `escape_rev_ok: false`.
+- **H3.1 parameter shifts (`|z| > 1.0`):**
+  - `B1` (`14/70`): `chem_sens_to_inter`, `chem_AVB_to_head`, `gap_sens_inter`, `rel_off_cord_A`, `release_slope_mV`, `smd_cross_rev_mV`, `smdv_bend_gain_nS`, `nmj_gain_SMDD`, `nmj_gain_SMDV`, `nmj_gain_head_other`, `nmj_gain_A`, `muscle_threshold_D`, `muscle_threshold_V`, `a_bend_tau_s`. **0/3 `LGC-55` tyramine params moved beyond `1 sd`.**
+  - `B2` (`16/67`): `chem_cmd_mutual`, `chem_A_to_D`, `chem_SMD_cross`, `chem_RMD_cross`, `chem_AVB_to_head`, `gap_sens_inter`, `gap_B_B`, `rel_off_DD`, `release_slope_mV`, `smd_cross_rev_mV`, `dva_gain_nS`, `nmj_gain_SMDV`, `nmj_gain_head_other`, `muscle_threshold_D`, `muscle_threshold_V`, `a_bend_gain_DA_nS`.
+- **Interpretation (two critical findings):**
+  1. **Quiescent-basin trap:** Starting cold from `z=0` against a `120×` silence penalty + simultaneous forward & backward objectives trapped both runs at near-zero bend amplitude (`brms ≈ 0.001–0.004 rad`).
+  2. **`RIM → LGC-55` was never tested:** `ta_e = 0.0001` means `RIML/R` never depolarized above its release threshold during `250 mM` NaCl, so tyramine was effectively off in `B1` too (`escape_wquad_no_tyramine = -0.1041` vs `-0.1049`).
+  3. **Encouraging signal:** Even at tiny amplitude, **both** single-vector static brains separated wave direction purely from biology (`B1`: `wq_f = +0.4041` vs `wq_e = -0.1049`; `B2`: `wq_f = +0.1762` vs `wq_e = -0.3700`).
+- **Decision:** Do **not** promote. Next attempt should: (a) warm-start from a locomoting single-vector H3.1 parent (`R2` or `E2`) or use a 2-stage curriculum (ignite both `brms` first with light stop penalty, then tighten silence); and (b) explicitly monitor/ensure `RIM` reaches release threshold so `LGC-55` is actually exercised.
