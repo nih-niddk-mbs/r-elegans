@@ -374,9 +374,17 @@ def main() -> None:
     init_z_np = np.zeros((dim,), dtype=np.float64)
     if a.init_json:
         dj = json.load(open(a.init_json))
-        zr = np.asarray(dj.get("z", dj.get("best_z")), dtype=np.float64)
+        raw_z = dj.get("z")
+        if raw_z is None:
+            raw_z = dj.get("best_z")
+        if raw_z is None and dj.get("candidates"):
+            raw_z = dj["candidates"][0]["z"]
+        if raw_z is None:
+            raise KeyError(f"Could not find z vector in {a.init_json} (keys={list(dj.keys())})")
+        zr = np.asarray(raw_z, dtype=np.float64).reshape(-1)
         n_copy = min(zr.shape[0], dim)
         init_z_np[:n_copy] = zr[:n_copy]
+        print(f"Loaded warm-start z ({zr.shape[0]} -> {n_copy}/{dim}) from {a.init_json}")
     init_z_np = np.clip(init_z_np, -3.5, 3.5)
 
     z0 = jnp.asarray(init_z_np, dtype=jnp.float64)
