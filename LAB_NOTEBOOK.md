@@ -19978,3 +19978,21 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_u2_polish_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`P1_voltages.txt`, `P2_voltages.txt`).
+
+### 2026-12-23 — **MILESTONE (`7/7` STRICT PASS! `passed = 1.0`, `loss = -3.0137`, `repro_diff = 0.0`): `P1-u2-da-7of7`**, `h32-8h-u2-polish-20261223T122716Z-2709932` (`git_head = 0019250`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_u2_polish_validation.err = 0 bytes`. `P1`: `252` gens, `28880.66 s`, `restarts=0`, **`repro_diff = 0.0`**, **`dt/2 = 0.0007 BL/s`** (`0.2635` vs `0.2642`). `P2`: `156` gens, `28945.54 s`, `restarts=0`, `repro_diff = 0.0`, `dt/2 = 0.0005 BL/s`.
+- **`P1-u2-da-7of7` (`u2_da_7of7_seed801.json`, `74` free bio params, `0 pA`, zero state machines, zero vector blending) — `7/7` STRICT CHECKS PASS:**
+  - **Forage (`5 µM` diacetyl):** **`+0.2635 BL/s`**, `0.57 Hz`, `brms = 0.888`, **`wq = +0.809`** (`AWA = -14.0 mV, r=1.00`; `ASEL/AIB/AVA/AVD/RIM/DA = r=0.00`).
+  - **Escape (`250 mM` NaCl):** **`-0.1450 BL/s`**, `1.11 Hz`, `brms = 0.223`, **`wq = -0.626`** (`AWA = r=0.00`; `ASEL r=0.95 → AIB r=1.00 → AVA r=0.78 / AVD r=1.00 / RIM r=0.94 (ta_e = 0.9307!) → VA r=0.84 / DA r=0.18`).
+  - **Controls:** Neutral Stop **`0.0394 rad`**, 21 s No-Cue **`0.0394 rad`**, Sensory-Blocked **`0.0394 rad`** (all 14 hubs `r=0.00` at stop).
+  - **Live 24 s switch:** **`forage1 = +0.2166 BL/s` → `escape = -0.1396 BL/s`**.
+  - **H3.1 shifts:** `44/74` > `1 sd` (including `lgc55_g_avb_nS`, `lgc55_g_head_nS`, `lgc55_tau_ta_s`, `rel_off_AWA_mV`, `rel_off_ASE_mV`).
+- **Honest caveats on `P1`:**
+  - Live 24 s sequence still shows cue-offset hysteresis (`rest0=0.071`, `stop1=0.680`, `stop2=0.601`, `forage2=-0.140` latched in reverse).
+  - `RIM → LGC-55` ablation is neutral on `P1` (`-0.1450` vs `-0.1447 BL/s`, `-0.626` vs `-0.630`) despite `ta_e = 0.9307`.
+  - Held-out SI liquid swim: `0.0 BL/s` (agar-only so far).
+  - `a_da_g = 0.710 nS` vs `a_va_g = 11.609 nS` (`DA` still only `r=0.18` during escape — room for `-0.25+ BL/s`!).
+- **`P2-u2-h12-seq` (`u2_h12_seq_seed802.json`, `6/7` checks):** `fwd_f = +0.1651`, `fwd_e = -0.0559`, `stop/nocue/blk = 0.0027`, **`dt/2 = 0.0005`**, reduced `stop1` hysteresis **`0.680 → 0.129 rad` (5.3×)** and `stop2` **`0.601 → 0.254 rad` (2.4×)**.
+- **Decision:** **PROMOTE `P1-u2-da-7of7` (`u2_da_7of7_seed801.json`)** as our **new canonical H3.2 biology-only multi-behavior worm** (`7/7` strict PASS, `0 pA`, zero state machines). Next step: clear `stop1`/`stop2` hysteresis (warm-starting `include_seq_loss=1` from `P1`) and test strictly held-out **2D chemotaxis** and **omega turn** behavior.
