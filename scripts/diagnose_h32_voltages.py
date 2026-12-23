@@ -57,6 +57,8 @@ from train_h32_biounify import (
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--n-steps", type=int, default=None)
+    ap.add_argument("--substeps", type=int, default=None)
     a = ap.parse_args()
 
     d = json.load(open(a.ckpt))
@@ -64,8 +66,8 @@ def main() -> None:
     enable_ta = bool(d.get("enable_tyramine", True))
     enable_pr = bool(d.get("enable_pathway_rel", False))
     dt_s = float(d.get("dt_s", 0.004))
-    substeps = int(d.get("brain_substeps", 20))
-    n_steps = int(d.get("n_steps", 2500))
+    substeps = int(a.substeps if a.substeps is not None else d.get("brain_substeps", 20))
+    n_steps = int(a.n_steps if a.n_steps is not None else d.get("n_steps", 2500))
     stride = int(d.get("stride", 5))
 
     d_core = json.load(open(d["core_fit"]))
@@ -153,7 +155,7 @@ def main() -> None:
             return st1, st1[0].voltage_mV
 
         _, v_t = jax.lax.scan(_chunk, (brain0, mod0, body0, sens0, curv0, curv0, head0), None, length=n_steps // stride)
-        return np.asarray(v_t)
+        return v_t
 
     ids = list(load_builtin_model().neuron_ids)
     groups = {
@@ -173,7 +175,7 @@ def main() -> None:
         "VA": [i for i, n in enumerate(ids) if n.startswith("VA")],
     }
     w_f, w_e, w_s = make_train_worlds()
-    i0 = int(round(3.0 / (dt_s * stride)))
+    i0 = min(int(round(3.0 / (dt_s * stride))), max(0, (n_steps // stride) - 2))
     rt_np = np.asarray(net.release_threshold_mV)
     rs_val = float(np.mean(np.asarray(net.release_slope_mV)))
     print(f"Checkpoint: {a.ckpt} | release_slope_mV={rs_val:.3f}")
@@ -183,9 +185,9 @@ def main() -> None:
         f"rel_slope_mean={float(np.mean(np.asarray(rel_slope))):.2f} mV"
     )
     print(f"{'Hub':6s} | {'V_thr':>6s} | {'Forage (mV,p2p,rel)':>22s} | {'Escape (mV,p2p,rel)':>22s} | {'Stop (mV,p2p,rel)':>22s}")
-    vf = jax.jit(_run_world)(w_f)[i0:]
-    ve = jax.jit(_run_world)(w_e)[i0:]
-    vs = jax.jit(_run_world)(w_s)[i0:]
+    vf = np.asarray(jax.jit(_run_world)(w_f))[i0:]
+    ve = np.asarray(jax.jit(_run_world)(w_e))[i0:]
+    vs = np.asarray(jax.jit(_run_world)(w_s))[i0:]
     for name, idx in groups.items():
         thr = float(np.mean(rt_np[idx]))
         cols = []
