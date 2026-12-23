@@ -175,7 +175,7 @@ def main() -> None:
     w_f, w_e, w_s = make_train_worlds()
     i0 = int(round(3.0 / (dt_s * stride)))
     rt_np = np.asarray(net.release_threshold_mV)
-    rs_val = float(net.release_slope_mV)
+    rs_val = float(np.mean(np.asarray(net.release_slope_mV)))
     print(f"Checkpoint: {a.ckpt} | release_slope_mV={rs_val:.3f}")
     print(f"a_da_g={float(a_da_g):.3f} nS | a_va_g={float(a_va_g):.3f} nS | b_db_g={float(b_db_g):.3f} nS | b_vb_g={float(b_vb_g):.3f} nS")
     print(f"chem_g={float(chem_g_nS):.3f} nS | nmj_thr={float(nmj_thr):.2f} mV | rel_slope={float(rel_slope):.2f} mV")
