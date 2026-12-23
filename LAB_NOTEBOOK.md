@@ -19949,3 +19949,21 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_unmuted_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + automatic `diagnose_h32_voltages.py` on both winners (`U1_voltages.txt`, `U2_voltages.txt`).
+
+### 2026-12-23 — BREAKTHROUGH (`U2-unmuted-drive`: FIRST TRUE SINGLE-VECTOR `0 pA` BIOLOGICAL BIDIRECTIONAL WORM, `6/7` checks, `loss = -0.0158`, `repro_diff = 0.0`): `h32-8h-unmuted-20261223T035120Z-2647448` (`git_head = 33be21d`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_unmuted_validation.err = 0 bytes`. Both GPUs finished `252` generations (`~28860–28870 s`, `restarts=0`), **`repro_diff = 0.0` on BOTH**, **`dt/2 = 0.0022 / 0.0013 BL/s`**.
+- **Head-to-head results:**
+  | Checkpoint | `loss` | Forage (`5 µM` diacetyl) | Escape (`250 mM` NaCl) | Stop / No-Cue / Blocked | `RIM` `ta_e` / `ta_f` | `dt/2` | `|z|>1 sd` |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | **`U1-unmuted-bal`** (`701`) | **`1.198`** | **`+0.2841 BL/s`**, `0.85 Hz`, `wq=+0.692` | **`-0.0308 BL/s`**, `brms=0.216`, `1.00 Hz`, `wq=-0.395` | **`0.0029` / `0.0030` / `0.0029 rad`** | **`0.2432` / `0.0006`** | `0.0022` | `41/74` |
+  | **`U2-unmuted-drive`** (`702`) | **`-0.0158`** | **`+0.1949 BL/s`**, `0.59 Hz`, **`wq=+0.899`** | **`-0.0733 BL/s`**, `brms=0.218`, `1.02 Hz`, **`wq=-0.495`** | **`0.0005` / `0.0005` / `0.0005 rad`** | **`0.1297` / `0.0014`** | **`0.0013`** | `47/74` |
+- **Verified biological pathway activation in `U2-unmuted-drive` (`U2_voltages.txt`, `0 pA`, zero state machines, zero vector blending):**
+  - **Forage (`5 µM` diacetyl):** `AWA = -10.9 mV (r=1.00)`, `ASEL/AIB/AVA/AVD/RIM/DA = r=0.00`.
+  - **Escape (`250 mM` NaCl):** `AWA = -52.7 mV (r=0.00)`, **`ASEL = -10.1 mV (r=1.00) → AIB = -19.4 mV (r=1.00) → AVA = -21.6 mV (r=0.90) / AVD = -11.3 mV (r=1.00) / RIM = -30.0 mV (r=0.13, ta_e=0.13) → VA = -25.9 mV (r=0.97) / DA = -33.9 mV (r=0.36)`**.
+  - **Stop (`50 mM` NaCl):** ALL 14 hubs `r = 0.00` (`0.0005 rad` dead silent — **`1,300×` amplitude contrast**!).
+  - **Live 24 s switching (`U2`):** `forage1 = +0.1889 BL/s` → **`escape = -0.0671 BL/s`** (pure biological reversal switch!). *(Honest caveats: `stop1=0.430`, `stop2=0.575` hysteresis after cue offset; `forage2=-0.0676` stayed latched in reverse; `fwd_e=-0.0733` below strict `-0.12` gate; held-out liquid swim `0.0 BL/s`.)*
+- **Tyramine `LGC-55` ablation:** On `U1`, ablating `LGC-55` weakened escape speed from **`-0.0308` to `-0.0283 BL/s`** (`+8.8%` stronger reversal with `LGC-55` intact). On `U2`, `-0.0733` vs `-0.0738` (neutral).
+- **Exact remaining knob to hit `7/7` strict (`-0.25+ BL/s` escape):** In `U2`, ventral `a_va_g = 8.116 nS (r=0.97, p2p=4.9 mV)` already woke up, while dorsal **`a_da_g = 0.278 nS (r=0.36, p2p=1.0 mV)`** is still muted!
+- **Decision:** **Promote `U2-unmuted-drive` (`unmuted_drive_seed702.json`) as our first genuine H3.2 biology-only multi-behavior milestone** (no state machines, `0 pA`, `6/7` strict checks). Next step: warm-start directly from `U2-unmuted-drive` to lift `a_da_g` (`-0.073 → -0.25+ BL/s`), eliminate the `stop1/stop2` hysteresis in the 24 s sequence, and test `held-out` chemotaxis / liquid swim.
