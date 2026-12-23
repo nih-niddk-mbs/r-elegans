@@ -19914,3 +19914,26 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   2. **`C2-armac-from-armc` (`88`-D) regressed** (`brms_e = 0.0004 rad`, **`0/14` neuropeptide params moved beyond `1 sd`**; `stop2 = 0.4901 rad` hysteresis). Confirms adding the 14 peptide params inside the same 4 h budget diluted CMA-ES search on `ArmC`.
   3. **`RIM → LGC-55` still unengaged (`ta_e = 0.0`)** in both runs (`rim_v_e = -31.3 mV` in `C1`, `-20.7 mV` in `C2`).
 - **Decision:** Do **not** promote yet (`escape_rev_ok: false`). Next step: keep the lean **`74`-param `C1` space** (no peptides yet), either inspecting `V_ASE/V_AIB/V_AVA/V_DA/V_VA` under `250 mM` NaCl to pinpoint the exact `DA/VA` bottleneck or continuing `C1` with stronger `DA/VA` escape push.
+
+### 2026-12-22 — DIAGNOSTIC BREAKTHROUGH (`C1-armc-ignite` Hub Voltages, `scripts/diagnose_h32_voltages.py`)
+
+- **Run on `mbslnx2.niddk.nih.gov` (`git_head = a8af587`):** `armc_ignite_seed601.json` (`release_slope_mV = 1.771`, `chem_g = 2.913 nS`, `a_da_g = 0.221 nS`, `a_va_g = 0.088 nS`, `b_db_g = 1.393 nS`, `b_vb_g = 10.776 nS`).
+- **Exact hub voltage & release table:**
+  | Hub | `V_thr (mV)` | Forage (`mV`, `p2p`, `r`) | Escape (`mV`, `p2p`, `r`) | Stop (`mV`, `p2p`, `r`) |
+  |---|---:|---:|---:|---:|
+  | `AWA` | `-46.4` | `-18.1 (1.0, r=1.00)` | `-64.4 (0.2, r=0.00)` | `-64.8 (0.0, r=0.00)` |
+  | `ASEL` | **`-11.2`** | `-50.0 (0.1, r=0.00)` | **`-17.6 (0.9, r=0.03)`** | `-61.6 (0.0, r=0.00)` |
+  | `AIY` | `-41.9` | `-43.5 (0.0, r=0.28)` | `-56.5 (2.0, r=0.00)` | `-52.4 (0.0, r=0.00)` |
+  | `AIB` | `-41.2` | `-48.6 (0.8, r=0.01)` | `-50.9 (2.4, r=0.00)` | `-54.8 (0.0, r=0.00)` |
+  | `RIM` | **`+7.5`** | `-19.3 (2.2, r=0.00)` | `-31.3 (4.1, r=0.00)` | `-31.7 (0.3, r=0.00)` |
+  | `AVA` | **`+7.5`** | `-34.2 (1.9, r=0.00)` | `-43.3 (1.9, r=0.00)` | `-43.5 (0.2, r=0.00)` |
+  | `AVD` | **`+9.6`** | `-29.0 (1.1, r=0.00)` | `-35.2 (0.4, r=0.00)` | `-35.3 (0.1, r=0.00)` |
+  | `DB` | `-16.6` | `-36.5 (7.1, r=0.00)` | `-48.7 (7.4, r=0.00)` | `-49.6 (0.2, r=0.00)` |
+  | `VB` | `-45.9` | `-32.7 (25.2, r=1.00)` | `-42.7 (19.7, r=0.86)` | `-45.1 (0.6, r=0.61)` |
+  | `DA` | `-40.3` | `-56.6 (2.1, r=0.00)` | **`-59.9 (0.7, r=0.00)`** | `-60.0 (0.0, r=0.00)` |
+  | `VA` | `-40.4` | `-53.2 (1.4, r=0.00)` | **`-55.7 (1.9, r=0.00)`** | `-55.9 (0.1, r=0.00)` |
+- **Three exact reasons `R2`-warm-started single-vector runs couldn't reverse (smoking gun):**
+  1. **`ASEL` responds strongly (`-61.6 → -17.6 mV`, `+44.0 mV`!) to `250 mM` NaCl**, but **`V_thr = -11.2 mV`** mutes **97%** of the signal (`r = 0.03`).
+  2. **`RIM` (`+7.5 mV`), `AVA` (`+7.5 mV`), and `AVD` (`+9.6 mV`)** have release thresholds **39–51 mV above their voltages**, permanently silencing the entire reversal/tyramine hub (`r = 0.00`, explaining `ta_e = 0.0` across all prior `R2`-warm-started runs!).
+  3. **A-class proprioception is muted (`a_da_g = 0.221 nS`, `a_va_g = 0.088 nS`)** — 6×–122× weaker than B-class (`b_db_g = 1.393 nS`, `b_vb_g = 10.776 nS`) — keeping `DA/VA` 15–20 mV below release threshold.
+- **Next step:** Remove the `R2`-inherited dead zones by setting physiological release-threshold offsets & A-class proprioceptive gains directly on `ASEL`, `RIM`/`AVA`/`AVD`, and `DA`/`VA` — **zero state machines, zero edits to `edge_polarity_v1`, zero peptides needed yet**.
