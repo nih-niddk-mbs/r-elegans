@@ -19937,3 +19937,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   2. **`RIM` (`+7.5 mV`), `AVA` (`+7.5 mV`), and `AVD` (`+9.6 mV`)** have release thresholds **39–51 mV above their voltages**, permanently silencing the entire reversal/tyramine hub (`r = 0.00`, explaining `ta_e = 0.0` across all prior `R2`-warm-started runs!).
   3. **A-class proprioception is muted (`a_da_g = 0.221 nS`, `a_va_g = 0.088 nS`)** — 6×–122× weaker than B-class (`b_db_g = 1.393 nS`, `b_vb_g = 10.776 nS`) — keeping `DA/VA` 15–20 mV below release threshold.
 - **Next step:** Remove the `R2`-inherited dead zones by setting physiological release-threshold offsets & A-class proprioceptive gains directly on `ASEL`, `RIM`/`AVA`/`AVD`, and `DA`/`VA` — **zero state machines, zero edits to `edge_polarity_v1`, zero peptides needed yet**.
+
+### 2026-12-22 — PLANNED: H3.2 8-Hour Overnight Unmuted-Escape Run (`h32-8h-unmuted`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** After unmuting the dead `R2`-inherited release thresholds identified by `diagnose_h32_voltages.py` (`ASEL -11.2 mV`, `RIM/AVA/AVD +7.5..+9.6 mV`, `a_da_g/a_va_g = 0.22/0.09 nS`), can **one single static `74`-param biological vector** (`0 pA`, zero state machines, zero peptides) achieve **both** forward crawling (`5 µM` diacetyl) AND aversive escape reversal (`250 mM` NaCl) with quiet stop & active `RIM → LGC-55` tyramine release?
+- **Parent:** `CORE-seed1` + warm-start `C1-armc-ignite` (`armc_ignite_seed601.json`) with `--unmute-escape-init 1` (shifts initial `z` only — all 74 params remain free under CMA-ES: `rel_off_ASE_mV` range widened to `±35 mV` and initialized to `-25 mV`, `rel_off_AVA_RIM = -1.5`, `rel_off_cord_A = -1.5`, `a_bend_gain_DA_nS = a_bend_gain_VA_nS = +1.0`).
+- **Arms (`TRAIN_SECONDS=28800`, `8 h/GPU = 16 GPU-hours`, `POP=128`, `bottleneck_loss=1`, `ta_min_weight=10`):**
+  - **GPU 0 (`U1-unmuted-bal`, seed `701`):** `amp_weight=80`, `stop_weight=25`, `sigma0=0.45`.
+  - **GPU 1 (`U2-unmuted-drive`, seed `702`):** `amp_weight=120`, `stop_weight=10`, `sigma0=0.55`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_unmuted_mbslnx2.sh`
+- **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + automatic `diagnose_h32_voltages.py` on both winners (`U1_voltages.txt`, `U2_voltages.txt`).

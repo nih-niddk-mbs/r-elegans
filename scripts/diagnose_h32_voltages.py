@@ -86,7 +86,8 @@ def main() -> None:
         mp = mp._replace(tyramine=mp.tyramine._replace(log_g_avb_nS=lg_avb, log_g_head_nS=lg_head, log_tau_ta_s=l_tau))
         cursor += 3
     if enable_pr:
-        pr = 12.0 * jnp.clip(z[cursor : cursor + 4], -3.5, 3.5) / 3.5
+        pr_rng = float(d.get("pathway_rel_range_mV", 12.0))
+        pr = pr_rng * jnp.clip(z[cursor : cursor + 4], -3.5, 3.5) / 3.5
         rt = net.release_threshold_mV
         rt = rt.at[pidx["AWA"]].add(pr[0]).at[pidx["AIY"]].add(pr[1]).at[pidx["ASE"]].add(pr[2]).at[pidx["AIB"]].add(pr[3])
         net = net._replace(release_threshold_mV=rt)

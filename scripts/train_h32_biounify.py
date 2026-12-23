@@ -179,7 +179,7 @@ def rollout_h32_biounify(
         cursor += 14
 
     if enable_pathway_rel:
-        pr = 12.0 * jnp.clip(z_full[cursor : cursor + 4], -3.5, 3.5) / 3.5
+        pr = 35.0 * jnp.clip(z_full[cursor : cursor + 4], -3.5, 3.5) / 3.5
         rt = net.release_threshold_mV
         rt = rt.at[pidx["AWA"]].add(pr[0])
         rt = rt.at[pidx["AIY"]].add(pr[1])
@@ -425,6 +425,7 @@ def main() -> None:
     ap.add_argument("--enable-pathway-rel", type=int, default=0)
     ap.add_argument("--probe-avb-ava-inh", type=int, default=0)
     ap.add_argument("--bottleneck-loss", type=int, default=0)
+    ap.add_argument("--unmute-escape-init", type=int, default=0)
     ap.add_argument("--seed", type=int, default=401)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
@@ -498,6 +499,22 @@ def main() -> None:
             n_copy = min(zr.shape[0], dim)
             init_z_np[:n_copy] = zr[:n_copy]
         print(f"Loaded warm-start z ({zr.shape[0]} -> {dim}) from {a.init_json}")
+    if a.unmute_escape_init:
+        # Unmute dead R2-inherited escape thresholds (still 100% free parameters under CMA-ES!)
+        priors_tmp = circuit_priors_bidir()
+        pnames_tmp = [p.name for p in priors_tmp]
+        for pname, zval in (
+            ("rel_off_AVA_RIM", -1.5),
+            ("rel_off_cord_A", -1.5),
+            ("a_bend_gain_DA_nS", 1.0),
+            ("a_bend_gain_VA_nS", 1.0),
+        ):
+            if pname in pnames_tmp:
+                init_z_np[pnames_tmp.index(pname)] = zval
+        if enable_pr:
+            ase_slot = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + 2  # rel_off_ASE_mV
+            init_z_np[ase_slot] = -2.5  # shifts ASEL V_thr by -25 mV into physiological range
+        print("Applied --unmute-escape-init 1 to starting z (ASEL -25mV, AVA/RIM/DA/VA unmuted, A-proprio lifted)")
     init_z_np = np.clip(init_z_np, -3.5, 3.5)
 
     z0 = jnp.asarray(init_z_np, dtype=jnp.float64)
@@ -530,6 +547,7 @@ def main() -> None:
             "enable_pathway_rel": enable_pr,
             "probe_avb_ava_inh": probe_inh,
             "bottleneck_loss": bn_loss,
+            "pathway_rel_range_mV": 35.0 if enable_pr else 0.0,
             "dim": dim,
             "param_names": names,
             "z": best_z.tolist(),
