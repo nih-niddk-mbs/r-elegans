@@ -19967,3 +19967,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Tyramine `LGC-55` ablation:** On `U1`, ablating `LGC-55` weakened escape speed from **`-0.0308` to `-0.0283 BL/s`** (`+8.8%` stronger reversal with `LGC-55` intact). On `U2`, `-0.0733` vs `-0.0738` (neutral).
 - **Exact remaining knob to hit `7/7` strict (`-0.25+ BL/s` escape):** In `U2`, ventral `a_va_g = 8.116 nS (r=0.97, p2p=4.9 mV)` already woke up, while dorsal **`a_da_g = 0.278 nS (r=0.36, p2p=1.0 mV)`** is still muted!
 - **Decision:** **Promote `U2-unmuted-drive` (`unmuted_drive_seed702.json`) as our first genuine H3.2 biology-only multi-behavior milestone** (no state machines, `0 pA`, `6/7` strict checks). Next step: warm-start directly from `U2-unmuted-drive` to lift `a_da_g` (`-0.073 → -0.25+ BL/s`), eliminate the `stop1/stop2` hysteresis in the 24 s sequence, and test `held-out` chemotaxis / liquid swim.
+
+### 2026-12-23 — PLANNED: H3.2 8-Hour `U2` Polish Run (`h32-8h-u2-polish`: Target `7/7` Strict + Hysteresis-Free H1.2 Sequence)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Starting directly from `U2-unmuted-drive` (`unmuted_drive_seed702.json`) and lifting dorsal `a_bend_gain_DA_nS` from `0.278 nS` → `z=+1.0` (`--lift-da-init 1`, still free), can **one single static `74`-param `0 pA` biological vector** hit **7/7 strict checks** (`fwd_e <= -0.12..-0.25 BL/s`, `wq_e <= -0.70`) and clear `stop1/stop2` hysteresis in the live 24 s `stop → forage → stop → escape → stop → forage` H1.2 switching sequence?
+- **Arms (`TRAIN_SECONDS=28800`, `8 h/GPU`, `POP=128`, `sigma0=0.25`, `bottleneck_loss=1`, `stop_weight=30`, `amp_weight=60`, `ta_min_weight=10`):**
+  - **GPU 0 (`P1-u2-da-7of7`, seed `801`):** fast polish straight to `7/7` strict (`include_seq_loss=0`).
+  - **GPU 1 (`P2-u2-h12-seq`, seed `802`):** adds live 24 s H1.2 switching-sequence loss (`include_seq_loss=1`) penalizing `stop1`/`stop2` hysteresis and rewarding clean `forage1 -> stop1 -> escape -> stop2 -> forage2`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_u2_polish_mbslnx2.sh`
+- **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`P1_voltages.txt`, `P2_voltages.txt`).

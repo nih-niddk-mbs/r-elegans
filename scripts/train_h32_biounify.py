@@ -324,6 +324,7 @@ def score_biounify_jax(
     enable_pathway_rel: bool = False,
     probe_avb_ava_inh: bool = False,
     bottleneck_loss: bool = False,
+    include_seq_loss: bool = False,
     dt_s: float = 0.004,
     n_steps: int = 2500,
     brain_substeps: int = 20,
@@ -371,6 +372,38 @@ def score_biounify_jax(
         if bottleneck_loss
         else 60.0 * (jnp.square(err_f) + jnp.square(err_e))
     )
+    # Optional live 24 s H1.2 switching-sequence term to eliminate stop1/stop2 hysteresis
+    seq_pen = jnp.asarray(0.0, dtype=jnp.float64)
+    if include_seq_loss:
+        w_seq = ChemicalBathSchedule(
+            times_s=jnp.asarray([0.0, 2.0, 6.0, 9.0, 14.0, 17.0], dtype=jnp.float64),
+            concentration_um=jnp.asarray([
+                [0.0, 0.0, 50000.0],
+                [5.0, 0.0, 50000.0],
+                [0.0, 0.0, 50000.0],
+                [0.0, 0.0, 250000.0],
+                [0.0, 0.0, 50000.0],
+                [5.0, 0.0, 50000.0],
+            ], dtype=jnp.float64),
+        )
+        r_sq = rollout_h32_biounify(
+            z_full, assets, mod_assets, w_seq,
+            enable_tyramine=enable_tyramine, enable_peptides=enable_peptides,
+            enable_pathway_rel=enable_pathway_rel, probe_avb_ava_inh=probe_avb_ava_inh,
+            dt_s=dt_s, n_steps=int(round(24.0 / dt_s)), brain_substeps=brain_substeps, stride=stride,
+        )
+        ix = lambda s: min(int(round(s / sample_dt)), r_sq["angles"].shape[0] - 1)
+        s1_rng = jnp.max(jnp.abs(r_sq["angles"][ix(7.0):ix(9.0)]))
+        s2_rng = jnp.max(jnp.abs(r_sq["angles"][ix(15.0):ix(17.0)]))
+        me_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(10.0), ix(14.0), sample_dt)
+        mf2_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(19.0), ix(24.0), sample_dt)
+        seq_pen = (
+            40.0 * jnp.square(jnp.maximum(s1_rng - 0.04, 0.0))
+            + 40.0 * jnp.square(jnp.maximum(s2_rng - 0.04, 0.0))
+            + 30.0 * jnp.square(jnp.clip(me_sq["fwd_bl_s"] + 0.15, 0.0, 0.5))
+            + 30.0 * jnp.square(jnp.clip(0.15 - mf2_sq["fwd_bl_s"], 0.0, 0.5))
+        )
+
     # Joint loss: tunable curriculum weights (bottleneck_loss forces lifting the weaker direction first!)
     loss = (
         spd_term
@@ -383,6 +416,7 @@ def score_biounify_jax(
         + stop_weight * jnp.square(jnp.maximum(stop_rng - 0.025, 0.0))
         + stop_weight * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
         + ta_min_weight * jnp.square(jnp.maximum(0.10 - ta_e_mean, 0.0))
+        + seq_pen
         + 0.05 * jnp.mean(jnp.square(z_full))
     )
     # Soft bonus once both directions genuinely emerge
@@ -425,7 +459,9 @@ def main() -> None:
     ap.add_argument("--enable-pathway-rel", type=int, default=0)
     ap.add_argument("--probe-avb-ava-inh", type=int, default=0)
     ap.add_argument("--bottleneck-loss", type=int, default=0)
+    ap.add_argument("--include-seq-loss", type=int, default=0)
     ap.add_argument("--unmute-escape-init", type=int, default=0)
+    ap.add_argument("--lift-da-init", type=int, default=0)
     ap.add_argument("--seed", type=int, default=401)
     ap.add_argument("--popsize", type=int, default=128)
     ap.add_argument("--train-seconds", type=float, default=14400.0)
@@ -444,6 +480,7 @@ def main() -> None:
     enable_pr = bool(a.enable_pathway_rel)
     probe_inh = bool(a.probe_avb_ava_inh)
     bn_loss = bool(a.bottleneck_loss)
+    seq_loss = bool(a.include_seq_loss)
     dim = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + (4 if enable_pr else 0)
     d_core = json.load(open(a.core_fit))
     base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
@@ -453,7 +490,7 @@ def main() -> None:
 
     print(
         f"H3.2 Single-Vector Biological Trainer | ta={enable_ta} pep={enable_pep} p_rel={enable_pr} "
-        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} | dim={dim} | "
+        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} seq={seq_loss} | dim={dim} | "
         f"init={a.init_json or 'zero'} | w_stop={a.stop_weight} w_amp={a.amp_weight} w_ta={a.ta_min_weight} | "
         f"seed={a.seed} popsize={a.popsize} steps={a.n_steps} train_s={a.train_seconds:.0f}"
     )
@@ -465,7 +502,8 @@ def main() -> None:
             lambda z: score_biounify_jax(
                 z, assets, mod_assets, worlds,
                 enable_tyramine=enable_ta, enable_peptides=enable_pep,
-                enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh, bottleneck_loss=bn_loss,
+                enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh,
+                bottleneck_loss=bn_loss, include_seq_loss=seq_loss,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
                 stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
             )
@@ -515,6 +553,12 @@ def main() -> None:
             ase_slot = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + 2  # rel_off_ASE_mV
             init_z_np[ase_slot] = -2.5  # shifts ASEL V_thr by -25 mV into physiological range
         print("Applied --unmute-escape-init 1 to starting z (ASEL -25mV, AVA/RIM/DA/VA unmuted, A-proprio lifted)")
+    if a.lift_da_init:
+        priors_tmp = circuit_priors_bidir()
+        pnames_tmp = [p.name for p in priors_tmp]
+        if "a_bend_gain_DA_nS" in pnames_tmp:
+            init_z_np[pnames_tmp.index("a_bend_gain_DA_nS")] = 1.0
+        print("Applied --lift-da-init 1 (a_bend_gain_DA_nS starting z -> +1.0)")
     init_z_np = np.clip(init_z_np, -3.5, 3.5)
 
     z0 = jnp.asarray(init_z_np, dtype=jnp.float64)
@@ -547,6 +591,7 @@ def main() -> None:
             "enable_pathway_rel": enable_pr,
             "probe_avb_ava_inh": probe_inh,
             "bottleneck_loss": bn_loss,
+            "include_seq_loss": seq_loss,
             "pathway_rel_range_mV": 35.0 if enable_pr else 0.0,
             "dim": dim,
             "param_names": names,
