@@ -178,7 +178,10 @@ def main() -> None:
     rs_val = float(np.mean(np.asarray(net.release_slope_mV)))
     print(f"Checkpoint: {a.ckpt} | release_slope_mV={rs_val:.3f}")
     print(f"a_da_g={float(a_da_g):.3f} nS | a_va_g={float(a_va_g):.3f} nS | b_db_g={float(b_db_g):.3f} nS | b_vb_g={float(b_vb_g):.3f} nS")
-    print(f"chem_g={float(chem_g_nS):.3f} nS | nmj_thr={float(nmj_thr):.2f} mV | rel_slope={float(rel_slope):.2f} mV")
+    print(
+        f"chem_g={float(chem_g_nS):.3f} nS | nmj_thr_mean={float(np.mean(np.asarray(nmj_thr))):.2f} mV | "
+        f"rel_slope_mean={float(np.mean(np.asarray(rel_slope))):.2f} mV"
+    )
     print(f"{'Hub':6s} | {'V_thr':>6s} | {'Forage (mV,p2p,rel)':>22s} | {'Escape (mV,p2p,rel)':>22s} | {'Stop (mV,p2p,rel)':>22s}")
     vf = jax.jit(_run_world)(w_f)[i0:]
     ve = jax.jit(_run_world)(w_e)[i0:]
