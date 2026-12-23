@@ -19996,3 +19996,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - `a_da_g = 0.710 nS` vs `a_va_g = 11.609 nS` (`DA` still only `r=0.18` during escape — room for `-0.25+ BL/s`!).
 - **`P2-u2-h12-seq` (`u2_h12_seq_seed802.json`, `6/7` checks):** `fwd_f = +0.1651`, `fwd_e = -0.0559`, `stop/nocue/blk = 0.0027`, **`dt/2 = 0.0005`**, reduced `stop1` hysteresis **`0.680 → 0.129 rad` (5.3×)** and `stop2` **`0.601 → 0.254 rad` (2.4×)**.
 - **Decision:** **PROMOTE `P1-u2-da-7of7` (`u2_da_7of7_seed801.json`)** as our **new canonical H3.2 biology-only multi-behavior worm** (`7/7` strict PASS, `0 pA`, zero state machines). Next step: clear `stop1`/`stop2` hysteresis (warm-starting `include_seq_loss=1` from `P1`) and test strictly held-out **2D chemotaxis** and **omega turn** behavior.
+
+### 2026-12-23 — PLANNED: H3.2 4-Hour `P1` H1.2 Hysteresis-Clearing Polish (`h32-4h-p1-h12`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Starting directly from promoted `7/7` strict PASS `P1-u2-da-7of7` (`u2_da_7of7_seed801.json`), can adding the live 24 s H1.2 sequence loss (`include_seq_loss=1`) eliminate `stop1/stop2` hysteresis and restore `forage2 >= +0.15 BL/s` while keeping **all `7/7` strict checks** in **one single static `74`-param `0 pA` biological vector**?
+- **Arms (`TRAIN_SECONDS=14400`, `4 h/GPU = 8 GPU-hours`, `POP=128`, `bottleneck_loss=1`, `include_seq_loss=1`, `ta_min_weight=5`):**
+  - **GPU 0 (`H1-p1-seq-bal`, seed `901`):** `stop_weight=40`, `amp_weight=60`, `sigma0=0.20`.
+  - **GPU 1 (`H2-p1-seq-strong`, seed `902`):** `stop_weight=60`, `amp_weight=80`, `sigma0=0.30`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_p1_h12_mbslnx2.sh`
+- **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`H1_voltages.txt`, `H2_voltages.txt`).
