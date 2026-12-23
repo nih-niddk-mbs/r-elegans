@@ -19899,3 +19899,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_armc_push_mbslnx2.sh`
 - **Validation:** `validate_h32_biounify.py` with exact saved flags & weights (`repro_diff = 0.0`), H1.2 24 s sequence, 21 s no-cue, sensory-blocked, `tyramine_ablation`, held-out SI liquid swim, `dt/2`, and `|z| > 1.0` shifts.
+
+### 2026-12-22 — RESULT (`C1-armc-ignite`: `brms_e` 6.6×↑ to `0.0318 rad`, `6/7` checks, `stop2 = 0.0197 rad`): `h32-4h-armc-push-20261222T220742Z-2629187` (`git_head = 668e3e1`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_armc_push_validation.err = 0 bytes`. Both GPUs finished 4 h cleanly (`C1`: 126 gens, `14480.48 s`; `C2`: 114 gens, `14515.69 s`, `restarts=0`), **`repro_diff = 0.0` on BOTH**, **`dt/2 = 0.0016 / 0.0023 BL/s`**.
+- **Comparison (`0/2` passed full `escape_rev_ok`; `C1` passed `6/7` checks):**
+  | Run | `loss` | `fwd_f` / `freq_f` | `brms_e` | `fwd_e` | `wq_f` / `wq_e` | `stop` / `nocue` / `blk` | `stop2 (24s)` | `dt/2` | `|z|>1 sd` |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | **`C1-armc-ignite`** (601, 74 free) | `7.28` | **`+0.2571` / `0.98 Hz`** | **`0.0318 rad` (6.6×↑)** | `-0.0005` | `+0.640` / `-0.364` | **`0.0134` / `0.0134` / `0.0134`** | **`0.0197 rad`** | `0.0016` | `39/74` |
+  | `C2-armac-from-armc` (602, 88 free) | `7.28` | `+0.3188` / `1.00 Hz` | `0.0004 rad` | `0.0000` | `+0.684` / `-0.527` | `0.0408` / `0.0408` / `0.0408` | `0.4901 rad` | `0.0023` | `46/88` |
+- **Key findings:**
+  1. **`C1-armc-ignite` lifted backward bend amplitude 6.6× (`0.0048 → 0.0318 rad`)** while maintaining clean H1.2 start/stop/restart (`forage1 = +0.2485`, `escape = +0.0780` braking, **`stop2 = 0.0197 rad`**, `forage2 = +0.2491`, `stop = nocue = blk = 0.0134 rad`).
+  2. **`C2-armac-from-armc` (`88`-D) regressed** (`brms_e = 0.0004 rad`, **`0/14` neuropeptide params moved beyond `1 sd`**; `stop2 = 0.4901 rad` hysteresis). Confirms adding the 14 peptide params inside the same 4 h budget diluted CMA-ES search on `ArmC`.
+  3. **`RIM → LGC-55` still unengaged (`ta_e = 0.0`)** in both runs (`rim_v_e = -31.3 mV` in `C1`, `-20.7 mV` in `C2`).
+- **Decision:** Do **not** promote yet (`escape_rev_ok: false`). Next step: keep the lean **`74`-param `C1` space** (no peptides yet), either inspecting `V_ASE/V_AIB/V_AVA/V_DA/V_VA` under `250 mM` NaCl to pinpoint the exact `DA/VA` bottleneck or continuing `C1` with stronger `DA/VA` escape push.
