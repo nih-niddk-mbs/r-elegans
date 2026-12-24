@@ -20071,3 +20071,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **H3.1 shifts:** `44/74` > `1 sd`.
 - **`J2-core-strong` (`core_strong_seed1102.json`, `6/7` checks):** `fwd_f=+0.1723`, `fwd_e=-0.1116` (just shy of `-0.12`), **`stop=0.0016 rad`**, **`LGC-55` ablation `+4.0%` (`-0.1116 → -0.1073`)**, and **clean live 24 s reversal (`forage1=+0.168 → stop1=0.145 → escape=-0.1061 BL/s`!)**, `51/74 > 1 sd`.
 - **Decision:** **PROMOTE `J1-core-gentle` (`core_gentle_seed1101.json`)** as our canonical H3.2 **`7/7` strict PASS** champion (3-member sibling ensemble: `P1` + `B1` + `J1`). **Per explicit user decision (`afaa8bd`), we now pause behavior optimization and return directly to H3.0 single-neuron electrophysiology grounding** (`CORE-seed1` 194-param shift report + grounding `AWA`, `AIY`, `AIB`, `RIM`, `AVB`, `ASEL`).
+
+### 2026-12-24 — H3.1 AUDIT CLOSED: `CORE-seed1` 194-Parameter Shift Report (`mbslnx2.niddk.nih.gov`)
+
+- **File:** `/home/carsonc/r-elegans-results/h31-core-8h-20261214T035824Z-1495083/CORE-seed1/fit_CORE_h31_seed1.json` (best candidate `candidates[0]["z"]`).
+- **Summary:** **`194` total free parameters | `15` beyond `|z| > 1.0` (data-constrained) | `179` within prior (`|z| <= 1.0`).**
+- **Exact parameters with `|z| > 1.0`:**
+  - `+1.72 sd` `AVA__g_SHL1`
+  - `+1.69 sd` `RMD__g_CCA1`
+  - `+1.67 sd` `AVA__g_NCA`
+  - `-1.62 sd` `VA5__g_LEAK`
+  - `+1.57 sd` `shift_CCA1_mV`
+  - `+1.53 sd` `shift_EGL36_mV`
+  - `-1.52 sd` `VD5__g_LEAK`
+  - `+1.47 sd` `VA5__capacitance_pF`
+  - `+1.45 sd` `VD5__g_SHK1`
+  - `-1.30 sd` `VB6__g_LEAK`
+  - `-1.15 sd` `VD5__g_EGL36`
+  - `-1.10 sd` `VA5__g_EGL36`
+  - `-1.05 sd` `VA5__g_EGL2`
+  - `-1.01 sd` `VD5__g_EGL2`
+  - `-1.00 sd` `ASER__g_LEAK`
+- **Interpretation:** Data strongly constrains `AVA` (`SHL1`, `NCA`), `RMD` (`CCA1` + shared `shift_CCA1_mV`), and cord motor neurons `VA5`/`VD5`/`VB6` (`LEAK`, `C_m`, `SHK1`, `EGL36`, `EGL2` + shared `shift_EGL36_mV`), while `ASER` barely moved (`g_LEAK = -1.00 sd`). Switching hubs `AWA` (unresolved under v5), `AIY`, `AIB`, `RIM`, `AVB`, and `ASEL` remain ungrounded in `CORE-seed1`.
