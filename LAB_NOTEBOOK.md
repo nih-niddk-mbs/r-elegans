@@ -20055,3 +20055,4 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_core_joint_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`J1_voltages.txt`, `J2_voltages.txt`).
+- **Explicit user decision (2026-12-24):** Run `h32-8h-core-joint` (Option A) first, **then return directly to H3.0 single-neuron electrophysiology grounding** (`CORE-seed1` 194-param shift report + grounding `AWA`, `AIY`, `AIB`, `RIM`, `AVB`, `ASEL`).
