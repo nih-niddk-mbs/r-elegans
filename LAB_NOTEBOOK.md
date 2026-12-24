@@ -20007,3 +20007,13 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_p1_h12_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`H1_voltages.txt`, `H2_voltages.txt`).
+
+### 2026-12-23 — RESULT (HYSTERESIS CUT 6.1×/4.1×, ESCAPE TRADED OFF; `P1` RETAINED AS `7/7` CHAMPION): `h32-4h-p1-h12-20261223T211017Z-2728118` (`git_head = f96c083`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_p1_h12_validation.err = 0 bytes`. Both GPUs finished `78` gens cleanly (`~14518–14525 s`, `restarts=0`), **`repro_diff = 0.0` on BOTH**, **`dt/2 = 0.0015 / 0.0002 BL/s`**.
+- **Comparison vs promoted parent `P1-u2-da-7of7` (`7/7` strict PASS, `+0.2635 / -0.1450 BL/s`, `stop1=0.680`, `stop2=0.601`):**
+  - **`H1-p1-seq-bal` (`901`, `6/7` checks, `loss = 6.9018`):** `fwd_f = +0.1795` (`0.72 Hz`, `wq = +0.707`), `fwd_e = -0.0120` (`brms = 0.046`, `wq = -0.427`), **`stop/nocue/blk = 0.0024 rad`**, `ta_e = 0.3242`, **`stop1 = 0.1122 rad` (6.1×↓)**, **`stop2 = 0.1470 rad` (4.1×↓)**, `forage2 = 0.0000`, `52/74 > 1 sd`.
+  - **`H2-p1-seq-strong` (`902`, `2/7` checks, `loss = 9.2471`):** `sigma0 = 0.30` left `P1`'s basin and re-muted `ASEL V_thr = -3.6 mV (r=0.00)`, `fwd_f = +0.1125`, `fwd_e = -0.0012`, `stop/nocue/blk = 0.1006`, `forage2 = +0.1095`, `51/74 > 1 sd`.
+- **Diagnosis:** Adding the 24 s sequence term gave `P1` a huge initial `seq_pen` (`stop1=0.680`, `stop2=0.601`, `forage2=-0.140`), so CMA-ES traded away `P1`'s `-0.145 BL/s` reversal on early generations to drop `stop1/stop2` quickly (and `78` gens was only ~30% of `P1`'s `252` gens because `r_sq` added 24 s of simulation per candidate).
+- **Decision:** **Do NOT replace `P1-u2-da-7of7` (`7/7` strict PASS remains promoted).** Next step options: (a) preserve `P1` explicitly with a hard escape-speed floor (`fwd_e <= -0.12`) + gentle `stop1/stop2` annealing over a longer budget; (b) render a showcase movie of our real, pure-biology `7/7` `P1` worm; or (c) test strictly held-out 2D chemotaxis on `P1`.
