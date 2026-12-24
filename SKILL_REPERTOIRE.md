@@ -1,5 +1,7 @@
 # r-elegans skill repertoire and action-space plan
 
+> **2026-12-24 H3.2 NEW CHAMPION (`J1-core-gentle`, `h32-8h-core-joint-20261224T150715Z-2811803`, `commit afaa8bd`, `repro_diff = 0.0`):** **`7/7` strict PASS single-vector `0 pA` biological worm** (3-member sibling ensemble w/ `B1`+`P1`): Forage `+0.2247` (`wq=+0.777`), Escape `-0.1331` (`1.14 Hz`, `wq=-0.593`, `LGC-55` `+2.1%`), Stop/No-Cue/Blocked `0.0049 rad`, liquid wave **`wq=+0.787` (`0.83 Hz`)**. **Next: H3.0 single-neuron grounding.**
+
 > **2026-12-24 H3.2 NEW CHAMPION (`B1-p1-barrier-w5`, `h32-8h-p1-barrier-20261224T021719Z-2742702`, `commit dd4c65f`, `repro_diff = 0.0`, `dt/2 = 0.0029`):** **`7/7` strict PASS single-vector `0 pA` biological worm** (2-member ensemble w/ `P1`): Forage `+0.2349` (`wq=+0.643`), Escape `-0.1342` (`1.13 Hz`, `wq=-0.601`, `ta_e=0.923`), Stop / No-Cue / Blocked **`0.0035 rad` (`11.3×` quieter)**, `stop1/stop2=0.213/0.321`, `forage2=+0.0344`, zero-shot liquid-swim wave **`wq=+0.567`**.
 
 > **2026-12-23 H3.2 **`7/7` STRICT PASS** (`P1-u2-da-7of7`, `h32-8h-u2-polish-20261223T122716Z-2709932`, `commit 0019250`, `repro_diff = 0.0`, `dt/2 = 0.0007`):** **FIRST `7/7` STRICT PASS SINGLE-VECTOR `0 pA` BIOLOGICAL BIDIRECTIONAL WORM:** Forage `+0.2635 BL/s` (`wq=+0.809`), Escape `-0.1450 BL/s` (`1.11 Hz`, `wq=-0.626`, `ta_e=0.931`), Stop / 21 s No-Cue / Blocked `0.0394 rad`, live 24 s switch **`+0.2166 → -0.1396 BL/s`**. *(Caveats: `stop1/stop2` hysteresis; `P2` cut to `0.129/0.254`; liquid swim `0.0`.)*

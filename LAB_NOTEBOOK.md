@@ -20056,3 +20056,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_core_joint_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`J1_voltages.txt`, `J2_voltages.txt`).
 - **Explicit user decision (2026-12-24):** Run `h32-8h-core-joint` (Option A) first, **then return directly to H3.0 single-neuron electrophysiology grounding** (`CORE-seed1` 194-param shift report + grounding `AWA`, `AIY`, `AIB`, `RIM`, `AVB`, `ASEL`).
+
+### 2026-12-24 — **NEW CHAMPION (`7/7` STRICT PASS! `wq_f=+0.777`, `wq_liq=+0.787` at `0.83 Hz`, `LGC-55` ablation `+2.1%`): `J1-core-gentle`**, `h32-8h-core-joint-20261224T150715Z-2811803` (`git_head = afaa8bd`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_core_joint_validation.err = 0 bytes`. `J1`: `134` gens, `28808.6 s`, `restarts=0`, **`repro_diff = 0.0`**, **`dt/2 = 0.0077 BL/s`**. `J2`: `135` gens, `29002.06 s`, `restarts=0`, `repro_diff = 0.0`, `dt/2 = 0.0001 BL/s`.
+- **`J1-core-gentle` (`core_gentle_seed1101.json`, `74` free bio params, `0 pA`, zero state machines, zero vector blending) — `7/7` STRICT CHECKS PASS (`loss = -1.1375`, `passed = 1.0`):**
+  - **Agar Forage (`5 µM` diacetyl):** **`+0.2247 BL/s`**, `0.55 Hz`, `brms = 0.715`, **`wq = +0.7765`** *(+21% cleaner wave than `B1`!)*.
+  - **Agar Escape (`250 mM` NaCl):** **`-0.1331 BL/s`**, `1.14 Hz`, **`brms = 0.244`**, **`wq = -0.593`**.
+  - **Controls:** Neutral Stop **`0.0049 rad`**, 21 s No-Cue **`0.0050 rad`**, Sensory-Blocked **`0.0049 rad`**.
+  - **`RIM → LGC-55`:** **`ta_e = 0.7145`** vs `ta_f = 0.0013` (`550×` selective); ablating `LGC-55` slowed escape **`-0.1331 → -0.1304 BL/s` (`+2.1%` causal effect!)**.
+  - **Liquid Swim (fluid drag only, zero param changes!):** **`wq = +0.7866` (+39% vs `B1`)**, **`dom_freq = 0.8308 Hz` (+70% vs `B1`)**, **`fwd = +0.0019 BL/s` (3.2×↑ vs `B1`)** — still near-zero speed.
+  - **24 s H1.2 live sequence:** `rest0=0.048`, `forage1=+0.232`, `stop1=0.217`, **`escape=-0.0048` (crossed negative vs `+0.038` in `B1`)**, `stop2=0.336`, `forage2=-0.0033`.
+  - **H3.1 shifts:** `44/74` > `1 sd`.
+- **`J2-core-strong` (`core_strong_seed1102.json`, `6/7` checks):** `fwd_f=+0.1723`, `fwd_e=-0.1116` (just shy of `-0.12`), **`stop=0.0016 rad`**, **`LGC-55` ablation `+4.0%` (`-0.1116 → -0.1073`)**, and **clean live 24 s reversal (`forage1=+0.168 → stop1=0.145 → escape=-0.1061 BL/s`!)**, `51/74 > 1 sd`.
+- **Decision:** **PROMOTE `J1-core-gentle` (`core_gentle_seed1101.json`)** as our canonical H3.2 **`7/7` strict PASS** champion (3-member sibling ensemble: `P1` + `B1` + `J1`). **Per explicit user decision (`afaa8bd`), we now pause behavior optimization and return directly to H3.0 single-neuron electrophysiology grounding** (`CORE-seed1` 194-param shift report + grounding `AWA`, `AIY`, `AIB`, `RIM`, `AVB`, `ASEL`).
