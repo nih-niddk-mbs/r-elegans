@@ -20017,3 +20017,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **`H2-p1-seq-strong` (`902`, `2/7` checks, `loss = 9.2471`):** `sigma0 = 0.30` left `P1`'s basin and re-muted `ASEL V_thr = -3.6 mV (r=0.00)`, `fwd_f = +0.1125`, `fwd_e = -0.0012`, `stop/nocue/blk = 0.1006`, `forage2 = +0.1095`, `51/74 > 1 sd`.
 - **Diagnosis:** Adding the 24 s sequence term gave `P1` a huge initial `seq_pen` (`stop1=0.680`, `stop2=0.601`, `forage2=-0.140`), so CMA-ES traded away `P1`'s `-0.145 BL/s` reversal on early generations to drop `stop1/stop2` quickly (and `78` gens was only ~30% of `P1`'s `252` gens because `r_sq` added 24 s of simulation per candidate).
 - **Decision:** **Do NOT replace `P1-u2-da-7of7` (`7/7` strict PASS remains promoted).** Next step options: (a) preserve `P1` explicitly with a hard escape-speed floor (`fwd_e <= -0.12`) + gentle `stop1/stop2` annealing over a longer budget; (b) render a showcase movie of our real, pure-biology `7/7` `P1` worm; or (c) test strictly held-out 2D chemotaxis on `P1`.
+
+### 2026-12-23 — PLANNED: H3.2 8-Hour Hard-Barrier `P1` H1.2 Polish (`h32-8h-p1-barrier`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Guarding `P1-u2-da-7of7`'s `7/7` nominal gate with a steep barrier (`preserve_7of7_barrier=1`: `500×` on `fwd_e <= -0.12`, `fwd_f >= +0.12`, `stop/blk <= 0.04`; `200×` on `wq_e <= -0.35`, `wq_f >= +0.35`), can gentle sequence annealing (`seq_weight = 5` / `12` vs `40` in `H1`) reduce `stop1/stop2` hysteresis and restore `forage2 >= +0.12` **without losing `7/7` strict**?
+- **Arms (`TRAIN_SECONDS=28800`, `8 h/GPU`, `POP=128`, `bottleneck_loss=1`, `include_seq_loss=1`, `preserve_7of7_barrier=1`, `stop=30`, `amp=60`, `ta_min=5`):**
+  - **GPU 0 (`B1-p1-barrier-w5`, seed `1001`):** `seq_weight=5.0`, `sigma0=0.15`.
+  - **GPU 1 (`B2-p1-barrier-w12`, seed `1002`):** `seq_weight=12.0`, `sigma0=0.20`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_p1_barrier_mbslnx2.sh`
+- **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`B1_voltages.txt`, `B2_voltages.txt`).

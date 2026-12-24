@@ -41,6 +41,8 @@ def validate_one(path: str) -> dict:
     probe_inh = bool(d.get("probe_avb_ava_inh", False))
     bn_loss = bool(d.get("bottleneck_loss", False))
     seq_loss = bool(d.get("include_seq_loss", False))
+    barrier = bool(d.get("preserve_7of7_barrier", False))
+    seq_weight = float(d.get("seq_weight", 40.0))
     dt_s = float(d.get("dt_s", 0.004))
     substeps = int(d.get("brain_substeps", 20))
     stride = int(d.get("stride", 5))
@@ -65,7 +67,9 @@ def validate_one(path: str) -> dict:
     repro_loss, repro_m = jax.jit(
         lambda zz: score_biounify_jax(
             zz, ast_agar, mod_ast, worlds,
-            bottleneck_loss=bn_loss, include_seq_loss=seq_loss, n_steps=n_steps,
+            bottleneck_loss=bn_loss, include_seq_loss=seq_loss,
+            preserve_7of7_barrier=barrier, seq_weight=seq_weight,
+            n_steps=n_steps,
             stop_weight=float(d.get("stop_weight", 120.0)),
             amp_weight=float(d.get("amp_weight", 15.0)),
             ta_min_weight=float(d.get("ta_min_weight", 0.0)),
@@ -111,6 +115,8 @@ def validate_one(path: str) -> dict:
         "probe_avb_ava_inh": probe_inh,
         "bottleneck_loss": bn_loss,
         "include_seq_loss": seq_loss,
+        "preserve_7of7_barrier": barrier,
+        "seq_weight": seq_weight,
         "generations_done": d["generations_done"],
         "elapsed_s": d["elapsed_s"],
         "stored_loss": d["best_loss"],

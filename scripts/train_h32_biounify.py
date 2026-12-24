@@ -325,6 +325,8 @@ def score_biounify_jax(
     probe_avb_ava_inh: bool = False,
     bottleneck_loss: bool = False,
     include_seq_loss: bool = False,
+    preserve_7of7_barrier: bool = False,
+    seq_weight: float = 40.0,
     dt_s: float = 0.004,
     n_steps: int = 2500,
     brain_substeps: int = 20,
@@ -398,10 +400,22 @@ def score_biounify_jax(
         me_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(10.0), ix(14.0), sample_dt)
         mf2_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(19.0), ix(24.0), sample_dt)
         seq_pen = (
-            40.0 * jnp.square(jnp.maximum(s1_rng - 0.04, 0.0))
-            + 40.0 * jnp.square(jnp.maximum(s2_rng - 0.04, 0.0))
-            + 30.0 * jnp.square(jnp.clip(me_sq["fwd_bl_s"] + 0.15, 0.0, 0.5))
-            + 30.0 * jnp.square(jnp.clip(0.15 - mf2_sq["fwd_bl_s"], 0.0, 0.5))
+            seq_weight * jnp.square(jnp.maximum(s1_rng - 0.04, 0.0))
+            + seq_weight * jnp.square(jnp.maximum(s2_rng - 0.04, 0.0))
+            + (0.75 * seq_weight) * jnp.square(jnp.clip(me_sq["fwd_bl_s"] + 0.15, 0.0, 0.5))
+            + (0.75 * seq_weight) * jnp.square(jnp.clip(0.15 - mf2_sq["fwd_bl_s"], 0.0, 0.5))
+        )
+
+    # Optional steep barrier preventing CMA-ES from sacrificing P1's 7/7 nominal gate for seq_pen
+    barrier_pen = jnp.asarray(0.0, dtype=jnp.float64)
+    if preserve_7of7_barrier:
+        barrier_pen = (
+            500.0 * jnp.square(jnp.maximum(fwd_e + 0.12, 0.0))
+            + 500.0 * jnp.square(jnp.maximum(0.12 - fwd_f, 0.0))
+            + 500.0 * jnp.square(jnp.maximum(stop_rng - 0.04, 0.0))
+            + 500.0 * jnp.square(jnp.maximum(blk_rng - 0.04, 0.0))
+            + 200.0 * jnp.square(jnp.maximum(wq_e + 0.35, 0.0))
+            + 200.0 * jnp.square(jnp.maximum(0.35 - wq_f, 0.0))
         )
 
     # Joint loss: tunable curriculum weights (bottleneck_loss forces lifting the weaker direction first!)
@@ -417,6 +431,7 @@ def score_biounify_jax(
         + stop_weight * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
         + ta_min_weight * jnp.square(jnp.maximum(0.10 - ta_e_mean, 0.0))
         + seq_pen
+        + barrier_pen
         + 0.05 * jnp.mean(jnp.square(z_full))
     )
     # Soft bonus once both directions genuinely emerge
@@ -460,6 +475,8 @@ def main() -> None:
     ap.add_argument("--probe-avb-ava-inh", type=int, default=0)
     ap.add_argument("--bottleneck-loss", type=int, default=0)
     ap.add_argument("--include-seq-loss", type=int, default=0)
+    ap.add_argument("--preserve-7of7-barrier", type=int, default=0)
+    ap.add_argument("--seq-weight", type=float, default=40.0)
     ap.add_argument("--unmute-escape-init", type=int, default=0)
     ap.add_argument("--lift-da-init", type=int, default=0)
     ap.add_argument("--seed", type=int, default=401)
@@ -481,6 +498,7 @@ def main() -> None:
     probe_inh = bool(a.probe_avb_ava_inh)
     bn_loss = bool(a.bottleneck_loss)
     seq_loss = bool(a.include_seq_loss)
+    barrier = bool(a.preserve_7of7_barrier)
     dim = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + (4 if enable_pr else 0)
     d_core = json.load(open(a.core_fit))
     base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
@@ -490,7 +508,7 @@ def main() -> None:
 
     print(
         f"H3.2 Single-Vector Biological Trainer | ta={enable_ta} pep={enable_pep} p_rel={enable_pr} "
-        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} seq={seq_loss} | dim={dim} | "
+        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} seq={seq_loss}(w={a.seq_weight}) barrier={barrier} | dim={dim} | "
         f"init={a.init_json or 'zero'} | w_stop={a.stop_weight} w_amp={a.amp_weight} w_ta={a.ta_min_weight} | "
         f"seed={a.seed} popsize={a.popsize} steps={a.n_steps} train_s={a.train_seconds:.0f}"
     )
@@ -504,6 +522,7 @@ def main() -> None:
                 enable_tyramine=enable_ta, enable_peptides=enable_pep,
                 enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh,
                 bottleneck_loss=bn_loss, include_seq_loss=seq_loss,
+                preserve_7of7_barrier=barrier, seq_weight=a.seq_weight,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
                 stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
             )
@@ -592,6 +611,8 @@ def main() -> None:
             "probe_avb_ava_inh": probe_inh,
             "bottleneck_loss": bn_loss,
             "include_seq_loss": seq_loss,
+            "preserve_7of7_barrier": barrier,
+            "seq_weight": a.seq_weight,
             "pathway_rel_range_mV": 35.0 if enable_pr else 0.0,
             "dim": dim,
             "param_names": names,
