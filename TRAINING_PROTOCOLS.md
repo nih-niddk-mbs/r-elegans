@@ -1,5 +1,7 @@
 # WormGym: training and validation protocols
 
+> **2026-12-24 H3.2 NEW CHAMPION (`h32-8h-p1-barrier-20261224T021719Z-2742702`, `scripts/launch_h32_8h_p1_barrier_mbslnx2.sh`):** Hard `7/7` barrier (`500×`) + gentle `seq_weight=5.0` produced **`B1-p1-barrier-w5` (`7/7` strict PASS, `repro_diff=0.0`, `dt/2=0.0029`)**: `stop/nocue/blk=0.0035 rad` (`11.3×` quieter than `P1`), `stop1/stop2=0.213/0.321`, `forage2=+0.0344`, zero-shot liquid-swim wave `wq=+0.567`.
+
 > **2026-12-23 H3.2 **`7/7` STRICT PASS** (`h32-8h-u2-polish-20261223T122716Z-2709932`, `scripts/launch_h32_8h_u2_polish_mbslnx2.sh`):** Lifting `a_bend_gain_DA_nS` from `U2` produced **`P1-u2-da-7of7` (`passed=1.0`, `loss=-3.0137`, `repro_diff=0.0`, `dt/2=0.0007`)**: Forage `+0.2635 BL/s`, Escape `-0.1450 BL/s` (`ta_e=0.931`), Stop/No-Cue/Blocked `0.0394 rad`, live 24 s switch `+0.2166 → -0.1396 BL/s` (`P2` reduced `stop1/stop2` hysteresis `5.3×/2.4×`).
 
 > **2026-12-23 H3.2 MILESTONE (`h32-8h-unmuted-20261223T035120Z-2647448`, `scripts/launch_h32_8h_unmuted_mbslnx2.sh`):** Unmuting dead `R2`-inherited release thresholds (`ASEL`/`AVA`/`AVD`/`RIM`/`DA`/`VA`) unlocked the **first true single-vector `0 pA` biological bidirectional worm (`U2-unmuted-drive`, `6/7` checks, `loss=-0.0158`, `repro_diff=0.0`, `dt/2=0.0013`)**: Forage `+0.1949 BL/s`, Escape `-0.0733 BL/s` (`brms=0.218`, `ta_e=0.130`), Stop/No-Cue/Blocked `0.0005 rad`.

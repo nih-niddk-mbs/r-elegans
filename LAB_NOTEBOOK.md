@@ -20028,3 +20028,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_p1_barrier_mbslnx2.sh`
 - **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`B1_voltages.txt`, `B2_voltages.txt`).
+
+### 2026-12-24 — **NEW CHAMPION (`7/7` STRICT PASS! `stop/nocue/blk = 0.0035 rad`, `stop1` 3.2×↓, zero-shot liquid-swim wave `wq = +0.567`): `B1-p1-barrier-w5`**, `h32-8h-p1-barrier-20261224T021719Z-2742702` (`git_head = dd4c65f`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (raw checkpoints & logs external on server; unverifiable from Mac).
+- **Execution & numerical integrity:** **100% CLEAN.** `h32_p1_barrier_validation.err = 0 bytes`. `B1`: `155` gens, `28801.11 s`, `restarts=0`, **`repro_diff = 0.0`**, **`dt/2 = 0.0029 BL/s`**. `B2`: `156` gens, `28975.29 s`, `restarts=0`, `repro_diff = 0.0`, `dt/2 = 0.0031 BL/s`.
+- **`B1-p1-barrier-w5` (`p1_barrier_w5_seed1001.json`, `74` free bio params, `0 pA`, zero state machines, zero vector blending) — `7/7` STRICT CHECKS PASS:**
+  - **Forage (`5 µM` diacetyl):** **`+0.2349 BL/s`**, `0.58 Hz`, `brms = 0.732`, **`wq = +0.643`**.
+  - **Escape (`250 mM` NaCl):** **`-0.1342 BL/s`**, `1.13 Hz`, **`brms = 0.236`**, **`wq = -0.601`**.
+  - **Controls (11.3× quieter than `P1`!):** Neutral Stop **`0.0035 rad`**, 21 s No-Cue **`0.0035 rad`**, Sensory-Blocked **`0.0035 rad`** (**`209×` amplitude contrast**!).
+  - **`RIM → LGC-55`:** **`ta_e = 0.9227`** (`rim_v_e = -19.9 mV`, `r = 0.93`) vs `ta_f = 0.0050`; ablating `LGC-55` slowed escape **`-0.1342 → -0.1328 BL/s`** (`+1.1%`).
+  - **24 s H1.2 sequence improvements vs `P1`:** `rest0 = 0.054` (was `0.071`), **`stop1 = 0.213 rad` (3.2×↓)**, **`stop2 = 0.321 rad` (1.9×↓)**, **`forage2 = +0.0344 BL/s`** (no longer latched in reverse!). *(Honest caveat: `escape` in the live 24 s window was `+0.0379` braking rather than reversing yet.)*
+  - **Zero-shot held-out liquid swim (fluid drag only!):** **`wq = +0.5666` (`0.487 Hz` forward traveling wave!)**, `fwd = +0.0006 BL/s`.
+  - **H3.1 shifts:** `47/74` > `1 sd`.
+- **`B2-p1-barrier-w12` (`p1_barrier_w12_seed1002.json`, `6/7` checks):** `fwd_f = +0.2029` (`wq=+0.868`), `fwd_e = -0.0992` (`wq=-0.573`), **`stop/nocue/blk = 0.0008 rad` (49× quieter than `P1`!)**, `ta_e = 0.9604` (ablation `+1.2%`), `stop2 = 0.183 rad` (3.3×↓), `48/74 > 1 sd`.
+- **Decision:** **PROMOTE `B1-p1-barrier-w5` (`p1_barrier_w5_seed1001.json`)** as our **new canonical H3.2 `7/7` strict PASS champion** (retaining `P1` as sibling archive). Both `B1` and `P1` now form a **2-member `7/7` strict PASS biological ensemble**.
