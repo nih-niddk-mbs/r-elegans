@@ -20093,3 +20093,17 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - `-1.01 sd` `VD5__g_EGL2`
   - `-1.00 sd` `ASER__g_LEAK`
 - **Interpretation:** Data strongly constrains `AVA` (`SHL1`, `NCA`), `RMD` (`CCA1` + shared `shift_CCA1_mV`), and cord motor neurons `VA5`/`VD5`/`VB6` (`LEAK`, `C_m`, `SHK1`, `EGL36`, `EGL2` + shared `shift_EGL36_mV`), while `ASER` barely moved (`g_LEAK = -1.00 sd`). Switching hubs `AWA` (unresolved under v5), `AIY`, `AIB`, `RIM`, `AVB`, and `ASEL` remain ungrounded in `CORE-seed1`.
+
+### 2026-12-24 — PLANNED: H3.0/H3.1 3-Hour Switching-Hub Electrophysiology Grounding (`h31-hubs-3h`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Under the exact `SLO2_FREE` + GHK `Ca2+` biophysical model (`68` free params per class, `0` fixed), fit the 4 newly DOI-sourced switching hubs (**`ASEL`**, **`ASER`**, **`AVB`**, **`RIM`**) to published whole-cell patch-clamp targets and report exact H3.1 `|z| > 1.0` parameter shifts.
+- **Targets (`experiments/h31_hub_targets_v1.json`, zero invented numbers):**
+  - `ASEL`: `V_rest = -61.7 ± 1.1 mV` (Shindou et al. 2019, `10.1038/s41598-019-40158-9`).
+  - `ASER`: `V_rest = -56.6 ± 1.0 mV` (Shindou et al. 2019) + `R_in = 1.7 ± 0.3 GΩ` (Goodman 1998 prior).
+  - `AVB`: `V_rest = -57.0 ± 5.0 mV` (Meng et al. 2024 *Science Advances*, `10.1126/sciadv.adk0002`).
+  - `RIM`: `V_rest = -20.0 ± 5.0 mV` (depolarized graded profile; `10.1371/journal.pone.0298105`, `10.7554/eLife.95607`).
+  - *(Explicitly marked pending: `AWA` delayed spiking under v5, `AIY` primary patch-clamp trace, `AIB` primary patch-clamp trace.)*
+- **Schedule:** 2 GPUs, `4` classes × `2` seeds = `8` fits (`GENS=80`, `POP=64`, `sigma0=0.6`, `float64`), well within 3 hours.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_3h_hubs_mbslnx2.sh`

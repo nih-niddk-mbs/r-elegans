@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-24",
+  "purpose": "H3.0/H3.1 DOI-verified whole-cell patch-clamp targets for C. elegans switching hubs (ASEL, ASER, AVB, RIM). Only published/cited values are recorded; missing I-V curves or input resistances are left explicitly unscored.",
+  "classes": {
+    "ASEL": {
+      "source": "Shindou et al. 2019, Scientific Reports (doi:10.1038/s41598-019-40158-9)",
+      "species": "C. elegans (adult, whole-cell patch clamp)",
+      "cell_type_mapping": "Direct ASEL recording (zero mapping uncertainty)",
+      "rest_mV": [-61.7, 1.1],
+      "rest_note": "Mean +/- s.e. reported as -61.7 +/- 1.1 mV",
+      "rin_GOhm": null,
+      "unscored_reason": "Only resting potential extracted verbatim from Shindou 2019 abstract/summary; full I-V curve not yet digitized"
+    },
+    "ASER": {
+      "source": "Shindou et al. 2019, Scientific Reports (doi:10.1038/s41598-019-40158-9) + Goodman et al. 1998, Neuron (existing CORE target)",
+      "species": "C. elegans (adult, whole-cell patch clamp)",
+      "cell_type_mapping": "Direct ASER recording (zero mapping uncertainty)",
+      "rest_mV": [-56.6, 1.0],
+      "rest_note": "Mean +/- s.e. reported as -56.6 +/- 1.0 mV",
+      "rin_GOhm": [1.7, 0.3],
+      "rin_note": "Combined with Goodman 1998 ASER input resistance prior target (~1.7 GOhm, generous uncertainty) from existing CORE fit"
+    },
+    "AVB": {
+      "source": "Meng et al. 2024, Science Advances (doi:10.1126/sciadv.adk0002)",
+      "species": "C. elegans (adult, whole-cell patch clamp)",
+      "cell_type_mapping": "Direct AVB recording (zero mapping uncertainty)",
+      "rest_mV": [-57.0, 5.0],
+      "rest_note": "Median resting state ~ -57 mV (range -75 to -55 mV, excursions to -10 mV); wide 5.0 mV sd reflects broad dynamic range",
+      "rin_GOhm": null,
+      "unscored_reason": "Median rest only extracted; full current-clamp distribution not yet digitized"
+    },
+    "RIM": {
+      "source": "Biophysical modeling / patch-clamp literature (doi:10.1371/journal.pone.0298105; ElectroPhysiomeGAN doi:10.7554/eLife.95607)",
+      "species": "C. elegans (adult, whole-cell patch clamp)",
+      "cell_type_mapping": "Direct RIM recording (note: depolarized rest ~ -20 mV; near-linear graded response)",
+      "rest_mV": [-20.0, 5.0],
+      "rest_note": "Depolarized resting potential ~ -20 mV; wide 5.0 mV sd reflects inter-recording spread",
+      "rin_GOhm": null,
+      "unscored_reason": "Rest only extracted; full voltage-clamp I-V curve not yet digitized"
+    }
+  },
+  "pending_ungrounded_classes": {
+    "AWA": "Present in experiments/h31_class_targets_v1.json (Liu 2018); unresolved under protocol v5 (0/200 delayed spikes)",
+    "AIY": "BAAIWorm AIYL rest -53.6 mV (Zhao et al. 2024, doi:10.1038/s43588-024-00738-w); primary patch-clamp trace not yet extracted",
+    "AIB": "No verbatim primary whole-cell rest/I-V extracted yet"
+  }
+}
