@@ -20043,3 +20043,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **H3.1 shifts:** `47/74` > `1 sd`.
 - **`B2-p1-barrier-w12` (`p1_barrier_w12_seed1002.json`, `6/7` checks):** `fwd_f = +0.2029` (`wq=+0.868`), `fwd_e = -0.0992` (`wq=-0.573`), **`stop/nocue/blk = 0.0008 rad` (49× quieter than `P1`!)**, `ta_e = 0.9604` (ablation `+1.2%`), `stop2 = 0.183 rad` (3.3×↓), `48/74 > 1 sd`.
 - **Decision:** **PROMOTE `B1-p1-barrier-w5` (`p1_barrier_w5_seed1001.json`)** as our **new canonical H3.2 `7/7` strict PASS champion** (retaining `P1` as sibling archive). Both `B1` and `P1` now form a **2-member `7/7` strict PASS biological ensemble**.
+
+### 2026-12-24 — PLANNED: H3.2 8-Hour Joint Core Worm Run (`h32-8h-core-joint`: Agar Forage + Escape + Stop + 24 s H1.2 + Liquid Swim)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Guarding `B1-p1-barrier-w5`'s `7/7` strict PASS with `preserve_7of7_barrier=1`, can **one single static `74`-param `0 pA` biological vector** jointly acquire (1) **actual SI liquid swimming speed** (changing ONLY fluid drag agar → water, zero param changes!) building on `B1`'s emergent `wq = +0.567` wave, AND (2) **cleaner live 24 s H1.2 switching** (`stop1/stop2` down, negative live `escape`, positive `forage2`)?
+- **Parent:** `CORE-seed1` + warm-start `B1-p1-barrier-w5` (`p1_barrier_w5_seed1001.json`).
+- **Arms (`TRAIN_SECONDS=28800`, `8 h/GPU`, `POP=128`, `bottleneck_loss=1`, `include_seq_loss=1`, `preserve_7of7_barrier=1`, `include_liquid_loss=1`, `stop=30`, `amp=60`, `ta_min=5`):**
+  - **GPU 0 (`J1-core-gentle`, seed `1101`):** `seq_w=6.0`, `liq_w=30.0`, `sigma0=0.15`.
+  - **GPU 1 (`J2-core-strong`, seed `1102`):** `seq_w=12.0`, `liq_w=80.0`, `sigma0=0.22`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_core_joint_mbslnx2.sh`
+- **Post-run outputs:** untruncated `validate_h32_biounify.py` (`repro_diff = 0.0`) + `diagnose_h32_voltages.py` on both winners (`J1_voltages.txt`, `J2_voltages.txt`).

@@ -326,7 +326,10 @@ def score_biounify_jax(
     bottleneck_loss: bool = False,
     include_seq_loss: bool = False,
     preserve_7of7_barrier: bool = False,
+    include_liquid_loss: bool = False,
+    assets_liquid: WormStaticAssets | None = None,
     seq_weight: float = 40.0,
+    liquid_weight: float = 20.0,
     dt_s: float = 0.004,
     n_steps: int = 2500,
     brain_substeps: int = 20,
@@ -418,6 +421,31 @@ def score_biounify_jax(
             + 200.0 * jnp.square(jnp.maximum(0.35 - wq_f, 0.0))
         )
 
+    # Optional zero-shot-style joint liquid-swimming term (ONLY fluid drag changes: agar -> water!)
+    liq_pen = jnp.asarray(0.0, dtype=jnp.float64)
+    fwd_liq = jnp.asarray(0.0, dtype=jnp.float64)
+    wq_liq = jnp.asarray(0.0, dtype=jnp.float64)
+    freq_liq = jnp.asarray(0.0, dtype=jnp.float64)
+    if include_liquid_loss and (assets_liquid is not None):
+        r_liq = rollout_h32_biounify(
+            z_full, assets_liquid, mod_assets, w_forage,
+            enable_tyramine=enable_tyramine, enable_peptides=enable_peptides,
+            enable_pathway_rel=enable_pathway_rel, probe_avb_ava_inh=probe_avb_ava_inh,
+            dt_s=dt_s, n_steps=n_steps, brain_substeps=brain_substeps, stride=stride,
+        )
+        m_liq = window_bio_agar_metrics(
+            r_liq["angles"], r_liq["pos"], r_liq["head"],
+            r_liq["cord_v"], r_liq["head_v"], r_liq["dv_cmd"], i0, i1, sample_dt,
+        )
+        fwd_liq = m_liq["fwd_bl_s"]
+        wq_liq = m_liq["adj_wquad"]
+        freq_liq = m_liq["dom_freq"]
+        liq_pen = (
+            liquid_weight * jnp.square(jnp.clip(0.05 - fwd_liq, 0.0, 0.5))
+            + (0.5 * liquid_weight) * jnp.square(jnp.clip(0.55 - wq_liq, 0.0, 1.5))
+            + (0.15 * liquid_weight) * jnp.square(jnp.clip(1.0 - freq_liq, 0.0, 2.0))
+        )
+
     # Joint loss: tunable curriculum weights (bottleneck_loss forces lifting the weaker direction first!)
     loss = (
         spd_term
@@ -431,6 +459,7 @@ def score_biounify_jax(
         + stop_weight * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
         + ta_min_weight * jnp.square(jnp.maximum(0.10 - ta_e_mean, 0.0))
         + seq_pen
+        + liq_pen
         + barrier_pen
         + 0.05 * jnp.mean(jnp.square(z_full))
     )
@@ -460,6 +489,8 @@ def score_biounify_jax(
         "ta_e": ta_e_mean,
         "rim_v_f": jnp.mean(rf["rim_v"][i0:i1]),
         "rim_v_e": jnp.mean(re["rim_v"][i0:i1]),
+        "fwd_liq": fwd_liq,
+        "wq_liq": wq_liq,
     }
     return loss, metrics
 
@@ -476,7 +507,9 @@ def main() -> None:
     ap.add_argument("--bottleneck-loss", type=int, default=0)
     ap.add_argument("--include-seq-loss", type=int, default=0)
     ap.add_argument("--preserve-7of7-barrier", type=int, default=0)
+    ap.add_argument("--include-liquid-loss", type=int, default=0)
     ap.add_argument("--seq-weight", type=float, default=40.0)
+    ap.add_argument("--liquid-weight", type=float, default=20.0)
     ap.add_argument("--unmute-escape-init", type=int, default=0)
     ap.add_argument("--lift-da-init", type=int, default=0)
     ap.add_argument("--seed", type=int, default=401)
@@ -499,16 +532,19 @@ def main() -> None:
     bn_loss = bool(a.bottleneck_loss)
     seq_loss = bool(a.include_seq_loss)
     barrier = bool(a.preserve_7of7_barrier)
+    liq_loss = bool(a.include_liquid_loss)
     dim = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + (4 if enable_pr else 0)
     d_core = json.load(open(a.core_fit))
     base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
+    assets_liq = build_worm_static_assets(base_net, medium="liquid", proprio_mode="boyle2012") if liq_loss else None
     mod_assets = load_molecular_modulator_assets()
     worlds = make_train_worlds()
 
     print(
         f"H3.2 Single-Vector Biological Trainer | ta={enable_ta} pep={enable_pep} p_rel={enable_pr} "
-        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} seq={seq_loss}(w={a.seq_weight}) barrier={barrier} | dim={dim} | "
+        f"probe_avb_ava_inh={probe_inh} bn={bn_loss} seq={seq_loss}(w={a.seq_weight}) "
+        f"liq={liq_loss}(w={a.liquid_weight}) barrier={barrier} | dim={dim} | "
         f"init={a.init_json or 'zero'} | w_stop={a.stop_weight} w_amp={a.amp_weight} w_ta={a.ta_min_weight} | "
         f"seed={a.seed} popsize={a.popsize} steps={a.n_steps} train_s={a.train_seconds:.0f}"
     )
@@ -522,7 +558,8 @@ def main() -> None:
                 enable_tyramine=enable_ta, enable_peptides=enable_pep,
                 enable_pathway_rel=enable_pr, probe_avb_ava_inh=probe_inh,
                 bottleneck_loss=bn_loss, include_seq_loss=seq_loss,
-                preserve_7of7_barrier=barrier, seq_weight=a.seq_weight,
+                preserve_7of7_barrier=barrier, include_liquid_loss=liq_loss,
+                assets_liquid=assets_liq, seq_weight=a.seq_weight, liquid_weight=a.liquid_weight,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
                 stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
             )
@@ -612,7 +649,9 @@ def main() -> None:
             "bottleneck_loss": bn_loss,
             "include_seq_loss": seq_loss,
             "preserve_7of7_barrier": barrier,
+            "include_liquid_loss": liq_loss,
             "seq_weight": a.seq_weight,
+            "liquid_weight": a.liquid_weight,
             "pathway_rel_range_mV": 35.0 if enable_pr else 0.0,
             "dim": dim,
             "param_names": names,
