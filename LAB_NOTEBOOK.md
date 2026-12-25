@@ -20149,3 +20149,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 4 (~25 min): untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints (`G1`, `G2`, `G1b`, `G2b`).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_9h_hub_grounded_mbslnx2.sh`
+
+### 2026-12-25 — RESULT: H3.0→H3.2 9-Hour Hub-Grounded Joint Core Worm (`h32-9h-hub-grounded`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-9h-hub-grounded-20261225T033323Z-2843118/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: f400a08061dfe16212cf0a4673cb6df2b3d917cc`, `git_status: ?? pytest-gpu-fixed.log`, `h32_hub_grounded_validation.err` 0 bytes, all 4 H3.2 training runs reached `gen 67` (`14440–14461 s`, `restarts=0`).
+- **Stage 1 — Shared-Kinetics Hub Grounding (`42` kinetics fixed to `CORE-seed1`, `26` free/class):**
+  - `ASEL` (seed 1): `chi2=0.0004`, `rest=-61.68 mV` (`-61.7 ± 1.1`), `1/26 > 1 sd` (`leak_reversal_mV +1.032`).
+  - `ASER` (seed 2): `chi2=0.0023`, `rest=-56.55 mV` (`-56.6 ± 1.0`), `rin=1.70 GOhm` (`1.7 ± 0.3`), `4/26 > 1 sd` (`sodium_reversal_mV +1.252`, `leak_reversal_mV +1.306`, `g_SHL1 -1.403`, `g_EGL36 +1.391`).
+  - `AVB` (seed 2): `chi2=0.0000`, `rest=-57.00 mV` (`-57.0 ± 5.0`), `0/26 > 1 sd`.
+  - `RIM` (seed 1): `chi2=0.0000`, `rest=-20.00 mV` (`-20.0 ± 5.0`), `2/26 > 1 sd` (`g_CCA1 +1.312`, `g_NCA +2.261`).
+  - *(H3.1 caveat: rest-grounded + `ASER` `R_in`; full I-V curves for `ASEL`, `AVB`, `RIM`, `AIY`, `AIB`, and `AWA` spiking remain unscored.)*
+- **Stages 2–4 — 302-Neuron H3.2 Biology-Only Worm (`0 pA`, 0 state machines, 0 vector blending, 74 free bio params, `hub_fits_json` embedded):**
+
+| Run | Gate | `loss` | `repro_diff` | `dt/2` | Forage | Escape | Stop / NoCue / Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (Δ ablate) | Liquid (`wq`, Hz, `fwd`) |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
+| `G1-hub-gentle` | `6/7` | `9.9924` | `0.0` | `0.0007` | `+0.1580` | `-0.0978` | `0.0028` | `+0.147→0.133→-0.055→0.342→-0.099` | `0.0154` (`+0.2%`) | `-0.078`, `0.67`, `0.0000` |
+| `G2-hub-push` | `6/7` | `11.3161` | `0.0` | `0.0005` | `+0.1914` | `-0.0578` | `0.0154` | `+0.161→0.473→-0.056→0.567→-0.063` | `0.0101` (`+0.0%`) | `+0.490`, `0.52`, `+0.0010` |
+| **`G1b-hub-polish`** | **`7/7`** | **`0.0955`** | **`2.3e-5`** | **`0.0050`** | **`+0.2050`** | **`-0.1220`** | **`0.0032`** | **`+0.212→0.166→-0.104→0.358→-0.115`** | **`0.0304` (`+0.7%`)** | **`+0.680`, `1.10`, `-0.0004`** |
+| `G2b-hub-polish` | `6/7` | `1.9202` | `0.0` | `0.0002` | `+0.2146` | `-0.1086` | `0.0018` | `+0.217→0.257→-0.111→0.381→-0.089` | `0.0138` (`+0.3%`) | `+0.779`, `0.86`, `+0.0020` |
+
+- **Voltage diagnostic (`G1b_voltages.txt`, `49/74 > 1 sd`):** Grounded hubs sit right on their published targets during Stop (`ASEL -61.8`, `ASER -56.6`, `AVB -53.7`, `RIM -34.3`; `RIM` escape `-19.9 mV` vs target `-20.0 mV`). However, `RIM`'s evolved `V_thr = -14.1 mV` leaves `RIM` release at only `0.03` during escape, explaining why `ta_e` dropped from `0.715` (`J1`) to `0.0304` (`G1b`) and `LGC-55` ablation is only `+0.7%`.
+- **Decision:** **PROMOTE `G1b-hub-polish` (`hub_gentle_polish_seed1203.json`) as the NEW CHAMPION (4th `7/7` strict PASS, FIRST hub-grounded `7/7`!)** — live 24 s escape improved **`21.6×`** over `J1-core-gentle` (`-0.1039` vs `-0.0048 BL/s`) with the quietest `7/7` stop/nocue/blocked (`0.0032 rad`). Keep `J1-core-gentle`, `B1-p1-barrier-w5`, and `P1-u2-da-7of7` in the ensemble. Open defects to fix next: (1) re-engage `RIM→LGC-55` tyramine (`V_thr` near `-20 mV` / higher `ta_min_weight`), (2) recover `forage2 > 0` after `stop2` in the live 24 s sequence, (3) convert strong liquid swimming wave (`wq=+0.680..0.779`, `0.86–1.10 Hz`) into forward thrust (`fwd_liq > +0.03 BL/s`).
