@@ -20126,5 +20126,11 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 | `RIM` | 1 | `0.0007` | `-20.13` (`-20.0 ± 5.0`) | unscored | `5/68` | `295 s` |
 | `RIM` | 2 | `0.0003` | `-19.92` (`-20.0 ± 5.0`) | unscored | `10/68` | `245 s` |
 
-- **H3.1 Audit & Scientific Caveat:** Every class hit its DOI-verified resting potential (and `ASER` hit `R_in = 1.70–1.74 GOhm`) with $\chi^2 \le 0.0291$. Because only 1 scalar target (`V_rest`, plus `R_in` for `ASER`) was scored per class, **58–64/68 parameters remain within `|z| <= 1.0` (priors)**. These checkpoints are **rest-grounded (and `R_in`-grounded for `ASER`)**, *not* full I-V-validated electrophysiology. Exact named parameter shift lists (`shifted_gt_1sd`) reside inside the external JSON files on `mbslnx2.niddk.nih.gov`.
+- **H3.1 Audit & Scientific Caveat:** Every class hit its DOI-verified resting potential (and `ASER` hit `R_in = 1.70–1.74 GOhm`) with $\chi^2 \le 0.0291$. Because only 1 scalar target (`V_rest`, plus `R_in` for `ASER`) was scored per class, **58–64/68 parameters remain within `|z| <= 1.0` (priors)**. These are **rest-grounded (and `R_in`-grounded for `ASER`)**, *not* full I-V-validated electrophysiology.
+- **Exact seed-1 parameters with `|z| > 1.0` (user-reported from `mbslnx2.niddk.nih.gov`):**
+  - `ASEL` (`4/68`): `free_calcium_fraction +1.247`, `g_IRK +1.234`, `shift_EGL2_mV +1.190`, `slope_scale_SLO1 -1.431`.
+  - `ASER` (`7/68`): `g_SHL1 -1.420`, `g_CCA1 +1.470`, `g_NCA +1.026`, `slope_scale_KQT3 -1.601`, `shift_CCA1_mV -2.693`, `shift_KCNL_mV -1.150`, `g_SLO2_FREE -2.055`.
+  - `AVB` (`4/68`): `leak_reversal_mV +1.283`, `g_KQT3 -1.017`, `g_CCA1 +1.222`, `slope_scale_CCA1 -1.858`.
+  - `RIM` (`5/68`): `g_EGL36 -2.078`, `g_NCA +2.773`, `slope_scale_KVS1 -1.078`, `slope_scale_SLO1 +1.066`, `slope_scale_IRK +1.495`.
+  - *(Note: kinetics terms `shift_*`/`slope_scale_*` were fit independently per class here, unlike `CORE-seed1`'s shared kinetics vector. Seed-2 shift lists remain in the external JSONs on `mbslnx2.niddk.nih.gov`.)*
 - **Decision:** Keep all 8 rest-grounded hub checkpoints as H3.0/H3.1 references. Next high-leverage H3.0 steps are (a) inspect `shifted_gt_1sd` on `mbslnx2` to verify which conductances moved, (b) digitize full I-V / current-clamp curves for `ASEL`, `ASER`, `AVB`, `RIM` (plus `AIY`, `AIB`, and resolve `AWA` spiking), or (c) test whether plugging these rest-grounded `ASEL`/`ASER`/`AVB`/`RIM` single-cell fits into the 302-neuron H3.2 network preserves/improves `J1-core-gentle`.
