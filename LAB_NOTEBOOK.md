@@ -20107,3 +20107,24 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Schedule:** 2 GPUs, `4` classes × `2` seeds = `8` fits (`GENS=80`, `POP=64`, `sigma0=0.6`, `float64`), well within 3 hours.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_3h_hubs_mbslnx2.sh`
+
+### 2026-12-24 — RESULT: H3.0/H3.1 Switching-Hub Electrophysiology Grounding (`h31-hubs-3h`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h31-hubs-3h-20261224T233525Z-2829723/` (user-reported server stdout; raw JSON checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: d510d209dff6bf07259a84334d09feafa0a0ff33`, `git_status: ?? pytest-gpu-fixed.log`, `hubs_summary.err` 0 bytes, `stage.txt: FINISHED: see hubs_summary.json and *.log`.
+- **Execution:** All 8 fits (`4` classes × `2` seeds, `68` free params/class, `0` fixed, `GENS=80`, `POP=64`, `sigma0=0.6`, `float64`) completed cleanly in ~18 minutes total across 2× A100 GPUs.
+- **Outcomes (`hubs_summary.json`):**
+
+| Class | Seed | $\chi^2$ | `rest_mV` (target) | `rin_GOhm` (target) | `|z| > 1.0` | Time |
+|---|---:|---:|---:|---:|---:|---:|
+| `ASEL` | 1 | `0.0000` | `-61.69` (`-61.7 ± 1.1`) | unscored | `4/68` | `207 s` |
+| `ASEL` | 2 | `0.0002` | `-61.71` (`-61.7 ± 1.1`) | unscored | `8/68` | `199 s` |
+| `ASER` | 1 | `0.0034` | `-56.54` (`-56.6 ± 1.0`) | `1.70` (`1.7 ± 0.3`) | `7/68` | `385 s` |
+| `ASER` | 2 | `0.0291` | `-56.52` (`-56.6 ± 1.0`) | `1.74` (`1.7 ± 0.3`) | `9/68` | `211 s` |
+| `AVB` | 1 | `0.0003` | `-57.08` (`-57.0 ± 5.0`) | unscored | `4/68` | `121 s` |
+| `AVB` | 2 | `0.0008` | `-56.86` (`-57.0 ± 5.0`) | unscored | `5/68` | `167 s` |
+| `RIM` | 1 | `0.0007` | `-20.13` (`-20.0 ± 5.0`) | unscored | `5/68` | `295 s` |
+| `RIM` | 2 | `0.0003` | `-19.92` (`-20.0 ± 5.0`) | unscored | `10/68` | `245 s` |
+
+- **H3.1 Audit & Scientific Caveat:** Every class hit its DOI-verified resting potential (and `ASER` hit `R_in = 1.70–1.74 GOhm`) with $\chi^2 \le 0.0291$. Because only 1 scalar target (`V_rest`, plus `R_in` for `ASER`) was scored per class, **58–64/68 parameters remain within `|z| <= 1.0` (priors)**. These checkpoints are **rest-grounded (and `R_in`-grounded for `ASER`)**, *not* full I-V-validated electrophysiology. Exact named parameter shift lists (`shifted_gt_1sd`) reside inside the external JSON files on `mbslnx2.niddk.nih.gov`.
+- **Decision:** Keep all 8 rest-grounded hub checkpoints as H3.0/H3.1 references. Next high-leverage H3.0 steps are (a) inspect `shifted_gt_1sd` on `mbslnx2` to verify which conductances moved, (b) digitize full I-V / current-clamp curves for `ASEL`, `ASER`, `AVB`, `RIM` (plus `AIY`, `AIB`, and resolve `AWA` spiking), or (c) test whether plugging these rest-grounded `ASEL`/`ASER`/`AVB`/`RIM` single-cell fits into the 302-neuron H3.2 network preserves/improves `J1-core-gentle`.
