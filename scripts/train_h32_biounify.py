@@ -498,6 +498,7 @@ def score_biounify_jax(
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--core-fit", required=True)
+    ap.add_argument("--hub-fits-json", default=None)
     ap.add_argument("--out-json", required=True)
     ap.add_argument("--init-json", default=None)
     ap.add_argument("--enable-tyramine", type=int, default=1)
@@ -535,7 +536,10 @@ def main() -> None:
     liq_loss = bool(a.include_liquid_loss)
     dim = 67 + (3 if enable_ta else 0) + (14 if enable_pep else 0) + (4 if enable_pr else 0)
     d_core = json.load(open(a.core_fit))
-    base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
+    hub_samples = json.load(open(a.hub_fits_json)) if a.hub_fits_json else None
+    base_net, _ = build_h31_network_from_core_sample(
+        sample_from_fit(d_core, 0), H31NetworkConfig(), hub_samples=hub_samples
+    )
     assets = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
     assets_liq = build_worm_static_assets(base_net, medium="liquid", proprio_mode="boyle2012") if liq_loss else None
     mod_assets = load_molecular_modulator_assets()
@@ -642,6 +646,7 @@ def main() -> None:
         payload = {
             "schema": "h32_biounify_v2",
             "core_fit": a.core_fit,
+            "hub_fits_json": a.hub_fits_json,
             "enable_tyramine": enable_ta,
             "enable_peptides": enable_pep,
             "enable_pathway_rel": enable_pr,

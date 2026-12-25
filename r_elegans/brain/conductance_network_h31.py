@@ -175,8 +175,17 @@ def _extract_archetype(sample: dict, cls: str, rev_prefix: str = "") -> tuple[di
     return d, _get("g_SLO2_FREE")
 
 
-def build_h31_network_from_core_sample(sample: dict, config: H31NetworkConfig = H31NetworkConfig()) -> tuple[H31NetworkModel, dict]:
-    """Build a 302-neuron H3.1 SLO2_FREE+GHK network from a fitted CORE sample dict + CeNGEN L4 + Fenyves polarity."""
+def build_h31_network_from_core_sample(
+    sample: dict,
+    config: H31NetworkConfig = H31NetworkConfig(),
+    hub_samples: dict[str, dict] | None = None,
+) -> tuple[H31NetworkModel, dict]:
+    """Build a 302-neuron H3.1 SLO2_FREE+GHK network from a fitted CORE sample dict + CeNGEN L4 + Fenyves polarity.
+
+    When ``hub_samples`` is provided (keys in ``{"ASEL", "ASER", "AVB", "RIM"}``), matching neurons use the
+    rest-grounded hub's fitted conductances, cell scalars, and ``g_SLO2_FREE`` while retaining CORE's shared
+    global channel kinetics and ``SLO2_FREE`` gating parameters.
+    """
 
     builtin = load_builtin_model()
     neuron_ids = tuple(builtin.neuron_ids)
@@ -222,11 +231,35 @@ def build_h31_network_from_core_sample(sample: dict, config: H31NetworkConfig = 
 
     counts_by_arch = {k: 0 for k in archetypes}
     direct_count = 0
+    hub_arch: dict[str, tuple[dict, float]] = {}
+    if hub_samples:
+        for hk, hsample in hub_samples.items():
+            hub_arch[hk] = _extract_archetype(hsample, hk)
+            counts_by_arch[hk] = 0
+
     for i, nid in enumerate(neuron_ids):
         arch, is_direct = archetype_for_neuron(nid)
-        counts_by_arch[arch] += 1
-        direct_count += int(is_direct)
-        ad, gs = archetypes[arch]
+        hub_key = None
+        if hub_arch:
+            if nid == "ASEL" and "ASEL" in hub_arch:
+                hub_key = "ASEL"
+            elif nid == "ASER" and "ASER" in hub_arch:
+                hub_key = "ASER"
+            elif nid.startswith("AVB") and "AVB" in hub_arch:
+                hub_key = "AVB"
+            elif nid.startswith("RIM") and "RIM" in hub_arch:
+                hub_key = "RIM"
+        if hub_key is not None:
+            counts_by_arch[hub_key] += 1
+            direct_count += 1
+            ad, gs = hub_arch[hub_key]
+            is_direct = True
+            v_init[i] = {"ASEL": -61.7, "ASER": -56.6, "AVB": -57.0, "RIM": -20.0}.get(hub_key, init_v_map[arch])
+        else:
+            counts_by_arch[arch] += 1
+            direct_count += int(is_direct)
+            ad, gs = archetypes[arch]
+            v_init[i] = init_v_map[arch]
         cap[i] = ad["capacitance_pF"]
         ek[i] = ad["potassium_reversal_mV"]
         ena[i] = ad["sodium_reversal_mV"]
@@ -235,7 +268,6 @@ def build_h31_network_from_core_sample(sample: dict, config: H31NetworkConfig = 
         ca_eq[i] = ad["calcium_equilibrium_uM"]
         ca_tau[i] = ad["calcium_removal_ms"]
         ca_f[i] = ad["free_calcium_fraction"]
-        v_init[i] = init_v_map[arch]
 
         g_row = ad["conductances_nS"].copy()
         gs_i = gs

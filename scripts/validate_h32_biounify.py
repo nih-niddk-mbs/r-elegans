@@ -52,7 +52,10 @@ def validate_one(path: str) -> dict:
     sample_dt = dt_s * stride
 
     d_core = json.load(open(d["core_fit"]))
-    base_net, _ = build_h31_network_from_core_sample(sample_from_fit(d_core, 0), H31NetworkConfig())
+    hub_samples = json.load(open(d["hub_fits_json"])) if d.get("hub_fits_json") else None
+    base_net, _ = build_h31_network_from_core_sample(
+        sample_from_fit(d_core, 0), H31NetworkConfig(), hub_samples=hub_samples
+    )
     ast_agar = build_worm_static_assets(base_net, medium="agar", proprio_mode="boyle2012")
     ast_liq = build_worm_static_assets(base_net, medium="liquid", proprio_mode="boyle2012")
     mod_ast = load_molecular_modulator_assets()

@@ -20134,3 +20134,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - `RIM` (`5/68`): `g_EGL36 -2.078`, `g_NCA +2.773`, `slope_scale_KVS1 -1.078`, `slope_scale_SLO1 +1.066`, `slope_scale_IRK +1.495`.
   - *(Note: kinetics terms `shift_*`/`slope_scale_*` were fit independently per class here, unlike `CORE-seed1`'s shared kinetics vector. Seed-2 shift lists remain in the external JSONs on `mbslnx2.niddk.nih.gov`.)*
 - **Decision:** Keep all 8 rest-grounded hub checkpoints as H3.0/H3.1 references. Next high-leverage H3.0 steps are (a) inspect `shifted_gt_1sd` on `mbslnx2` to verify which conductances moved, (b) digitize full I-V / current-clamp curves for `ASEL`, `ASER`, `AVB`, `RIM` (plus `AIY`, `AIB`, and resolve `AWA` spiking), or (c) test whether plugging these rest-grounded `ASEL`/`ASER`/`AVB`/`RIM` single-cell fits into the 302-neuron H3.2 network preserves/improves `J1-core-gentle`.
+
+### 2026-12-24 — PLANNED: H3.0→H3.2 9-Hour Hub-Grounded Joint Core Worm Pipeline (`h32-9h-hub-grounded`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Can we ground `ASEL`, `ASER`, `AVB`, and `RIM` under `CORE-seed1`'s exact shared global channel kinetics (zero kinetics mismatch), wire them directly into the 302-neuron H3.2 biology-only network (`conductance_network_h31.py`, optional `hub_samples`), and preserve/improve upon our `7/7` strict PASS champion `J1-core-gentle` (`core_gentle_seed1101.json`)?
+- **Fixed vs. trainable parameters (H3.1 explicit):**
+  - *Stage 1 (hub fits, `scripts/fit_h31_hubs.py --core-fit CORE`):* 42 global channel kinetics params fixed to `CORE-seed1` (**reason:** shared global kinetics required by `conductance_network_h31.py` and jointly constrained by 46 patch-clamp targets in `CORE-seed1`). All **26 per-class parameters** (17 conductances + `g_SLO2_FREE` + 8 scalars) float under priors.
+  - *Stages 2–3 (302-neuron H3.2 worm, `scripts/train_h32_biounify.py --hub-fits-json`):* Single static 74-parameter biological vector (67 circuit + 3 `RIM→LGC-55` tyramine + 4 pathway release offsets), `0 pA`, 0 state machines, 0 vector blending, warm-started from `J1-core-gentle`.
+- **Schedule (~8 h 40 min total on 2× A100):**
+  - Stage 1 (~15 min): `ASEL`, `ASER`, `AVB`, `RIM` × 2 seeds (`GENS=80`, `POP=64`).
+  - Stage 2 (4 h/GPU): `G1-hub-gentle` (seed 1201, `sigma0=0.18`, `seq_w=8`, `liq_w=40`, `ta_w=5`) & `G2-hub-push` (seed 1202, `sigma0=0.25`, `seq_w=12`, `liq_w=60`, `ta_w=10`).
+  - Stage 3 (4 h/GPU): `G1b-hub-polish` (seed 1203, `sigma0=0.10`, `seq_w=10`, `liq_w=50`, `ta_w=6`) & `G2b-hub-polish` (seed 1204, `sigma0=0.12`, `seq_w=14`, `liq_w=60`, `ta_w=10`).
+  - Stage 4 (~25 min): untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints (`G1`, `G2`, `G1b`, `G2b`).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_9h_hub_grounded_mbslnx2.sh`
