@@ -337,6 +337,8 @@ def score_biounify_jax(
     stop_weight: float = 120.0,
     amp_weight: float = 15.0,
     ta_min_weight: float = 0.0,
+    ta_target: float = 0.10,
+    liquid_speed_bonus: float = 0.0,
 ) -> tuple[jax.Array, dict[str, jax.Array]]:
     """Evaluate ONE static biological vector across Forage + Escape + Stop + Sensory-Blocked."""
 
@@ -457,14 +459,19 @@ def score_biounify_jax(
         + 4.0 * jnp.square(freq_e - 1.05)
         + stop_weight * jnp.square(jnp.maximum(stop_rng - 0.025, 0.0))
         + stop_weight * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
-        + ta_min_weight * jnp.square(jnp.maximum(0.10 - ta_e_mean, 0.0))
+        + ta_min_weight * jnp.square(jnp.maximum(ta_target - ta_e_mean, 0.0))
         + seq_pen
         + liq_pen
         + barrier_pen
         + 0.05 * jnp.mean(jnp.square(z_full))
     )
-    # Soft bonus once both directions genuinely emerge
-    loss = loss - 10.0 * jnp.clip(fwd_f, 0.0, 0.30) - 10.0 * jnp.clip(-fwd_e, 0.0, 0.30)
+    # Soft bonus once both directions genuinely emerge (plus optional linear liquid thrust bonus)
+    loss = (
+        loss
+        - 10.0 * jnp.clip(fwd_f, 0.0, 0.30)
+        - 10.0 * jnp.clip(-fwd_e, 0.0, 0.30)
+        - liquid_speed_bonus * jnp.clip(fwd_liq, 0.0, 0.08)
+    )
 
     passed = (
         (fwd_f >= 0.12) & (fwd_e <= -0.12)
@@ -520,6 +527,8 @@ def main() -> None:
     ap.add_argument("--stop-weight", type=float, default=120.0)
     ap.add_argument("--amp-weight", type=float, default=15.0)
     ap.add_argument("--ta-min-weight", type=float, default=0.0)
+    ap.add_argument("--ta-target", type=float, default=0.10)
+    ap.add_argument("--liquid-speed-bonus", type=float, default=0.0)
     ap.add_argument("--dt-s", type=float, default=0.004)
     ap.add_argument("--n-steps", type=int, default=2500)
     ap.add_argument("--brain-substeps", type=int, default=20)
@@ -566,6 +575,7 @@ def main() -> None:
                 assets_liquid=assets_liq, seq_weight=a.seq_weight, liquid_weight=a.liquid_weight,
                 dt_s=a.dt_s, n_steps=a.n_steps, brain_substeps=a.brain_substeps, stride=a.stride,
                 stop_weight=a.stop_weight, amp_weight=a.amp_weight, ta_min_weight=a.ta_min_weight,
+                ta_target=a.ta_target, liquid_speed_bonus=a.liquid_speed_bonus,
             )
         )(z_batch)
 
@@ -677,6 +687,8 @@ def main() -> None:
             "stop_weight": a.stop_weight,
             "amp_weight": a.amp_weight,
             "ta_min_weight": a.ta_min_weight,
+            "ta_target": a.ta_target,
+            "liquid_speed_bonus": a.liquid_speed_bonus,
             "peptides_held_zero_reason": "538 extra free params deferred from Stage-1 4h budget to isolate RIM->LGC-55",
         }
         save_atomic(a.out_json, payload)

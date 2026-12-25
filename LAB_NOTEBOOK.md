@@ -20171,3 +20171,16 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 
 - **Voltage diagnostic (`G1b_voltages.txt`, `49/74 > 1 sd`):** Grounded hubs sit right on their published targets during Stop (`ASEL -61.8`, `ASER -56.6`, `AVB -53.7`, `RIM -34.3`; `RIM` escape `-19.9 mV` vs target `-20.0 mV`). However, `RIM`'s evolved `V_thr = -14.1 mV` leaves `RIM` release at only `0.03` during escape, explaining why `ta_e` dropped from `0.715` (`J1`) to `0.0304` (`G1b`) and `LGC-55` ablation is only `+0.7%`.
 - **Decision:** **PROMOTE `G1b-hub-polish` (`hub_gentle_polish_seed1203.json`) as the NEW CHAMPION (4th `7/7` strict PASS, FIRST hub-grounded `7/7`!)** — live 24 s escape improved **`21.6×`** over `J1-core-gentle` (`-0.1039` vs `-0.0048 BL/s`) with the quietest `7/7` stop/nocue/blocked (`0.0032 rad`). Keep `J1-core-gentle`, `B1-p1-barrier-w5`, and `P1-u2-da-7of7` in the ensemble. Open defects to fix next: (1) re-engage `RIM→LGC-55` tyramine (`V_thr` near `-20 mV` / higher `ta_min_weight`), (2) recover `forage2 > 0` after `stop2` in the live 24 s sequence, (3) convert strong liquid swimming wave (`wq=+0.680..0.779`, `0.86–1.10 Hz`) into forward thrust (`fwd_liq > +0.03 BL/s`).
+
+### 2026-12-25 — PLANNED: H3.2 8-Hour 3-Gap Closure from `G1b-hub-polish` (`h32-8h-close3`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `G1b-hub-polish` (`hub_gentle_polish_seed1203.json`, `7/7` strict PASS, `hub_fits_selected.json` grounded `ASEL`/`ASER`/`AVB`/`RIM`).
+- **Diagnosis & exact loss fixes (zero model edits, zero state machines, `0 pA`, 74 free bio params):**
+  1. `RIM→LGC-55` tyramine (`ta_e=0.0304`): prior `ta_min_weight=5.0` targeted `0.10` (penalty `0.0245`, invisible). Added `--ta-target 0.50–0.55` with `ta_min_weight=20.0–35.0` (`~180×` stronger gradient).
+  2. Live 24 s `forage2` recovery (`-0.1148 BL/s`): raised `seq_weight` from `10.0` to `35.0–50.0`.
+  3. Liquid forward thrust (`fwd_liq=-0.0004 BL/s` despite `wq=+0.680` at `1.10 Hz`): prior `40 * 0.05^2 = 0.10` penalty was invisible. Added linear `--liquid-speed-bonus 250.0–400.0 * clip(fwd_liq, 0, 0.08)` (`~100×` stronger gradient).
+- **Schedule (~8 h total on 2× A100):** Stage 1 (`3 h 50 m`/GPU: `K1-close-bal`, `K2-close-strong`), Stage 2 (`3 h 50 m`/GPU: `K1b-polish`, `K2b-polish`), Stage 3 (untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints).
+- **Acceptance criteria:** Preserve `7/7` strict PASS + grounded hub rest voltages, achieve `ta_e >= 0.40` (causal `LGC-55` ablation), `forage2 > 0`, and `fwd_liq >= +0.02 BL/s`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_close3_mbslnx2.sh`

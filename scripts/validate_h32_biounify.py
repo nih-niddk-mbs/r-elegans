@@ -80,6 +80,8 @@ def validate_one(path: str) -> dict:
             stop_weight=float(d.get("stop_weight", 120.0)),
             amp_weight=float(d.get("amp_weight", 15.0)),
             ta_min_weight=float(d.get("ta_min_weight", 0.0)),
+            ta_target=float(d.get("ta_target", 0.10)),
+            liquid_speed_bonus=float(d.get("liquid_speed_bonus", 0.0)),
             **rk,
         )
     )(z)
