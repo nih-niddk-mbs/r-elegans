@@ -20215,3 +20215,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` (including zero-shot held-out liquid swim).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_3p5h_2gap_mbslnx2.sh`
+
+### 2026-12-25 — RESULT: H3.2 3.5-Hour 2-Gap Bracketing Polish (`h32-3p5h-2gap`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-3p5h-2gap-20261226T001339Z-2945027/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: ffa1d57872b45e70b1210156ba07a637c6ef7f60`, `git_status: ?? pytest-gpu-fixed.log`, `h32_2gap_validation.err` 0 bytes, both finished `gen 62` (`11569–11575 s`, `restarts=0`), **`repro_diff = 0.0`**, **`dt/2 <= 0.0060 BL/s`**.
+- **Outcomes vs. Champion `G1b-hub-polish`:**
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | Stop/Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (Δ ablate) | Liquid (zero-shot `wq`, Hz, `fwd`) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| *`G1b` (champ)* | *`7/7`* | *`0.0955`* | *`0.0050`* | *`+0.2050`* | *`-0.1220`* | *`0.0032`* | *`+0.212→0.166→-0.104→0.358→-0.115`* | *`0.030` (`+0.7%`)* | *`+0.680`, `1.10`, `-0.0004`* |
+| `M1-from-G1b` | `6/7` | `3.0111` | `0.0060` | `+0.1206` | `-0.1064` | `0.0070` | `+0.099→0.068→-0.098→0.288→-0.107` | `0.384` (`-2.7%`) | `+0.033`, `0.63`, `0.0000` |
+| `M2-from-K2b` | `6/7` | `3.5722` | `0.0006` | `+0.1561` | `-0.0933` | `0.0029` | `+0.128→0.120→-0.093→0.336→-0.091` | `0.422` (`-0.3%`) | `+0.680`, `0.51`, `+0.0005` |
+
+- **Interpretation:** Both arms strongly raised `ta_e` (`0.384–0.422`), kept strong live 24 s escape (`-0.098 / -0.093 BL/s`), and slashed `stop1` (`0.068 / 0.120 rad`), falling `0.014–0.027 BL/s` short of `-0.12` escape (`6/7`). `M2` also preserved zero-shot liquid swimming wave **`wq=+0.680`** without liquid loss. Notice that `G1b`, `K1–K2b`, and `M1–M2` share the same recurring bottleneck: **`a_da_g = 0.165–0.408 nS`** vs `a_va_g = 4.6–10.1 nS`, and `forage2` hysteresis persists when `fwd_e` is strong — motivating the planned **long H3.0 biology run** (grounding `AIY`, `AIB`, `AWC`, `AWA` and full I-V curves on `ASEL`, `ASER`, `AVB`, `RIM`).
+- **Decision:** **Keep `G1b-hub-polish` as Champion** (only hub-grounded `7/7` strict PASS). Proceed to the planned long H3.0 single-neuron electrophysiology / biology run.
