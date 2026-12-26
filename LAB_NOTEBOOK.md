@@ -20241,3 +20241,18 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Schedule:** 2 independent seeds in parallel on 2× A100 GPUs, `TRAIN_SECONDS=28800` (8 h/GPU = 16 GPU-hours), `POP=48`, `WORKERS=6`, `float64`, followed by automated `core_v2_audit.json` (per-class $\chi^2$, `n_passed_of_200`, held-out RMSEs, exact `|z| > 1.0` shifts).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_core_v2_8h_mbslnx2.sh`
+
+### 2026-12-26 — RESULT: H3.0/H3.1 8-Hour 9-Class `CORE_V2` Fit (`h31-core-v2-8h`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h31-core-v2-8h-20261226T140044Z-3016504/` (user-reported server stdout; raw JSON checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 2eb8c4a2788054533e70bde4b299894017381b33`, `git_status: ?? pytest-gpu-fixed.log`, `core_v2_audit.err` 0 bytes, `restarts=0` on both seeds.
+- **Outcomes (`272` free params, `0` fixed, `50` train + `8` held-out targets, `chi2_limit = 67.50`):**
+
+| Seed | Gens | Time | `n_pass/200` | `chi2` (from `2350`) | `VA5 / VB6 / VD5` | `AVA / RMD / ASER` | `ASEL / AVB / RIM` | `VD05 / AVAL` HO | `ASER R_in` | `|z|>1.0` |
+|---|---:|---:|---:|---:|---|---|---|---|---:|---:|
+| `seed1` | `18` | `29877 s` | `0/200` | **`184.05`** | `7.13 / 4.13 / 54.71` | `43.22 / 37.42 / 22.85` | **`2.38 / 8.10 / 4.10`** | `39.70 pA / 7.59 mV` | `1.51 GΩ` | `39/272` |
+| `seed2` | `15` | `29082 s` | `0/200` | **`206.61`** | `13.45 / 30.19 / 51.21` | `57.51 / 32.29 / 11.67` | **`7.88 / 0.17 / 2.24`** | `32.35 pA / 8.78 mV` | `1.88 GΩ` | `33/272` |
+
+- **Root cause of non-convergence (execution bottleneck, NOT biophysical infeasibility):** `fit_core_h31.py` ran `mp.Pool(6)` on CPU (`~1,660–1,940 s/gen` ≈ **28–32 min/gen**!), so 8 h only produced **15–18 generations** from `z=0` (`chi2 = 2,349.94`). Even in 15–18 generations, `chi2` fell **`12.8×`** and all 3 new hubs already approached target (`ASEL -60.0/-58.6`, `AVB -71.2/-54.9`, `RIM -30.1/-27.5 mV`). `RMD` had not yet found its up-state (`-70.2 / -59.0 mV`) and `ASER` `R_in` had only reached `1.51–1.88` vs `5.0 GΩ`.
+- **Replicated H3.1 parameter shifts (both seeds `|z| > 1.0`):** `RIM__g_NCA` (`+1.713 / +1.372`), `AVA__g_NCA` (`+1.805 / +1.488`, matching `CORE-seed1` `+1.67`), `VA5__g_CCA1` (`+1.263 / +1.311`), `VA5__g_EGL36` (`-1.221 / -1.034`), `VB6__g_SHL1` (`-1.077 / -1.127`), `VB6__g_EGL2` (`-1.152 / -1.544`), `ASEL__calcium_equilibrium_uM` (`-1.199 / -1.075`).
+- **Decision:** Do **not** promote `CORE_V2` (`0/200`). Next `CORE_V2` attempt should **(a) warm-start from `CORE-seed1` (`chi2 = 9.05` on 6/9 classes)** and **(b) evaluate populations on GPU via `jax.vmap`** instead of `mp.Pool(6)` to gain ~10–20× throughput.
