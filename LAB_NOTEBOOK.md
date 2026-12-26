@@ -20256,3 +20256,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Root cause of non-convergence (execution bottleneck, NOT biophysical infeasibility):** `fit_core_h31.py` ran `mp.Pool(6)` on CPU (`~1,660–1,940 s/gen` ≈ **28–32 min/gen**!), so 8 h only produced **15–18 generations** from `z=0` (`chi2 = 2,349.94`). Even in 15–18 generations, `chi2` fell **`12.8×`** and all 3 new hubs already approached target (`ASEL -60.0/-58.6`, `AVB -71.2/-54.9`, `RIM -30.1/-27.5 mV`). `RMD` had not yet found its up-state (`-70.2 / -59.0 mV`) and `ASER` `R_in` had only reached `1.51–1.88` vs `5.0 GΩ`.
 - **Replicated H3.1 parameter shifts (both seeds `|z| > 1.0`):** `RIM__g_NCA` (`+1.713 / +1.372`), `AVA__g_NCA` (`+1.805 / +1.488`, matching `CORE-seed1` `+1.67`), `VA5__g_CCA1` (`+1.263 / +1.311`), `VA5__g_EGL36` (`-1.221 / -1.034`), `VB6__g_SHL1` (`-1.077 / -1.127`), `VB6__g_EGL2` (`-1.152 / -1.544`), `ASEL__calcium_equilibrium_uM` (`-1.199 / -1.075`).
 - **Decision:** Do **not** promote `CORE_V2` (`0/200`). Next `CORE_V2` attempt should **(a) warm-start from `CORE-seed1` (`chi2 = 9.05` on 6/9 classes)** and **(b) evaluate populations on GPU via `jax.vmap`** instead of `mp.Pool(6)` to gain ~10–20× throughput.
+
+### 2026-12-26 — PLANNED: H3.0/H3.1 10-Hour GPU-`vmap` Warm-Started `CORE_V2` Overnight Run (`h31-core-v2-fast-10h`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Fixes vs. `h31-core-v2-8h`:** (1) Single-process `jax.vmap` evaluation (`scripts/fit_core_v2_gpu.py`) replaces `mp.Pool(6)` CUDA contention (`1,660–1,940 s/gen`); (2) Warm-starts 194/272 params directly from `CORE-seed1` (`chi2 = 9.05` on 6/9 classes vs `2,350` at `z = 0`), leaving 78 new switching-hub params (`ASEL`, `AVB`, `RIM`) at prior center.
+- **Schedule (~10 h overnight on 2× A100, `POP=48`):**
+  - Stage 1 (5 h/GPU): `CV2_G0_s1` (`sigma0=0.30`, seed 1) & `CV2_G1_s2` (`sigma0=0.45`, seed 2).
+  - Stage 2 (5 h/GPU): `CV2_G0b_s3` (`sigma0=0.15`, seed 3) & `CV2_G1b_s4` (`sigma0=0.18`, seed 4).
+  - Stage 3: automated `core_v2_fast_audit.json` across all 4 checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_core_v2_fast_10h_mbslnx2.sh`
