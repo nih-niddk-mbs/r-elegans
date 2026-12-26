@@ -20184,3 +20184,23 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Acceptance criteria:** Preserve `7/7` strict PASS + grounded hub rest voltages, achieve `ta_e >= 0.40` (causal `LGC-55` ablation), `forage2 > 0`, and `fwd_liq >= +0.02 BL/s`.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_close3_mbslnx2.sh`
+
+### 2026-12-25 — RESULT: H3.2 8-Hour 3-Gap Closure (`h32-8h-close3`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-8h-close3-20261225T153133Z-2921582/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 87abdfcbff12e72e992f55a279119fc0603c3c26`, `git_status: ?? pytest-gpu-fixed.log`, `h32_close3_validation.err` 0 bytes, all 4 runs reached `gen 64–65` (`13808–14013 s`, `restarts=0`), **`repro_diff = 0.0` on all 4**, **`dt/2 <= 0.0015 BL/s` on all 4**.
+- **Outcomes vs. Champion `G1b-hub-polish`:**
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | Stop/Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (Δ ablate) | Liquid (`wq`, Hz, `fwd`) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| *`G1b` (champ)* | *`7/7`* | *`0.0955`* | *`0.0050`* | *`+0.2050`* | *`-0.1220`* | *`0.0032`* | *`+0.212→0.166→-0.104→0.358→-0.115`* | *`0.030` (`+0.7%`)* | *`+0.680`, `1.10`, `-0.0004`* |
+| `K1-close-bal` | `6/7` | `5.7388` | `0.0004` | `+0.1736` | `-0.0795` | `0.0047` | `+0.172→0.210→+0.011→0.209→+0.015` | `0.389` (`-0.4%`) | `+0.512`, `0.52`, `+0.0002` |
+| `K2-close-strong` | `6/7` | `11.0940` | `0.0005` | `+0.1426` | `-0.0580` | `0.0025` | `+0.150→0.167→-0.059→0.340→-0.057` | `0.407` (`-1.2%`) | `+0.715`, `0.86`, `+0.0014` |
+| `K1b-polish` | `5/7` | `4.7953` | `0.0010` | `+0.1168` | `-0.0652` | `0.0031` | `+0.113→0.054→-0.002→0.175→+0.002` | `0.409` (`0.0%`) | `+0.682`, `0.84`, `+0.0020` |
+| `K2b-polish` | `6/7` | `6.0063` | `0.0015` | `+0.1377` | `-0.0772` | `0.0026` | `+0.126→0.207→+0.023→0.235→+0.017` | **`0.520` (`+1.4%`)** | **`+0.803`**, `0.86`, `+0.0024` |
+
+- **Interpretation:**
+  1. **`RIM→LGC-55` tyramine — SOLVED (`17×`↑):** `ta_e` reached `0.389–0.520` (`K2b` `LGC-55` ablation `+1.4%`, double `G1b`'s `+0.7%`). *Tradeoff:* pulling `RIM` escape depolarized (`-19.9 → -12.8 mV`) coincided with halved `a_va_g` (`9.70 → 4.56 nS`) and `a_da_g` (`0.408 → 0.209 nS`), weakening `fwd_e` (`-0.122 → -0.077 BL/s`) and forfeiting the `7/7` gate.
+  2. **Live 24 s hysteresis & `forage2` recovery — MAJOR PROGRESS:** `K1`/`K1b`/`K2b` all flipped `forage2` positive (`+0.002..+0.017 BL/s` vs `-0.115` in `G1b`). `K1b` slashed `stop1` **`3.1×`** (`0.166 → 0.054 rad`) and `stop2` **`2.0×`** (`0.358 → 0.175 rad`).
+  3. **Liquid thrust `fwd_liq` — plateaued at `+0.0024 BL/s`:** Even with `liquid_speed_bonus=400.0` and a clean swimming wave (`wq_liq=+0.803`, `0.86 Hz`), thrust stayed at `~0.002 BL/s`. Likely physical cause: `0.86 Hz` is ~2× slower than real *C. elegans* water swimming (`1.75–2.0 Hz`), and static agar-tuned conductances/stretch feedback do not naturally jump to `1.8 Hz` in water.
+- **Decision:** **Keep `G1b-hub-polish` as current champion** (only hub-grounded `7/7` strict PASS). Archive `K2b-polish` (strongest `ta_e=0.520`, `LGC-55 +1.4%`, `wq_liq=+0.803`, `forage2=+0.017`) and `K1b-polish` (quietest `stop1/stop2=0.054/0.175`). Next highest-leverage step: test a **separate fast liquid-swim diagnostic** (checking what frequency/amplitude is physically required for `fwd_liq >= +0.03 BL/s`) OR do a **focused 2-gap polish** from `G1b` (without `liquid_speed_bonus` competing against `fwd_e`) to hold `7/7` with `ta_e >= 0.40` and `forage2 > 0`.
