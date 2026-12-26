@@ -20204,3 +20204,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   2. **Live 24 s hysteresis & `forage2` recovery — MAJOR PROGRESS:** `K1`/`K1b`/`K2b` all flipped `forage2` positive (`+0.002..+0.017 BL/s` vs `-0.115` in `G1b`). `K1b` slashed `stop1` **`3.1×`** (`0.166 → 0.054 rad`) and `stop2` **`2.0×`** (`0.358 → 0.175 rad`).
   3. **Liquid thrust `fwd_liq` — plateaued at `+0.0024 BL/s`:** Even with `liquid_speed_bonus=400.0` and a clean swimming wave (`wq_liq=+0.803`, `0.86 Hz`), thrust stayed at `~0.002 BL/s`. Likely physical cause: `0.86 Hz` is ~2× slower than real *C. elegans* water swimming (`1.75–2.0 Hz`), and static agar-tuned conductances/stretch feedback do not naturally jump to `1.8 Hz` in water.
 - **Decision:** **Keep `G1b-hub-polish` as current champion** (only hub-grounded `7/7` strict PASS). Archive `K2b-polish` (strongest `ta_e=0.520`, `LGC-55 +1.4%`, `wq_liq=+0.803`, `forage2=+0.017`) and `K1b-polish` (quietest `stop1/stop2=0.054/0.175`). Next highest-leverage step: test a **separate fast liquid-swim diagnostic** (checking what frequency/amplitude is physically required for `fwd_liq >= +0.03 BL/s`) OR do a **focused 2-gap polish** from `G1b` (without `liquid_speed_bonus` competing against `fwd_e`) to hold `7/7` with `ta_e >= 0.40` and `forage2 > 0`.
+
+### 2026-12-25 — PLANNED: H3.2 3.5-Hour 2-Gap Bracketing Polish (`h32-3p5h-2gap`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Dropping the competing `liquid_speed_bonus` (`include_liquid_loss=0`), can bracketing from `G1b-hub-polish` (`7/7`, `esc=-0.122`) and `K2b-polish` (`ta_e=0.520`, `LGC-55 +1.4%`, `forage2=+0.017`) produce a hub-grounded **`7/7` strict PASS** with `ta_e >= 0.45` and `forage2 > 0`?
+- **Schedule (~3 h 25 m total on 2× A100, `TRAIN_SECONDS=11400`):**
+  - GPU 0 (`M1-from-G1b`, seed 1401): `init=G1b`, `seq=25`, `ta_w=15@0.45`, `sigma0=0.14`.
+  - GPU 1 (`M2-from-K2b`, seed 1402): `init=K2b`, `seq=25`, `ta_w=10@0.45`, `sigma0=0.16`.
+  - Stage 2: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` (including zero-shot held-out liquid swim).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_3p5h_2gap_mbslnx2.sh`
