@@ -20230,3 +20230,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 
 - **Interpretation:** Both arms strongly raised `ta_e` (`0.384–0.422`), kept strong live 24 s escape (`-0.098 / -0.093 BL/s`), and slashed `stop1` (`0.068 / 0.120 rad`), falling `0.014–0.027 BL/s` short of `-0.12` escape (`6/7`). `M2` also preserved zero-shot liquid swimming wave **`wq=+0.680`** without liquid loss. Notice that `G1b`, `K1–K2b`, and `M1–M2` share the same recurring bottleneck: **`a_da_g = 0.165–0.408 nS`** vs `a_va_g = 4.6–10.1 nS`, and `forage2` hysteresis persists when `fwd_e` is strong — motivating the planned **long H3.0 biology run** (grounding `AIY`, `AIB`, `AWC`, `AWA` and full I-V curves on `ASEL`, `ASER`, `AVB`, `RIM`).
 - **Decision:** **Keep `G1b-hub-polish` as Champion** (only hub-grounded `7/7` strict PASS). Proceed to the planned long H3.0 single-neuron electrophysiology / biology run.
+
+### 2026-12-25 — PLANNED: H3.0/H3.1 8-Hour 9-Class Joint Shared-Kinetics `CORE_V2` Fit (`h31-core-v2-8h`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Can **one single shared global ion-channel kinetics vector** jointly fit all **9** data-sourced *C. elegans* neuron classes — the 6 original `CORE` classes (`VA5`, `VB6`, `VD5` + `VD05` I-V, `AVA` + `AVAL` I-V, `RMD` bistability, `ASER` Goodman 1998 `R_in=5.0 GΩ`) **plus** Shindou 2019 `ASER`/`ASEL` rests (`-56.6 ± 1.0`, `-61.7 ± 1.1 mV`), Meng 2024 `AVB` rest (`-57.0 ± 5.0 mV`), and depolarized `RIM` rest (`-20.0 ± 5.0 mV`) — with **272 free parameters and 0 fixed**?
+- **Targets:** `experiments/h31_core_v2_targets.json` (preserves `h31_core_targets_v1.json` untouched; **50 scored targets + 8 held-out I-V sweeps**, exact 95% threshold `chi2_limit = 67.50`).
+  - *Note on `ASER` `R_in`:* uses repo-audited Goodman 1998 Neuron PDF p. 4 value (`5.0 GΩ`, `ln_sd=0.3`, `C=0.6 pF`), correcting the `1.7 GΩ` entry previously placed in `h31_hub_targets_v1.json`.
+  - *Honest H3.0 scope:* `AWA` (Liu 2018), `AIY`, and `AIB` remain ungrounded in `CORE_V2`; `ASEL`, `AVB`, `RIM` have rest-only targets (full I-V curves pending).
+- **Schedule:** 2 independent seeds in parallel on 2× A100 GPUs, `TRAIN_SECONDS=28800` (8 h/GPU = 16 GPU-hours), `POP=48`, `WORKERS=6`, `float64`, followed by automated `core_v2_audit.json` (per-class $\chi^2$, `n_passed_of_200`, held-out RMSEs, exact `|z| > 1.0` shifts).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_core_v2_8h_mbslnx2.sh`

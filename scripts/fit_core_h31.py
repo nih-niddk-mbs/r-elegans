@@ -29,11 +29,14 @@ from fit_avl import avl_center
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGETS_PATH = os.path.join(HERE, "..", "experiments", "h31_core_targets_v1.json")
+TARGETS_V2_PATH = os.path.join(HERE, "..", "experiments", "h31_core_v2_targets.json")
 PRIORS_PATH = os.path.join(HERE, "..", "experiments", "ephys_priors_v1.json")
 
 MOTOR_CLASSES = ("VA5", "VB6", "VD5")
 OTHER_CLASSES = ("AVA", "RMD", "ASER")
+HUB_V2_CLASSES = ("ASEL", "AVB", "RIM")
 ALL_CLASSES = MOTOR_CLASSES + OTHER_CLASSES
+ALL_CLASSES_V2 = ALL_CLASSES + HUB_V2_CLASSES
 GENOS = ("wt", "slo2", "shk1", "slo2_shk1")
 
 SHARED_REVERSALS = ("potassium_reversal_mV", "sodium_reversal_mV")
@@ -45,8 +48,8 @@ CELL_SCALARS = (
     "calcium_removal_ms",
     "free_calcium_fraction",
 )
-# Exact 95% chi-square thresholds for df = 1, 3, 6, 14, 16, 46
-CHI2_LIMIT = {1: 3.84, 3: 7.81, 6: 12.59, 14: 23.68, 16: 26.30, 46: 62.83}
+# Exact 95% chi-square thresholds for df = 1, 2, 3, 6, 14, 16, 46, 50
+CHI2_LIMIT = {1: 3.84, 2: 5.99, 3: 7.81, 6: 12.59, 14: 23.68, 16: 26.30, 46: 62.83, 50: 67.50}
 
 
 def _init():
@@ -142,6 +145,8 @@ def _class_center_and_ev(cls: str, targets: dict) -> tuple[dict, dict]:
         out["capacitance_pF"] = float(targets["aval_baaiworm_cc"]["capacitance_center_pF"])
     elif cls == "ASER":
         out["capacitance_pF"] = float(targets["ASER"]["capacitance_center_pF"])
+    elif cls in HUB_V2_CLASSES and cls in targets:
+        out["capacitance_pF"] = float(targets[cls]["capacitance_center_pF"])
     return out, {}
 
 
@@ -171,14 +176,14 @@ def build(cls: str):
 
     from r_elegans.brain import ephys_priors as pm
 
-    targets = json.load(open(TARGETS_PATH))
+    targets = json.load(open(TARGETS_V2_PATH if cls == "CORE_V2" else TARGETS_PATH))
     rules = json.load(open(PRIORS_PATH))
     if cls in ("VD5_IV", "AVA_IV", "RMD_GHK"):
         base_cls = {"VD5_IV": "VD5", "AVA_IV": "AVA", "RMD_GHK": "RMD"}[cls]
         c, ev = _class_center_and_ev(base_cls, targets)
         base_pri = [p for p in pm.build_priors(c, ev, rules=rules, float_absent=True) if p.name != "calcium_reversal_mV"]
         return base_pri + [_slo2_g_prior(rules, base_cls), *_slo2_kin_priors(rules)], targets
-    if cls != "CORE":
+    if cls not in ("CORE", "CORE_V2"):
         raise ValueError(f"Unsupported cls: {cls}")
 
     # Shared channel kinetics (42) + shared motor bath reversals (2)
@@ -194,7 +199,8 @@ def build(cls: str):
         shared.append(pm.Prior(f"motor__{p.name}", p.kind, p.center, p.sd, p.tier))
 
     per_class: list[pm.Prior] = []
-    for c in ALL_CLASSES:
+    class_list = ALL_CLASSES_V2 if cls == "CORE_V2" else ALL_CLASSES
+    for c in class_list:
         cc, ev = _class_center_and_ev(c, targets)
         by_name = {p.name: p for p in pm.build_priors(cc, ev, rules=rules, float_absent=True) if p.name != "calcium_reversal_mV"}
         scalars = CELL_SCALARS if c in MOTOR_CLASSES else (SHARED_REVERSALS + CELL_SCALARS)
@@ -319,13 +325,27 @@ def _score_rmd(sample: dict, targets: dict, kinetics, prefix: str = ""):
     return {f"{prefix}rest": rest, f"{prefix}up": up, f"{prefix}down": down, f"{prefix}bistable_ok": bistable_ok}, chi, 3, bistable_ok
 
 
-def _score_aser(sample: dict, targets: dict, kinetics, prefix: str = ""):
+def _score_aser(sample: dict, targets: dict, kinetics, prefix: str = "", include_rest: bool = False):
     p, slo2 = _params_for(sample, prefix=prefix)
     rest_j, rin_j = _eval_aser_jit(p, slo2, kinetics)
     rest, rin = float(rest_j), float(rin_j)
     at = targets["ASER"]
     chi = (math.log(max(rin, 1e-9) / float(at["input_resistance_GOhm"])) / float(at["input_resistance_ln_sd"])) ** 2
-    return {f"{prefix}rest": rest, f"{prefix}rin_GOhm": rin}, chi, 1
+    terms = 1
+    if include_rest and "rest_mV" in at:
+        rm, rsd = float(at["rest_mV"][0]), float(at["rest_mV"][1])
+        chi += ((rest - rm) / rsd) ** 2
+        terms += 1
+    return {f"{prefix}rest": rest, f"{prefix}rin_GOhm": rin}, chi, terms
+
+
+def _score_hub_rest(sample: dict, hub_cls: str, targets: dict, kinetics, prefix: str = ""):
+    p, slo2 = _params_for(sample, prefix=prefix)
+    rest_j, _rin_j = _eval_aser_jit(p, slo2, kinetics)
+    rest = float(rest_j)
+    rm, rsd = float(targets[hub_cls]["rest_mV"][0]), float(targets[hub_cls]["rest_mV"][1])
+    chi = ((rest - rm) / rsd) ** 2
+    return {f"{prefix}rest": rest}, chi, 1
 
 
 def simulate(sample: dict, cls: str, targets: dict) -> dict:
@@ -375,7 +395,8 @@ def simulate(sample: dict, cls: str, targets: dict) -> dict:
     total_chi += chi_rmd
     total_terms += t_rmd
 
-    r_as, chi_as, t_as = _score_aser(sample, targets, kinetics, prefix="ASER__")
+    is_v2 = (cls == "CORE_V2")
+    r_as, chi_as, t_as = _score_aser(sample, targets, kinetics, prefix="ASER__", include_rest=is_v2)
     resp.update(r_as)
     resp["ASER__chi2"] = chi_as
     if chi_as > CHI2_LIMIT[t_as]:
@@ -383,9 +404,19 @@ def simulate(sample: dict, cls: str, targets: dict) -> dict:
     total_chi += chi_as
     total_terms += t_as
 
+    if is_v2:
+        for hc in HUB_V2_CLASSES:
+            r_h, chi_h, t_h = _score_hub_rest(sample, hc, targets, kinetics, prefix=f"{hc}__")
+            resp.update(r_h)
+            resp[f"{hc}__chi2"] = chi_h
+            if chi_h > CHI2_LIMIT[t_h]:
+                all_ok = 0
+            total_chi += chi_h
+            total_terms += t_h
+
     resp["chi2"] = total_chi
     resp["chi2_limit"] = CHI2_LIMIT[total_terms]
-    resp["penalty_limit"] = 120.0  # 20.0 per class across the 6 joint classes
+    resp["penalty_limit"] = 180.0 if is_v2 else 120.0  # 20.0 per class across the 9 or 6 joint classes
     resp["all_classes_ok"] = int(all_ok and total_chi <= CHI2_LIMIT[total_terms])
     return resp
 
@@ -407,7 +438,7 @@ def evaluate(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cls", required=True, choices=["CORE", "VD5_IV", "AVA_IV", "RMD_GHK"])
+    ap.add_argument("--cls", required=True, choices=["CORE", "CORE_V2", "VD5_IV", "AVA_IV", "RMD_GHK"])
     ap.add_argument("--popsize", type=int, default=40)
     ap.add_argument("--gens", type=int, default=20000)
     ap.add_argument("--train-seconds", type=float, default=0.0)
@@ -458,6 +489,9 @@ def main():
             if best[1] is not None:
                 if a.cls == "CORE":
                     keys = ("chi2", "VA5__chi2", "VB6__chi2", "VD5__chi2", "AVA__chi2", "RMD__chi2", "ASER__chi2", "all_classes_ok", "VD5__I70_slo2_shk1", "VD5__vd05_heldout_rmse_pA", "AVA__heldout_rmse_mV", "RMD__up")
+                    bresp = {k: round(best[1][k], 2) for k in keys}
+                elif a.cls == "CORE_V2":
+                    keys = ("chi2", "VA5__chi2", "VB6__chi2", "VD5__chi2", "AVA__chi2", "RMD__chi2", "ASER__chi2", "ASEL__chi2", "AVB__chi2", "RIM__chi2", "all_classes_ok", "VD5__vd05_heldout_rmse_pA", "AVA__heldout_rmse_mV", "RMD__up", "ASER__rest", "ASEL__rest", "AVB__rest", "RIM__rest")
                     bresp = {k: round(best[1][k], 2) for k in keys}
                 else:
                     bresp = {k: round(v, 2) for k, v in best[1].items()}
