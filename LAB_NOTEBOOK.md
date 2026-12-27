@@ -20286,3 +20286,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   `AVA__g_SHL1` (`+2.09/+1.57`), `AVA__g_NCA` (`+1.64/+1.52`), `RIM__g_NCA` (`+1.08/+1.82`), `RMD__g_CCA1` (`+1.51/+2.00`), `shift_CCA1_mV` (`+1.49/+1.50`), `shift_EGL36_mV` (`+1.46/+1.50`), `VA5__g_LEAK` (`-1.95/-1.91`), `VB6__g_LEAK` (`-1.45/-1.91`), `VD5__g_LEAK` (`-1.54/-1.85`), `VD5__g_SHK1` (`+1.45/+1.45`), `VA5__capacitance_pF` (`+1.26/+1.10`), `VA5__g_EGL36` (`-1.17/-1.15`), `v_half_SLO2_FREE_mV` (`+1.16/+1.17`).
 - **Decision:** **PROMOTE `CV2_G0b_s3` (`fit_CORE_V2_h31_seed3.json`, `200/200`, `chi2=9.29`, `14/272 > 1 sd`, `258/272` within priors)** as the **NEW H3.0/H3.1 9-class shared-kinetics CORE foundation** (with independent sibling `CV2_G1b_s4`, `200/200`, `chi2=10.92`, `ASER R_in=5.04 GΩ`). *(Honest H3.0 caveat: `AWA`, `AIY`, `AIB` remain ungrounded; `ASEL`/`AVB`/`RIM` have rest-only targets pending full I-V curves.)*
 - **Next step:** Plug `CV2_G0b_s3` directly into `conductance_network_h31.py` (all 9 classes sharing one global kinetics vector with zero hub-overlay mismatch!) and test/refine our H3.2 302-neuron biological worm on top of `CORE_V2`.
+
+### 2026-12-27 — PLANNED: H3.2 9-Hour Biology-Only Worm on Unified 9-Class `CORE_V2` (`h32-9h-core-v2`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `CV2_G0b_s3` (`fit_CORE_V2_h31_seed3.json`, `200/200` PASS, `chi2=9.29`, `14/272 > 1 sd`, `ASER R_in=4.68 GΩ`, unified 9-class shared kinetics with `ASEL`/`AVB`/`RIM` auto-detected inside `conductance_network_h31.py`), warm-started from `G1b-hub-polish` (`7/7` strict PASS, `0 pA`, 74 free bio params).
+- **Schedule (~8 h 25 m total on 2× A100, `include_liquid_loss=0`):**
+  - Stage 1 (4 h/GPU): `V2_G0_gentle` (`seq=20`, `ta_w=12@0.45`, `sigma0=0.16`, seed 1501) & `V2_G1_seq` (`seq=30`, `ta_w=18@0.50`, `sigma0=0.22`, seed 1502).
+  - Stage 2 (4 h/GPU): `V2_G0b_polish` (`seq=25`, `ta_w=15@0.45`, `sigma0=0.10`, seed 1503) & `V2_G1b_polish` (`seq=35`, `ta_w=20@0.50`, `sigma0=0.12`, seed 1504).
+  - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_9h_core_v2_mbslnx2.sh`

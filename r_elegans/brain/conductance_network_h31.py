@@ -236,6 +236,12 @@ def build_h31_network_from_core_sample(
         for hk, hsample in hub_samples.items():
             hub_arch[hk] = _extract_archetype(hsample, hk)
             counts_by_arch[hk] = 0
+    else:
+        # Auto-detect CORE_V2 embedded switching hubs (ASEL, AVB, RIM) sharing global kinetics
+        for hk in ("ASEL", "AVB", "RIM"):
+            if f"{hk}__g_LEAK" in sample:
+                hub_arch[hk] = _extract_archetype(sample, hk)
+                counts_by_arch[hk] = 0
 
     for i, nid in enumerate(neuron_ids):
         arch, is_direct = archetype_for_neuron(nid)
