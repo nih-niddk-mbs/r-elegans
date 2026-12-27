@@ -20267,3 +20267,22 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 3: automated `core_v2_fast_audit.json` across all 4 checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_core_v2_fast_10h_mbslnx2.sh`
+
+### 2026-12-27 — RESULT & MILESTONE PROMOTION: H3.0/H3.1 12-Hour GPU-`vmap` 9-Class `CORE_V2` (`h31-core-v2-fast-10h`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h31-core-v2-fast-10h-20261226T233019Z-3041428/` (user-reported server stdout; raw JSON checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: c83d9a8198d21359e6795ddc825aba21341ab40e`, `git_status: ?? pytest-gpu-fixed.log`, `core_v2_fast_audit.err` 0 bytes, `restarts=0` on all 4 runs, `STAGE1_SECONDS=21600`, `STAGE2_SECONDS=21600`.
+- **Throughput breakthrough:** Single-process `jax.vmap` reached **`21.6 s/gen`** on `CV2_G0b_s3` (`1,002` gens in `21,604 s`) — **`77×` faster** than `mp.Pool(6)` (`1,660 s/gen` in `h31-core-v2-8h`).
+- **Outcomes (`272` free params, `0` fixed, `50` train + `8` held-out targets, `chi2_limit = 67.50`):**
+
+| Run | Gens | `n_pass/200` | `chi2` | `loss` | `VD05 / AVAL` HO | `ASER` (`rest`, `R_in`) | `ASEL` | `AVB` | `RIM` | `RMD_up` | `|z|>1.0` |
+|---|---:|---:|---:|---:|---|---|---|---|---|---:|---:|
+| **`CV2_G0b_s3`** | **`1,002`** | **`200/200`** | **`9.29`** | **`37.76`** | **`11.00 pA / 2.26 mV`** | **`-56.66`, `4.68 GΩ`** | **`-61.81`** | **`-57.16`** | **`-21.37`** | **`-21.17`** | **`14/272`** |
+| `CV2_G0_s1` | `807` | **`200/200`** | `9.94` | `47.20` | `10.75 pA / 2.43 mV` | `-56.63`, `4.40 GΩ` | `-62.00` | `-55.50` | `-19.88` | `-20.91` | `20/272` |
+| `CV2_G1b_s4` | `377` | **`200/200`** | `10.92` | `63.41` | `10.92 pA / 2.80 mV` | `-56.48`, `5.04 GΩ` | `-62.12` | `-57.21` | `-19.61` | `-20.95` | `27/272` |
+| `CV2_G1_s2` | `221` | `98/200` | `33.09` | `113.63` | `16.25 pA / 5.57 mV` | `-56.25`, `6.98 GΩ` | `-62.68` | `-60.75` | `-24.75` | `-27.99` | `53/272` |
+
+- **Replicated H3.1 biophysical signature (present in BOTH independent lineages `CV2_G0b_s3` and `CV2_G1b_s4`):**
+  `AVA__g_SHL1` (`+2.09/+1.57`), `AVA__g_NCA` (`+1.64/+1.52`), `RIM__g_NCA` (`+1.08/+1.82`), `RMD__g_CCA1` (`+1.51/+2.00`), `shift_CCA1_mV` (`+1.49/+1.50`), `shift_EGL36_mV` (`+1.46/+1.50`), `VA5__g_LEAK` (`-1.95/-1.91`), `VB6__g_LEAK` (`-1.45/-1.91`), `VD5__g_LEAK` (`-1.54/-1.85`), `VD5__g_SHK1` (`+1.45/+1.45`), `VA5__capacitance_pF` (`+1.26/+1.10`), `VA5__g_EGL36` (`-1.17/-1.15`), `v_half_SLO2_FREE_mV` (`+1.16/+1.17`).
+- **Decision:** **PROMOTE `CV2_G0b_s3` (`fit_CORE_V2_h31_seed3.json`, `200/200`, `chi2=9.29`, `14/272 > 1 sd`, `258/272` within priors)** as the **NEW H3.0/H3.1 9-class shared-kinetics CORE foundation** (with independent sibling `CV2_G1b_s4`, `200/200`, `chi2=10.92`, `ASER R_in=5.04 GΩ`). *(Honest H3.0 caveat: `AWA`, `AIY`, `AIB` remain ungrounded; `ASEL`/`AVB`/`RIM` have rest-only targets pending full I-V curves.)*
+- **Next step:** Plug `CV2_G0b_s3` directly into `conductance_network_h31.py` (all 9 classes sharing one global kinetics vector with zero hub-overlay mismatch!) and test/refine our H3.2 302-neuron biological worm on top of `CORE_V2`.
