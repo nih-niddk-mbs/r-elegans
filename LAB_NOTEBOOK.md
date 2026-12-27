@@ -20297,3 +20297,20 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_9h_core_v2_mbslnx2.sh`
+
+### 2026-12-27 — RESULT & PROMOTION: H3.2 9-Hour Biology-Only Worm on Unified 9-Class `CORE_V2` (`h32-9h-core-v2`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-9h-core-v2-20261227T131129Z-3109920/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 5a4136c0ac67c86d2d7dcc40f0e468e0c94c8ec0`, `git_status: ?? pytest-gpu-fixed.log`, `h32_core_v2_validation.err` 0 bytes, all 4 runs reached `gen 78` (`14533–14541 s`, `restarts=0`), **`repro_diff = 0.0` on all 4**, **`dt/2 <= 0.0010 BL/s` on all 4**.
+- **Brain:** Unified 9-class `CORE_V2` (`CV2_G0b_s3`, `200/200`, `chi2=9.29`, `ASER R_in=4.68 GΩ`, `ASEL`/`AVB`/`RIM` embedded — zero hub-overlay mismatch), `0 pA`, 0 state machines, 0 vector blending, 74 free bio params.
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | Stop / NoCue / Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (Δ ablate) | Liquid (zero-shot `wq`, Hz, `fwd`) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| **`V2_G0_gentle`** | **`7/7`** | `2.5175` | **`0.0010`** | `+0.1543` | `-0.1207` | `0.0058` | `+0.150→0.229→-0.093→0.360→-0.086` | `0.545` (`+0.2%`) | **`+0.617`**, `0.49`, `+0.0009` |
+| **`V2_G0b_polish`** | **`7/7`** | **`0.7356`** | **`0.0010`** | **`+0.1691`** | **`-0.1281`** | **`0.0042`** | `+0.142→0.192→+0.001→0.237→+0.012` | **`0.683`** (`+0.1%`) | `-0.011`, `0.63`, `0.0000` |
+| `V2_G1_seq` | `6/7` | `3.3745` | `0.0005` | `+0.1346` | `-0.0876` | `0.0042` | `+0.134→0.109→+0.001→0.227→0.000` | `0.500` (`-1.0%`) | `-0.131`, `0.73`, `0.0000` |
+| `V2_G1b_polish` | `6/7` | `1.9467` | `0.0002` | `+0.1505` | `-0.1040` | `0.0047` | `+0.075→0.079→+0.009→0.230→+0.018` | `0.772` (`-1.7%`) | `-0.059`, `0.63`, `0.0000` |
+
+- **Voltage diagnostic (`V2_G0b_voltages.txt`, `49/74 > 1 sd`):** Stop voltages hit published targets verbatim (`ASEL -61.7`, `ASER -56.8`, `AVB -53.1 mV`). `RIM` releases strongly during escape (`-13.6 mV`, `r=0.68`, **`22.5×`** higher `ta_e` than `G1b`'s `0.0304`), and `forage2` flips positive (`+0.0121` vs `-0.1148` in `G1b`).
+- **Honest caveats:** (1) `LGC-55` ablation on `V2_G0b` is `+0.1%` (`-0.1281 → -0.1280 BL/s`); (2) live 24 s `escape` is flat (`+0.0014`) in `V2_G0b` while sibling **`V2_G0_gentle`** (`7/7`) retains live 24 s `escape=-0.0928` and zero-shot liquid wave `wq=+0.6165`; (3) `fwd_liq` remains `~0.000–0.001 BL/s`.
+- **Decision:** **PROMOTE `V2_G0b_polish` (`v2_gentle_polish_seed1503.json`) as the NEW CHAMPION** (first unified 9-class `CORE_V2` `7/7` strict PASS, `ta_e=0.683`, `forage2=+0.012`, `repro_diff=0.0`, `dt/2=0.0010`). Total H3.2 `7/7` ensemble is now **6 members**: `V2_G0b_polish`, `V2_G0_gentle`, `G1b-hub-polish`, `J1-core-gentle`, `B1-p1-barrier-w5`, `P1-u2-da-7of7`.
