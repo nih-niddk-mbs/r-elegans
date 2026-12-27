@@ -20314,3 +20314,13 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Voltage diagnostic (`V2_G0b_voltages.txt`, `49/74 > 1 sd`):** Stop voltages hit published targets verbatim (`ASEL -61.7`, `ASER -56.8`, `AVB -53.1 mV`). `RIM` releases strongly during escape (`-13.6 mV`, `r=0.68`, **`22.5×`** higher `ta_e` than `G1b`'s `0.0304`), and `forage2` flips positive (`+0.0121` vs `-0.1148` in `G1b`).
 - **Honest caveats:** (1) `LGC-55` ablation on `V2_G0b` is `+0.1%` (`-0.1281 → -0.1280 BL/s`); (2) live 24 s `escape` is flat (`+0.0014`) in `V2_G0b` while sibling **`V2_G0_gentle`** (`7/7`) retains live 24 s `escape=-0.0928` and zero-shot liquid wave `wq=+0.6165`; (3) `fwd_liq` remains `~0.000–0.001 BL/s`.
 - **Decision:** **PROMOTE `V2_G0b_polish` (`v2_gentle_polish_seed1503.json`) as the NEW CHAMPION** (first unified 9-class `CORE_V2` `7/7` strict PASS, `ta_e=0.683`, `forage2=+0.012`, `repro_diff=0.0`, `dt/2=0.0010`). Total H3.2 `7/7` ensemble is now **6 members**: `V2_G0b_polish`, `V2_G0_gentle`, `G1b-hub-polish`, `J1-core-gentle`, `B1-p1-barrier-w5`, `P1-u2-da-7of7`.
+
+### 2026-12-27 — PLANNED: H3.0/H3.1 3-Hour `AWA` Delayed-Spiking Test under `SLO2_FREE` + GHK `Ca2+` (`h31-awa-ghk-3h`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Earlier `AWA` protocol v5 fits (linear `E_Ca`, CaV-gated `SLO-2`) produced `0/200` delayed spikes (best `chi2 = 100.1–101.2`, the no-spike floor). Under `SLO2_FREE` + GHK `Ca2+` (`single_compartment_slo2_ghk.py`, exact audited protocol v5 & Liu 2018 targets), can `AWA` produce genuine delayed spiking (`latency ~1.0 s`, `no spike < 300 ms`, `1/6/20 pA` window, `chi2 <= 14.07`)?
+- **Schedule (3 h/GPU = 6 GPU-hours, `jax.vmap`, `POP=64`):**
+  - GPU 0 (`AWA_free_s1`, seed 1): **68 free params, 0 fixed**.
+  - GPU 1 (`AWA_cv2_s2`, seed 2): **26 free params, 42 shared kinetics fixed to `CORE_V2` `CV2_G0b_s3`** (reason: tests whether the unified 9-class kinetics vector supports `AWA` spiking).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_awa_ghk_3h_mbslnx2.sh`
