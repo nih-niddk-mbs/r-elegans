@@ -20402,3 +20402,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Neuropeptide–GPCR shifts (`gen 35`, all still `|z| < 0.4 sd` — partial signal, not yet data-constrained past `1 sd`):** `pep_npr5_inh -0.364`, `pep_pdfr1_inh -0.319`, `pep_log_tau_s +0.314`, `pep_frpr3_inh -0.237`, `pep_ckr1_inh -0.175`, `pep_dmsr7_inh +0.124`, `pep_npr5_exc -0.120`, `pep_ckr1_exc +0.077`, `pep_pdfr1_exc +0.064`, `pep_frpr3_exc +0.023`, `pep_ckr2_inh +0.026`, `pep_dmsr7_exc -0.021`, `pep_ckr2_exc +0.017`, `pep_unit_nS -0.015`.
 - **Tooling bug caught & fixed:** `scripts/diagnose_h32_voltages.py` omitted `if enable_pep: cursor += 14`, so it read `pathway_rel` from peptide slots (`ASEL V_thr = -0.1`, `ASER = 5.1 mV`). Fixed by decoding `decode_peptide_subset_z` and advancing `cursor += 14`; `validate_h32_biounify.py` was unaffected (`repro_diff = 0.0`).
 - **Decision:** **PROMOTE `P1_pep_s1` (`p1_pep_seed1701.json`) as NEW H3.2 `7/7` CHAMPION** — beats matched 74-D control `C1_nopep_s2` (`W1b_s3`) on `loss`, `forage`, `escape`, `stop`, `dt/2`, `forage1` (+37.5%), and **recovers zero-shot liquid swimming wave (`wq=+0.6094`)** in just 35 generations! Total `7/7` ensemble is now **8 members**. Keep `W1b_s3` (strongest `LGC-55` ablation `+6.4%`) and `V2_G0_gentle` (live 24 s `escape=-0.093`).
+
+### 2026-12-28 — PLANNED: H3.2 4-Hour Neuropeptide–GPCR Fresh Continuation from `P1_pep_s1` (`h32-4h-pep-finish`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Context:** `h32-7h-peptides` was interrupted by a planned/maintenance reboot of `mbslnx2.niddk.nih.gov` at `2026-12-28 11:18 EST` (`5.14.0-741.38.1`). This is a **fresh optimizer continuation** from `P1_pep_s1` (`p1_pep_seed1701.json`, `88`-D, `7/7` strict PASS, `loss=0.7610`, `stop=0.0035`, `wq_liq=+0.6094`), not exact mid-run CMA-ES state resume.
+- **Schedule (~4 h total on 2× A100, `TRAIN_SECONDS=12600`):**
+  - GPU 0 (`P2_tight`, seed 1801): `seq=30`, `ta_w=12@0.50`, `sigma0=0.09`.
+  - GPU 1 (`P2_explore`, seed 1802): `seq=35`, `ta_w=15@0.50`, `sigma0=0.14`.
+  - Stage 2: untruncated `validate_h32_biounify.py` + fixed `diagnose_h32_voltages.py` + `peptide_shifts.txt`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_pep_finish_mbslnx2.sh`
