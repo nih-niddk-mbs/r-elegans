@@ -20338,3 +20338,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 
 - **Interpretation:** **Definitively negative.** Adding `SLO2_FREE` + GHK `Ca2+` does **not** unlock Liu 2018 delayed `AWA` spiking under protocol v5 — both float-all (`68` free, `1,743` gens) and `CORE_V2`-kinetics (`26` free, `2,000` gens) hit the exact same **`chi2 = 100.1–103.0` no-spike floor** as the earlier linear-`E_Ca` v5 runs (`100.1–101.2`, `0/200`). Both arms push `g_UNC2` upward (`+1.36 / +1.45 sd`) and park `max_v6 = early6` right beneath the `-25.0 mV` spike threshold (`-25.67` and `-25.02 mV`), blocked by the `+30.0` `300 ms` onset-violation penalty. Note also that the `chi2_spike` vs `chi2_nospike` jump (`100.0`) creates a sharp barrier where CMA-ES can sit stably just below `-25 mV`.
 - **Decision:** Close the `SLO2_FREE` + GHK `AWA` v5 hypothesis as ruled out. Keep `AWA` explicitly marked **ungrounded** in `CORE_V2`. Next options: (a) inspect `AWA` model biophysics (missing slow K⁺/Ca²⁺ inactivation timer or Liu 2018's `-10 pA` pre-pulse), or (b) return to H3.2 behavior polish on `V2_G0_gentle` (`7/7` + live 24 s `escape=-0.093` + `ta_e=0.545` + zero-shot liquid `wq=+0.617`).
+
+### 2026-12-27 — PLANNED: H3.2 8-Hour Full-Sequence Polish from `V2_G0_gentle` (`h32-8h-v2-gentle`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `V2_G0_gentle` (`v2_gentle_seed1501.json`, `CORE_V2`, `7/7` strict PASS, live 24 s `escape=-0.093`, `ta_e=0.545`, zero-shot liquid `wq=+0.617`, `forage2=-0.086`, `stop1/stop2=0.229/0.360`).
+- **Schedule (~8 h total on 2× A100, `STAGE1=13800`, `STAGE2=13800`, `include_liquid_loss=0`):**
+  - Stage 1 (`3 h 50 m`/GPU): `W1_s1` (`seq=25`, `ta_w=12@0.50`, `sigma0=0.14`, seed 1601) & `W2_s2` (`seq=40`, `ta_w=15@0.50`, `sigma0=0.18`, seed 1602).
+  - Stage 2 (`3 h 50 m`/GPU): `W1b_s3` (`seq=30`, `sigma0=0.09`, seed 1603) & `W2b_s4` (`seq=45`, `sigma0=0.11`, seed 1604).
+  - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_v2_gentle_mbslnx2.sh`
