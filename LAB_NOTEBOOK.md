@@ -20369,3 +20369,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stop voltages hit published targets verbatim (`ASEL -61.7`, `ASER -56.6`, `AVB -53.2 mV`).
   - *(Honest caveat: live 24 s `escape` is `+0.0148` in `W1b_s3`; sibling `V2_G0_gentle` keeps live 24 s `escape=-0.0928` & zero-shot liquid `wq=+0.617`.)*
 - **Decision:** **PROMOTE `W1b_s3` (`w1b_seed1603.json`) as NEW H3.2 `7/7` CHAMPION** (7-member ensemble: `W1b_s3`, `V2_G0b_polish`, `V2_G0_gentle`, `G1b-hub-polish`, `J1-core-gentle`, `B1-p1-barrier-w5`, `P1-u2-da-7of7`).
+
+### 2026-12-28 — PLANNED: H3.2 7-Hour Neuropeptide–GPCR A/B Test from `W1b_s3` (`h32-7h-peptides`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** On top of `W1b_s3` (`CORE_V2`, `7/7` strict PASS, `+6.4%` causal `RIM→LGC-55` tyramine), does enabling the **14 Beets/Ripoll-Sánchez 2023 extrasynaptic neuropeptide–GPCR parameters** (`pdfr-1`, `ckr-1`, `ckr-2`, `npr-5`, `dmsr-7`, `frpr-3`, CeNGEN threshold 3, `EC50 ≤ 500 nM`; `dim=88`) improve live 24 s H1.2 switching (`escape < 0`, `forage2 > 0`, `stop1/stop2`) vs. a matched 74-param control (`enable_peptides=0`)?
+- **Schedule (~7 h total on 2× A100, `STAGE1=12000`, `STAGE2=12000`):**
+  - GPU 0 (`P1_pep_s1` → `P1b_pep_s3`): `enable_peptides=1` (`88` free params), `seq=25→30`, `ta_w=12@0.50`, `sigma0=0.14→0.09`.
+  - GPU 1 (`C1_nopep_s2` → `C1b_nopep_s4`): `enable_peptides=0` (`74` free params), matched weights and budget.
+  - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_7h_peptides_mbslnx2.sh`
