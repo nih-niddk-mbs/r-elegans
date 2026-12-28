@@ -20349,3 +20349,23 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_v2_gentle_mbslnx2.sh`
+
+### 2026-12-28 — RESULT & PROMOTION: H3.2 8-Hour Full-Sequence Polish from `V2_G0_gentle` (`h32-8h-v2-gentle`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-8h-v2-gentle-20261228T024654Z-3198745/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 832dbb4b4f575e313f329dbd3c39db474d5c9b9f`, `git_status: ?? pytest-gpu-fixed.log`, `h32_v2_gentle_validation.err` 0 bytes, all 4 runs finished cleanly (`gen 74–75`, `13801–13981 s`, `restarts=0`), **`repro_diff = 0.0` on all 4**, **`dt/2 <= 0.0007 BL/s` on all 4**.
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | Stop/Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (**Δ `LGC-55` ablate**) | Liquid (zero-shot `wq`) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| **`W1b_s3`** | **`7/7`** | `1.2338` | **`0.0007`** | `+0.1655` | **`-0.1234`** | **`0.0038`** | `+0.099→0.146→+0.015→0.231→+0.012` | **`0.615` (`+6.4%`)** | `-0.008` |
+| `W1_s1` | `6/7` | `0.9678` | `0.0006` | `+0.1703` | `-0.1185` | `0.0040` | `+0.125→0.164→+0.005→0.231→+0.002` | `0.654` (`+0.6%`) | `+0.555` |
+| `W2b_s4` | `6/7` | `2.9952` | `0.0003` | `+0.1496` | `-0.0969` | `0.0077` | `+0.150→0.113→-0.001→0.152→0.000` | `0.420` (`+0.2%`) | `-0.074` |
+| `W2_s2` | `6/7` | `3.4784` | `0.0001` | `+0.1249` | `-0.0890` | `0.0090` | `+0.125→0.056→-0.002→0.133→0.000` | `0.392` (`-1.3%`) | `-0.040` |
+
+- **Highlights (`W1b_s3`, `w1b_seed1603.json`, `51/74 > 1 sd`):**
+  - **Strongest causal `RIM→LGC-55` tyramine effect of ANY `7/7` worm:** ablating `LGC-55` slows escape **`-0.1234 → -0.1155 BL/s` (`+6.4%`**, dropping below the `-0.12` gate — `64×` stronger than `V2_G0b`'s `+0.1%`, `3×` stronger than `J1`'s `+2.1%`).
+  - Tightest `CORE_V2` stop/nocue/blocked (**`0.0038 rad`**) and `dt/2` (**`0.0007 BL/s`**).
+  - Live 24 s `stop1/stop2` cut `1.6×` (`0.229/0.360 → 0.146/0.231 rad`) and `forage2` flipped positive (`-0.086 → +0.0124 BL/s`).
+  - Stop voltages hit published targets verbatim (`ASEL -61.7`, `ASER -56.6`, `AVB -53.2 mV`).
+  - *(Honest caveat: live 24 s `escape` is `+0.0148` in `W1b_s3`; sibling `V2_G0_gentle` keeps live 24 s `escape=-0.0928` & zero-shot liquid `wq=+0.617`.)*
+- **Decision:** **PROMOTE `W1b_s3` (`w1b_seed1603.json`) as NEW H3.2 `7/7` CHAMPION** (7-member ensemble: `W1b_s3`, `V2_G0b_polish`, `V2_G0_gentle`, `G1b-hub-polish`, `J1-core-gentle`, `B1-p1-barrier-w5`, `P1-u2-da-7of7`).
