@@ -20324,3 +20324,17 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - GPU 1 (`AWA_cv2_s2`, seed 2): **26 free params, 42 shared kinetics fixed to `CORE_V2` `CV2_G0b_s3`** (reason: tests whether the unified 9-class kinetics vector supports `AWA` spiking).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h31_awa_ghk_3h_mbslnx2.sh`
+
+### 2026-12-27 — RESULT (DEFINITIVE NEGATIVE): H3.0/H3.1 3-Hour `AWA` Delayed-Spiking Test under `SLO2_FREE` + GHK `Ca2+` (`h31-awa-ghk-3h`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h31-awa-ghk-3h-20261227T234005Z-3191776/` (user-reported server stdout; raw JSON checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 99eeb2150772087457d8b4a1f1b425798fab785d`, `git_status: ?? pytest-gpu-fixed.log`, `awa_ghk_audit.err` 0 bytes.
+- **Outcomes (protocol v5, Liu 2018 targets, `jax.vmap`, `POP=64`, `4.7–6.2 s/gen`):**
+
+| Arm | Fixed | Free | Gens (`restarts`) | Time | `spike6/200` | `pass/200` | `chi2` | `rest` | `plat` | `max_v6` / `early6` | `|z|>1.0` |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `AWA_free_s1` | `0` | `68` | `1,743` (`r2`) | `10,802 s` | **`0/200`** | **`0/200`** | **`100.136`** | `-75.97` | `-38.02` | **`-25.67 / -25.67`** | `1/68` (`g_UNC2 +1.364`) |
+| `AWA_cv2_s2` | `42` (`CORE_V2`) | `26` | `2,000` (`r0`) | `9,406 s` | **`0/200`** | **`0/200`** | **`102.971`** | `-71.14` | `-32.05` | **`-25.02 / -25.02`** | `6/26` (`g_LEAK -2.48`, `g_IRK -1.89`, `g_UNC2 +1.45`, `g_SLO2_FREE -1.21`, `g_NCA -1.16`, `E_K -1.04`) |
+
+- **Interpretation:** **Definitively negative.** Adding `SLO2_FREE` + GHK `Ca2+` does **not** unlock Liu 2018 delayed `AWA` spiking under protocol v5 — both float-all (`68` free, `1,743` gens) and `CORE_V2`-kinetics (`26` free, `2,000` gens) hit the exact same **`chi2 = 100.1–103.0` no-spike floor** as the earlier linear-`E_Ca` v5 runs (`100.1–101.2`, `0/200`). Both arms push `g_UNC2` upward (`+1.36 / +1.45 sd`) and park `max_v6 = early6` right beneath the `-25.0 mV` spike threshold (`-25.67` and `-25.02 mV`), blocked by the `+30.0` `300 ms` onset-violation penalty. Note also that the `chi2_spike` vs `chi2_nospike` jump (`100.0`) creates a sharp barrier where CMA-ES can sit stably just below `-25 mV`.
+- **Decision:** Close the `SLO2_FREE` + GHK `AWA` v5 hypothesis as ruled out. Keep `AWA` explicitly marked **ungrounded** in `CORE_V2`. Next options: (a) inspect `AWA` model biophysics (missing slow K⁺/Ca²⁺ inactivation timer or Liu 2018's `-10 pA` pre-pulse), or (b) return to H3.2 behavior polish on `V2_G0_gentle` (`7/7` + live 24 s `escape=-0.093` + `ta_e=0.545` + zero-shot liquid `wq=+0.617`).
