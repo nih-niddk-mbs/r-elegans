@@ -21,6 +21,7 @@ jax.config.update("jax_enable_x64", True)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ablate_core_h31 import sample_from_fit
+from train_h32_biounify import decode_peptide_subset_z
 from r_elegans.body.actuation import initialize_muscle_body, muscle_body_step
 from r_elegans.body.embodied_sensory import (
     EmbodiedSensoryConfig,
@@ -64,6 +65,7 @@ def main() -> None:
     d = json.load(open(a.ckpt))
     z = jnp.asarray(d["z"], dtype=jnp.float64)
     enable_ta = bool(d.get("enable_tyramine", True))
+    enable_pep = bool(d.get("enable_peptides", False))
     enable_pr = bool(d.get("enable_pathway_rel", False))
     dt_s = float(d.get("dt_s", 0.004))
     substeps = int(a.substeps if a.substeps is not None else d.get("brain_substeps", 20))
@@ -88,6 +90,14 @@ def main() -> None:
         lg_avb, lg_head, l_tau = decode_tyramine_z(z[cursor : cursor + 3])
         mp = mp._replace(tyramine=mp.tyramine._replace(log_g_avb_nS=lg_avb, log_g_head_nS=lg_head, log_tau_ta_s=l_tau))
         cursor += 3
+    if enable_pep:
+        raw_exc, raw_inh, l_tau_p, l_unit = decode_peptide_subset_z(z[cursor : cursor + 14], len(mod_assets.peptide_source_index))
+        mp = mp._replace(
+            peptides=mp.peptides._replace(
+                raw_exc_weight=raw_exc, raw_inh_weight=raw_inh, log_tau_pep_s=l_tau_p, log_unit_nS=l_unit
+            )
+        )
+        cursor += 14
     if enable_pr:
         pr_rng = float(d.get("pathway_rel_range_mV", 12.0))
         pr = pr_rng * jnp.clip(z[cursor : cursor + 4], -3.5, 3.5) / 3.5

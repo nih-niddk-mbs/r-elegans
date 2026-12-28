@@ -20380,3 +20380,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 3: untruncated `validate_h32_biounify.py` + `diagnose_h32_voltages.py` on all 4 checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_7h_peptides_mbslnx2.sh`
+
+### 2026-12-28 — RESULT (PARTIAL RUN, NEW CHAMPION): H3.2 Neuropeptide–GPCR A/B Test (`h32-7h-peptides`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-7h-peptides-20261228T134919Z-3270558/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance & execution caveat:** `git_head: 23b542321841bdcc91a1a977ef3ae191cbc9db3a`, `git_status: ?? pytest-gpu-fixed.log`. Both processes exited silently after ~2 h 27 m (`master.log` empty; `P1` reached `gen 41`, best saved at `gen 35`, `C1` reached `gen 46`, best saved at `gen 0` = `W1b_s3`). Stage 2 did not run. Both Stage 1 checkpoints were validated cleanly via `validate_h32_biounify.py` (**`repro_diff = 0.0` on both**, **`dt/2 ≤ 0.0007 BL/s`**).
+
+| Metric | **`P1_pep_s1`** (`88`-D, +peptides, `gen 35`) | `C1_nopep_s2` (`74`-D, control = `W1b_s3`) | Change |
+|---|---:|---:|---|
+| Gate | **`7/7`** | `7/7` | Maintained |
+| `loss` | **`0.7610`** | `0.8222` | **-7.4%** |
+| `repro_diff` / `dt/2` | **`0.0` / `0.0006`** | `0.0` / `0.0007` | Tighter |
+| Forage | **`+0.1719`** (`wq=+0.768`) | `+0.1655` (`wq=+0.735`) | **+3.9%** |
+| Escape | **`-0.1271`** (`wq=-0.515`) | `-0.1234` (`wq=-0.463`) | **+3.0%** |
+| Stop / NoCue / Blk | **`0.0035 rad`** | `0.0038 rad` | **-7.9% quieter** |
+| `ta_e` (Δ `LGC-55` ablate) | **`0.6565`** (`+1.5%`) | `0.6148` (`+6.4%`) | Higher release |
+| Live 24 s (`f1→s1→e→s2→f2`) | `+0.136→0.166→+0.021→0.243→+0.012` | `+0.099→0.146→+0.015→0.231→+0.012` | **+37.5% `forage1`!** |
+| **Zero-shot liquid swim** | **`wq=+0.6094` (`0.54 Hz`, `+0.0006`)** | `wq=-0.0081` (`0.63 Hz`, `0.0000`) | **+0.618 recovery!** |
+| Params `|z| > 1.0` | **`48/88`** | `51/74` | Cleaner |
+
+- **Neuropeptide–GPCR shifts (`gen 35`, all still `|z| < 0.4 sd` — partial signal, not yet data-constrained past `1 sd`):** `pep_npr5_inh -0.364`, `pep_pdfr1_inh -0.319`, `pep_log_tau_s +0.314`, `pep_frpr3_inh -0.237`, `pep_ckr1_inh -0.175`, `pep_dmsr7_inh +0.124`, `pep_npr5_exc -0.120`, `pep_ckr1_exc +0.077`, `pep_pdfr1_exc +0.064`, `pep_frpr3_exc +0.023`, `pep_ckr2_inh +0.026`, `pep_dmsr7_exc -0.021`, `pep_ckr2_exc +0.017`, `pep_unit_nS -0.015`.
+- **Tooling bug caught & fixed:** `scripts/diagnose_h32_voltages.py` omitted `if enable_pep: cursor += 14`, so it read `pathway_rel` from peptide slots (`ASEL V_thr = -0.1`, `ASER = 5.1 mV`). Fixed by decoding `decode_peptide_subset_z` and advancing `cursor += 14`; `validate_h32_biounify.py` was unaffected (`repro_diff = 0.0`).
+- **Decision:** **PROMOTE `P1_pep_s1` (`p1_pep_seed1701.json`) as NEW H3.2 `7/7` CHAMPION** — beats matched 74-D control `C1_nopep_s2` (`W1b_s3`) on `loss`, `forage`, `escape`, `stop`, `dt/2`, `forage1` (+37.5%), and **recovers zero-shot liquid swimming wave (`wq=+0.6094`)** in just 35 generations! Total `7/7` ensemble is now **8 members**. Keep `W1b_s3` (strongest `LGC-55` ablation `+6.4%`) and `V2_G0_gentle` (live 24 s `escape=-0.093`).
