@@ -91,11 +91,10 @@ def main() -> None:
         mp = mp._replace(tyramine=mp.tyramine._replace(log_g_avb_nS=lg_avb, log_g_head_nS=lg_head, log_tau_ta_s=l_tau))
         cursor += 3
     if enable_pep:
-        raw_exc, raw_inh, l_tau_p, l_unit = decode_peptide_subset_z(z[cursor : cursor + 14], len(mod_assets.peptide_source_index))
+        r_exc, r_inh, l_ptau, p_unit = decode_peptide_subset_z(z[cursor : cursor + 14], mod_assets.n_peptide_pairs)
         mp = mp._replace(
-            peptides=mp.peptides._replace(
-                raw_exc_weight=raw_exc, raw_inh_weight=raw_inh, log_tau_pep_s=l_tau_p, log_unit_nS=l_unit
-            )
+            peptide=mp.peptide._replace(raw_exc=r_exc, raw_inh=r_inh, log_tau_s=l_ptau),
+            peptide_unit_nS=p_unit,
         )
         cursor += 14
     if enable_pr:

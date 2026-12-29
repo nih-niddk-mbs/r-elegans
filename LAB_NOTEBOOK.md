@@ -20413,3 +20413,22 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2: untruncated `validate_h32_biounify.py` + fixed `diagnose_h32_voltages.py` + `peptide_shifts.txt`.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_pep_finish_mbslnx2.sh`
+
+### 2026-12-28 — RESULT: H3.2 4-Hour Neuropeptide–GPCR Continuation (`h32-4h-pep-finish`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-4h-pep-finish-20261228T220500Z-28794/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 65c0a1c9a7782043a2622746e840aad75742aaa3`, `git_status: ?? pytest-gpu-fixed.log`, `h32_pep_finish_validation.err` 0 bytes, both finished **`gen 61`** (`12603–12607 s`, `restarts=0`), **`repro_diff = 0.0`**, **`dt/2 <= 0.0007 BL/s`**.
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | Stop/Blk | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (**Δ `LGC-55`**) | Liquid (`wq`) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| *`P1_pep_s1` (champ)* | *`7/7`* | *`0.7610`* | *`0.0006`* | *`+0.1719`* | *`-0.1271`* | *`0.0035`* | *`+0.136→0.166→+0.021→0.243→+0.012`* | *`0.657` (`+1.5%`)* | *`+0.609`* |
+| **`P2_tight`** | **`7/7`** | `1.0185` | **`0.0005`** | `+0.1655` | **`-0.1298`** | `0.0042` | `+0.135→0.188→+0.004→0.201→-0.001` | **`0.640` (`+3.4%`)** | `-0.104` |
+| `P2_explore` | `6/7` | `1.3603` | `0.0007` | `+0.1689` | `-0.1159` | `0.0041` | `+0.137→0.137→+0.011→0.212→+0.012` | `0.584` (`+0.4%`) | `-0.014` |
+
+- **Replicated neuropeptide–GPCR direction across all 3 runs (`P1_pep_s1` / `P2_tight` / `P2_explore`, all still `|z| < 0.43 sd`):**
+  - `pep_npr5_inh`: **`-0.364 / -0.386 / -0.426`** (3/3 same sign, growing)
+  - `pep_pdfr1_inh`: **`-0.319 / -0.406 / -0.188`** (3/3 same sign)
+  - `pep_frpr3_inh`: **`-0.237 / -0.107 / -0.313`** (3/3 same sign)
+  - `pep_log_tau_s`: **`+0.314 / +0.243 / +0.084`** (3/3 same sign, slower peptide kinetics)
+- **Tooling fix:** `scripts/diagnose_h32_voltages.py` raised `AttributeError: peptide_source_index`; fixed to match `train_h32_biounify.py` (`mod_assets.n_peptide_pairs`, `mp.peptide._replace(raw_exc=..., raw_inh=..., log_tau_s=...)`, `peptide_unit_nS=p_unit`).
+- **Decision:** **Keep `P1_pep_s1` as primary Champion** (lower `loss=0.7610`, faster `forage=+0.1719`, quieter `stop=0.0035`, positive `forage2=+0.0121`, zero-shot liquid `wq=+0.6094`). **Add `P2_tight` (`p2_tight_seed1801.json`, `7/7`, fastest `CORE_V2` escape `-0.1298 BL/s`, `+3.4%` `LGC-55` ablation, `stop2=0.201`) to the `7/7` strict PASS ensemble — now `9` members strong.**
