@@ -189,6 +189,9 @@ def score_chemotaxis_2d_jax(
     smooth_penalty: bool = False,
     steer_priority: bool = False,
     sym_balance: bool = False,
+    include_far_plumes: bool = False,
+    plume_mode: str = "diacetyl",
+    peak_um: float = 4.0,
     dt_s: float = 0.004,
     n_steps: int = 3750,
     n_steps_zero: int = 1500,
@@ -341,7 +344,28 @@ def score_chemotaxis_2d_jax(
             smooth_pen = smooth_pen + 6.0 * (jnp.maximum(0.0, vals[65] - 7.0) / 2.5) ** 2
     else:
         smooth_pen = jnp.asarray(0.0, dtype=jnp.float64)
-    total = zero_loss + dist_loss + steer_loss + flat_loss + gait_loss + prior_pen + smooth_pen
+    if include_far_plumes:
+        # Prevent unseen FAR_LEFT/FAR_RIGHT stall (CHV2_s1 FAR_RIGHT stalled at max_rng=0.006 rad)
+        w_fl = make_2d_plume(2.6, +2.0, peak_um=peak_um, width_mm=2.0, plume_mode=plume_mode, awc_pre_adapted=enable_awc_steering)
+        w_fr = make_2d_plume(2.6, -2.0, peak_um=peak_um, width_mm=2.0, plume_mode=plume_mode, awc_pre_adapted=enable_awc_steering)
+        _, p_fl, _, _, _, _ = _roll(w_fl)
+        _, p_fr, _, _, _, _ = _roll(w_fr)
+        pm_fl, pm_fr = p_fl * 1e3, p_fr * 1e3
+        tgt_fl = jnp.array([2.6, +2.0], dtype=jnp.float64)
+        tgt_fr = jnp.array([2.6, -2.0], dtype=jnp.float64)
+        d0_far = jnp.sqrt(2.6 ** 2 + 2.0 ** 2)
+        ci_fl = (d0_far - jnp.min(jnp.sqrt(jnp.sum((pm_fl - tgt_fl[None, :]) ** 2, axis=1) + 1e-12))) / d0_far
+        ci_fr = (d0_far - jnp.min(jnp.sqrt(jnp.sum((pm_fr - tgt_fr[None, :]) ** 2, axis=1) + 1e-12))) / d0_far
+        far_sep = pm_fl[-1, 1] - pm_fr[-1, 1]
+        far_loss = (
+            28.0 * (jnp.maximum(0.0, 0.50 - ci_fl) ** 2 + jnp.maximum(0.0, 0.50 - ci_fr) ** 2)
+            + 20.0 * jnp.maximum(0.0, 0.90 - far_sep) ** 2
+            + 12.0 * (jnp.maximum(0.0, 1.5 - pm_fl[-1, 0]) / 0.5) ** 2
+            + 12.0 * (jnp.maximum(0.0, 1.5 - pm_fr[-1, 0]) / 0.5) ** 2
+        )
+    else:
+        far_loss = jnp.asarray(0.0, dtype=jnp.float64)
+    total = zero_loss + dist_loss + steer_loss + flat_loss + gait_loss + prior_pen + smooth_pen + far_loss
 
     finite_ok = (
         jnp.isfinite(total)
@@ -400,6 +424,7 @@ def main() -> None:
     ap.add_argument("--freeze-crawl-smooth", action="store_true", help="Polish stage: freeze 55 crawling/AWA/cord params and optimize 13 params (11 AWC/RIA/head + muscle_slope + release_slope_mV) to remove stiffness")
     ap.add_argument("--steer-priority", action="store_true", help="Reweight objective so lateral steering dominates gait_loss (head_brms floor 0.25 rad, 2.5x steer reward)")
     ap.add_argument("--sym-balance", action="store_true", help="Stronger FLAT centering (eliminates -0.22 mm drift) and weaker-side bilateral symmetry reward")
+    ap.add_argument("--include-far-plumes", action="store_true", help="Include FAR_LEFT/FAR_RIGHT (2.6, +/-2.0 mm, w=2.0 mm) 15 s rollouts in training loss")
     ap.add_argument("--plume-mode", choices=("diacetyl", "awc_benzaldehyde"), default="diacetyl", help="diacetyl=channel-0 AWA plume; awc_benzaldehyde=channel-1 AWC benzaldehyde plume over uniform AWA carrier")
     ap.add_argument("--core-fit", default=None)
     ap.add_argument("--core-index", type=int, default=0)
@@ -496,6 +521,9 @@ def main() -> None:
                 smooth_penalty=smooth_pen,
                 steer_priority=a.steer_priority,
                 sym_balance=a.sym_balance,
+                include_far_plumes=a.include_far_plumes,
+                plume_mode=a.plume_mode,
+                peak_um=a.peak_um,
                 dt_s=a.dt_s, n_steps=a.n_steps, n_steps_zero=a.n_steps_zero,
                 brain_substeps=a.brain_substeps, stride=a.stride,
             )
@@ -572,6 +600,7 @@ def main() -> None:
                 "smooth_penalty": bool(smooth_pen),
                 "steer_priority": bool(a.steer_priority),
                 "sym_balance": bool(a.sym_balance),
+                "include_far_plumes": bool(a.include_far_plumes),
                 "enable_ria_compartments": bool(a.ria_compartments),
                 "enable_awc_steering": bool(a.awc_steering),
                 "freeze_crawl": bool(a.freeze_crawl),

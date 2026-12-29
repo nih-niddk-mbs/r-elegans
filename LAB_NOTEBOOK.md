@@ -20511,3 +20511,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   3. **Zero rest leakage (`3/3`):** `stop_rng` is identically unchanged (`Δ = 0.0000 rad`) in all 3 runs.
 - **Caveat:** All individual `pep_*` parameters remain within `|z| ≤ 0.75 sd` of their priors (distributed population effect across `NPR-5`, `PDFR-1`, `DMSR-7`, `CKR-2`, `FRPR-3`, `tau`, not a single-receptor `> 1 sd` constraint).
 - **Decision:** Keep **`P1_pep_s1`** as primary Champion (`loss=0.7610`, liquid-competent) and **`Q1b_from_P1`** as the strongest **peptide-essential** multi-behavior proof-of-concept (`-95.5%` forage / `-42.3%` escape / `-108.4%` liquid wave on exact peptide ablation). Next high-value options: (a) polish **`CHV2_s1`** toward `9/9` 2D chemotaxis, or (b) integrate 2D chemotaxis directly into the `88`-D peptide-essential `CORE_V2` worm (`P1_pep_s1` / `Q1b_from_P1`).
+
+### 2026-12-29 — PLANNED (Option A, Run 1): H3.2 4.5-Hour `CHV2_s1` Polish Toward `9/9` 2D Chemotaxis (`h32-4p5h-chv2-polish`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `CHV2_s1` (`chemotaxis_2d_seed2001.json`, `5/9` strict, `bilateral_sep=1.010 mm`, `RIGHT=-0.586`, `LEFT=+0.424`) on unified 9-class `CORE_V2` (`CV2_G0b_s3`).
+- **Question:** Close the 4 missed checks (`repro_diff=2.801`, `left_approaches_peak` `+0.424→≥0.45`, `fine_dt_bilateral_ok` `+0.383→≥0.40`, `unseen_far_bilateral` where `FAR_RIGHT` stalled at `0.006 rad`) while preserving `bilateral_sep ≥ 1.0 mm`, `FLAT`, `zero_chemical`, `held_voltage`, and `RIA` dependence.
+- **Schedule (~4 h 25 m on 2× A100, `TRAIN_SECONDS=15000`):**
+  - GPU 0 (`CHV2_p1_tight`, seed 2101): full 68-D, `sigma0=0.035`, `3×15s+6s` (~100 gens).
+  - GPU 1 (`CHV2_p2_far`, seed 2102): full 68-D, `sigma0=0.055`, new opt-in **`--include-far-plumes`** (`FAR_LEFT`/`FAR_RIGHT` 15 s rollouts in loss, ~65 gens).
+  - Stage 2 (~15 min): untruncated `validate_h31_chemotaxis_2d.py` on both checkpoints (matching `include_far_plumes` for exact `repro_diff`).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4p5h_chv2_polish_mbslnx2.sh`
