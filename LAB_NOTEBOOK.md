@@ -20443,3 +20443,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 3: untruncated `validate_h32_biounify.py` + verified-fixed `diagnose_h32_voltages.py` + `peptide_shifts.txt`.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_pep_full_mbslnx2.sh`
+
+### 2026-12-29 — RESULT: H3.2 8-Hour Overnight Neuropeptide–GPCR Bracketing (`h32-8h-pep-full`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-8h-pep-full-20261229T022932Z-42874/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: cd0acf6efc8f82795f158e5fc1e7ab0454843e21`, `git_status: ?? pytest-gpu-fixed.log`, `h32_pep_full_validation.err` 0 bytes, all 4 runs finished cleanly (`gen 58–67`, `13828–13896 s`, `restarts=0`), **`repro_diff = 0.0` on all 4**, **`dt/2 <= 0.0010 BL/s` on all 4**.
+
+| Run | Gate | `loss` | `dt/2` | Forage | Escape | **Stop / NoCue / Blk** | Live 24 s (`f1→s1→e→s2→f2`) | `ta_e` (Δ `LGC-55`) | Liquid (`wq`, Hz) |
+|---|---|---:|---:|---:|---:|---:|---|---|---|
+| **`Q1b_from_P1`** | **`7/7`** | `2.2690` | `0.0010` | `+0.1739` | `-0.1216` | **`0.0029`** | `+0.058→0.135→+0.002→0.205→-0.007` | `0.534` (`-0.8%`) | **`+0.599`**, `0.71` |
+| **`Q2_from_P2`** | **`7/7`** | **`1.0755`** | `0.0009` | **`+0.1788`** | **`-0.1278`** | `0.0040` | **`+0.158`**`→0.176→+0.001→0.197→-0.002` | **`0.740`** (`+0.2%`) | `+0.266`, `0.63` |
+| **`Q2b_from_P2`** | **`7/7`** | `1.5120` | **`0.0003`** | `+0.1539` | `-0.1244` | `0.0045` | `+0.095→`**`0.125`**`→-0.001→`**`0.175`**`→-0.009` | **`0.763`** (`+0.3%`) | `-0.048`, `0.63` |
+| `Q1_from_P1` | `6/7` | `2.2286` | `0.0002` | `+0.1543` | `-0.1142` | `0.0043` | `+0.094→0.177→+0.004→0.195→+0.001` | `0.640` (`-0.6%`) | **`+0.574`**, `0.71` |
+
+- **Replicated neuropeptide–GPCR signature (`7/7` runs across `h32-7h-peptides` + `h32-4h-pep-finish` + `h32-8h-pep-full`, `|z|` now reaching `0.52–0.75 sd`):**
+  - `pep_npr5_inh`: `-0.545 / -0.585 / -0.380 / -0.467` (**7/7 negative**)
+  - `pep_pdfr1_inh`: `-0.583 / -0.541 / -0.177 / -0.314` (**7/7 negative**)
+  - `pep_log_tau_s`: `+0.213 / +0.276 / +0.340 / +0.520` (**7/7 positive**, slower peptide kinetics)
+  - `pep_ckr2_exc`: `+0.272 / +0.275 / +0.621 / +0.750` (strongest emerging shift)
+  - `pep_dmsr7_inh`: `+0.397 / +0.530 / +0.043 / +0.131` (4/4 positive here)
+- **Grounded hub voltages (`Q1b` / `Q2b` stop, verified fixed cursor):** `ASEL -61.7 / -61.7 mV` (target `-61.7`), `ASER -56.7 / -56.7 mV` (target `-56.6`), `AVB -54.1 / -53.7 mV` (target `-57.0 ± 5.0`), `RIM` escape `-13.1 (r=0.68) / -12.8 mV (r=0.81)`.
+- **Honest caveats:** Live 24 s `escape` flattened near `~0.00 BL/s` across all 4 `Q` runs (vs `-0.093` in `V2_G0_gentle`, `-0.104` in `G1b`) and `forage2` near `~0.00 BL/s`; `LGC-55` ablation on `Q2/Q2b` is small (`+0.2/+0.3%` vs `+3.4%` in `P2_tight`, `+6.4%` in `W1b_s3`).
+- **Decision:** **Keep `P1_pep_s1` as primary Champion** (`loss=0.7610`, `wq_liq=+0.6094`, `forage2=+0.0121`) and add **`Q1b_from_P1`** (**new record quietest `7/7` stop: `0.0029 rad`**), **`Q2_from_P2`** (fastest `88`-D forage `+0.1788`), and **`Q2b_from_P2`** (highest `CORE_V2` `ta_e=0.763`, `stop1/stop2=0.125/0.175`) to the **12-member `7/7` strict PASS ensemble**.
