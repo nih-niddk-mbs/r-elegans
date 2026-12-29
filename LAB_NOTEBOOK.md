@@ -20476,3 +20476,20 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Stage 2 (~15 min):** untruncated `validate_h31_chemotaxis_2d.py` (`LEFT`/`RIGHT`/`FLAT`, unseen 24 s `FAR_LEFT`/`FAR_RIGHT`, `zero_chemical`, `held_voltage`, `zero_ria`, `fine_dt_bilateral_ok`).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_chemo_v2_mbslnx2.sh`
+
+### 2026-12-29 — RESULT: H3.2 8-Hour Pure `0 pA` 2D Chemotaxis on `CORE_V2` (`h32-8h-chemo-v2`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-8h-chemo-v2-20261229T122401Z-114999/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: c4b21a15ad79e92471a4a34eed7b5d85c562d7a9`, `git_status: ?? pytest-gpu-fixed.log`, `chemo_v2_validation.err` 0 bytes, `restarts=0`, `CHV2_s1` `gen 183` (`27,085.6 s`), `CHV2_s2` `gen 184` (`27,040.8 s`).
+- **Stage 0 bug (fixed after run):** `peptide_ablation.err` crashed before Stage 1 with `KeyError: 'tyramine'` at `scripts/ablate_h32_peptides.py:61`; `rollout_h32_biounify` returns `"ta_level"`. Fixed in the accompanying commit; awaiting ~2 min re-run on `mbslnx2.niddk.nih.gov`.
+
+| Run | Gate | `loss` (`repro_diff`) | `LEFT` (`x, y`, `ci`) | `RIGHT` (`x, y`, `ci`) | Bilateral sep | `FLAT` (`x, y`) | `zero_chem` / `held_V` | `dt_pos` (`fine_15s L / R`) |
+|---|---|---:|---|---|---:|---|---|---|
+| **`CHV2_s1`** | **`5/9`** | `41.87` (`2.801`) | `+2.645, +0.424` (`0.615`) | `+3.549, -0.586` (`0.545`) | **`1.010 mm`** | `+3.634, -0.132` | **`0.0080` / `0.0085`** | `0.1563 mm` (`+0.383 / -0.432`) |
+| `CHV2_s2` | `3/9` | `102.38` (`1.001`) | `+2.329, +0.177` (`0.526`) | `+2.885, -0.194` (`0.530`) | `0.371 mm` | `+2.881, -0.197` | `0.6476` / `0.0073` | `0.1705 mm` (`+0.321 / -0.082`) |
+
+- **`CHV2_s1` checks passed (5/9):** `right_approaches_peak`, `bilateral_sep_ge0p9mm` (**`1.010 mm`**, beating `C12`'s `0.861 mm`), `flat_straight_fwd`, `zero_chemical_silent`, `held_voltage_silent`.
+- **Causal ablation on `CHV2_s1`:** `zero_ria_compartments` flips `LEFT` from **`+0.4239 → -0.2997 mm`** (`-0.7236 mm` collapse), proving the steering depends on `RIA` dendritic compartments; `zero_smd_proprio` narrows separation (`+0.3069 / -0.3802 mm`).
+- **Honest caveats (`CHV2_s1` 4 missed checks):** `repro_ok=false` (`repro_diff=2.801`), `left_approaches_peak=false` (despite `ci_end=0.6145`, `y=+0.4239 mm`), `unseen_far_bilateral=false` (`FAR_RIGHT` stalled `0.064 mm`, `SHARP_RIGHT` stalled `0.028 mm`), `fine_dt_bilateral_ok=false` (both signs preserved at `dt/2`: `+0.383 / -0.432 mm`, `dt_pos=0.1563 mm`).
+- **`CHV2_s2` checks passed (3/9):** `flat_straight_fwd`, `unseen_far_bilateral` (`FAR_LEFT +0.188`, `FAR_RIGHT -1.671 mm`, `ci=0.897`), `held_voltage_silent`; failed `zero_chemical_silent` (`0.6476 rad`).
+- **Decision:** Keep **`CHV2_s1`** as our first `CORE_V2` 2D spatial chemotaxis milestone (`1.010 mm` bilateral separation, `0 pA`, zero state machines, `RIA`-dependent), NOT yet promoted to `9/9`. Fix `ablate_h32_peptides.py` immediately and run it (~2 min) on `mbslnx2.niddk.nih.gov`.

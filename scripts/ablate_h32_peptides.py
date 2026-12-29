@@ -58,7 +58,7 @@ def ablate_one(ckpt_path: str) -> dict:
                 dt_s=dt_s, n_steps=n_steps, brain_substeps=substeps, stride=stride,
             )
             m = window_bio_agar_metrics(r["angles"], r["pos"], r["head"], r["cord_v"], r["head_v"], r["dv_cmd"], i0, i1, sample_dt)
-            return m["fwd_bl_s"], m["adj_wquad"], jnp.max(jnp.abs(r["angles"][i0:i1])), jnp.mean(r["tyramine"][i0:i1])
+            return m["fwd_bl_s"], m["adj_wquad"], jnp.max(jnp.abs(r["angles"][i0:i1])), jnp.mean(r["ta_level"][i0:i1])
 
         ff, wqf, _, taf = [float(x) for x in jax.jit(lambda z: _single(z, ast_agar, w_forage))(zz)]
         fe, wqe, _, tae = [float(x) for x in jax.jit(lambda z: _single(z, ast_agar, w_escape))(zz)]
