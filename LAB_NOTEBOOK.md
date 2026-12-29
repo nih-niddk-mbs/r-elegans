@@ -20493,3 +20493,21 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Honest caveats (`CHV2_s1` 4 missed checks):** `repro_ok=false` (`repro_diff=2.801`), `left_approaches_peak=false` (despite `ci_end=0.6145`, `y=+0.4239 mm`), `unseen_far_bilateral=false` (`FAR_RIGHT` stalled `0.064 mm`, `SHARP_RIGHT` stalled `0.028 mm`), `fine_dt_bilateral_ok=false` (both signs preserved at `dt/2`: `+0.383 / -0.432 mm`, `dt_pos=0.1563 mm`).
 - **`CHV2_s2` checks passed (3/9):** `flat_straight_fwd`, `unseen_far_bilateral` (`FAR_LEFT +0.188`, `FAR_RIGHT -1.671 mm`, `ci=0.897`), `held_voltage_silent`; failed `zero_chemical_silent` (`0.6476 rad`).
 - **Decision:** Keep **`CHV2_s1`** as our first `CORE_V2` 2D spatial chemotaxis milestone (`1.010 mm` bilateral separation, `0 pA`, zero state machines, `RIA`-dependent), NOT yet promoted to `9/9`. Fix `ablate_h32_peptides.py` immediately and run it (~2 min) on `mbslnx2.niddk.nih.gov`.
+
+### 2026-12-29 — RESULT (CAUSAL BREAKTHROUGH): Exact Neuropeptide–GPCR Ablation on `88`-D `CORE_V2` (`P1_pep_s1`, `Q1b_from_P1`, `Q2b_from_P2`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: 2914893` (fixed `"ta_level"` key in `scripts/ablate_h32_peptides.py`). Raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac.
+- **Method:** exact `enable_peptides=False` on the identical `z[:70] + z[84:88]` vector (fast synapses, gap junctions, release thresholds, muscles, and `RIM→LGC-55` tyramine untouched).
+
+| Checkpoint (`7/7`) | `fwd_f` (intact → abl, **Δ**) | `fwd_e` (intact → abl, **Δ**) | `wq_liq` (intact → abl, **Δ**) | `ta_e` (Δ) | `stop_rng` (Δ) |
+|---|---|---|---|---:|---:|
+| **`P1_pep_s1`** (champ, `gen 35`) | `+0.1719 → +0.1751` (`+0.0032`) | `-0.1271 → -0.1259` (`+0.0012`) | **`+0.6094 → +0.1067` (`-0.5027`, -82.5%)** | `+0.0340` | `0.0035` (`0.0`) |
+| **`Q1b_from_P1`** (liquid-kept) | **`+0.1739 → +0.0079` (`-0.1660`, -95.5%)** | **`-0.1216 → -0.0702` (`+0.0514`, -42.3%)** | **`+0.5990 → -0.0503` (`-0.6493`, -108.4%)** | **`+0.1455`** | `0.0029` (`0.0`) |
+| **`Q2b_from_P2`** (agar-only) | **`+0.1539 → +0.1228` (`-0.0311`, -20.2%)** | **`-0.1244 → -0.0565` (`+0.0679`, -54.6%)** | `-0.0476 → -0.0084` (`+0.0392`) | `+0.0507` | `0.0045` (`0.0`) |
+
+- **Interpretation:**
+  1. **Causally necessary, not decorative:** In `P1_pep_s1`, neuropeptides are already causally required for **zero-shot liquid swimming wave coordination** (`wq_liq -82.5%`). With continued training, **`Q1b_from_P1`** depends on neuropeptides for **all three** — forage (`-95.5%`), escape (`-42.3%`), and liquid wave (`-108.4%`) — and **`Q2b_from_P2`** depends on them for escape (`-54.6%`) and forage (`-20.2%`).
+  2. **Consistent tyramine interaction (`3/3`):** Removing peptides **increases `ta_e` in all 3 checkpoints** (`+0.034` to `+0.146`), indicating learned neuropeptide–GPCR signaling tonically restrains `RIM` tyramine release during escape.
+  3. **Zero rest leakage (`3/3`):** `stop_rng` is identically unchanged (`Δ = 0.0000 rad`) in all 3 runs.
+- **Caveat:** All individual `pep_*` parameters remain within `|z| ≤ 0.75 sd` of their priors (distributed population effect across `NPR-5`, `PDFR-1`, `DMSR-7`, `CKR-2`, `FRPR-3`, `tau`, not a single-receptor `> 1 sd` constraint).
+- **Decision:** Keep **`P1_pep_s1`** as primary Champion (`loss=0.7610`, liquid-competent) and **`Q1b_from_P1`** as the strongest **peptide-essential** multi-behavior proof-of-concept (`-95.5%` forage / `-42.3%` escape / `-108.4%` liquid wave on exact peptide ablation). Next high-value options: (a) polish **`CHV2_s1`** toward `9/9` 2D chemotaxis, or (b) integrate 2D chemotaxis directly into the `88`-D peptide-essential `CORE_V2` worm (`P1_pep_s1` / `Q1b_from_P1`).
