@@ -20432,3 +20432,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - `pep_log_tau_s`: **`+0.314 / +0.243 / +0.084`** (3/3 same sign, slower peptide kinetics)
 - **Tooling fix:** `scripts/diagnose_h32_voltages.py` raised `AttributeError: peptide_source_index`; fixed to match `train_h32_biounify.py` (`mod_assets.n_peptide_pairs`, `mp.peptide._replace(raw_exc=..., raw_inh=..., log_tau_s=...)`, `peptide_unit_nS=p_unit`).
 - **Decision:** **Keep `P1_pep_s1` as primary Champion** (lower `loss=0.7610`, faster `forage=+0.1719`, quieter `stop=0.0035`, positive `forage2=+0.0121`, zero-shot liquid `wq=+0.6094`). **Add `P2_tight` (`p2_tight_seed1801.json`, `7/7`, fastest `CORE_V2` escape `-0.1298 BL/s`, `+3.4%` `LGC-55` ablation, `stop2=0.201`) to the `7/7` strict PASS ensemble — now `9` members strong.**
+
+### 2026-12-28 — PLANNED: H3.2 8-Hour Overnight Neuropeptide–GPCR Full-Sequence Bracketing (`h32-8h-pep-full`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Starting from our two `88`-D `CORE_V2` neuropeptide `7/7` champions (`P1_pep_s1` and `P2_tight`), can we simultaneously preserve `7/7` strict PASS, strong `RIM→LGC-55` tyramine (`ta_e >= 0.50`), clean live 24 s switching (`forage1 > +0.12`, `escape < -0.05`, `forage2 > 0`, quiet `stop1/stop2`), and zero-shot liquid swimming (`wq_liq >= +0.55`) while driving the replicated neuropeptide–GPCRs (`NPR-5`, `PDFR-1`, `FRPR-3`) further?
+- **Schedule (~8 h overnight on 2× A100, `STAGE1=13800`, `STAGE2=13800`):**
+  - GPU 0 (`Q1_from_P1` → `Q1b_from_P1`, `88`-D): from `P1_pep_s1`, `seq=35→45`, `ta_w=12@0.50`, `liquid_weight=25.0` (wave preservation only, no competing speed bonus), `sigma0=0.12→0.08`.
+  - GPU 1 (`Q2_from_P2` → `Q2b_from_P2`, `88`-D): from `P2_tight`, `seq=35→45`, `ta_w=15@0.50`, `include_liquid_loss=0`, `sigma0=0.14→0.09`.
+  - Stage 3: untruncated `validate_h32_biounify.py` + verified-fixed `diagnose_h32_voltages.py` + `peptide_shifts.txt`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_pep_full_mbslnx2.sh`
