@@ -20465,3 +20465,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **Grounded hub voltages (`Q1b` / `Q2b` stop, verified fixed cursor):** `ASEL -61.7 / -61.7 mV` (target `-61.7`), `ASER -56.7 / -56.7 mV` (target `-56.6`), `AVB -54.1 / -53.7 mV` (target `-57.0 ± 5.0`), `RIM` escape `-13.1 (r=0.68) / -12.8 mV (r=0.81)`.
 - **Honest caveats:** Live 24 s `escape` flattened near `~0.00 BL/s` across all 4 `Q` runs (vs `-0.093` in `V2_G0_gentle`, `-0.104` in `G1b`) and `forage2` near `~0.00 BL/s`; `LGC-55` ablation on `Q2/Q2b` is small (`+0.2/+0.3%` vs `+3.4%` in `P2_tight`, `+6.4%` in `W1b_s3`).
 - **Decision:** **Keep `P1_pep_s1` as primary Champion** (`loss=0.7610`, `wq_liq=+0.6094`, `forage2=+0.0121`) and add **`Q1b_from_P1`** (**new record quietest `7/7` stop: `0.0029 rad`**), **`Q2_from_P2`** (fastest `88`-D forage `+0.1788`), and **`Q2b_from_P2`** (highest `CORE_V2` `ta_e=0.763`, `stop1/stop2=0.125/0.175`) to the **12-member `7/7` strict PASS ensemble**.
+
+### 2026-12-29 — PLANNED: H3.2 8-Hour Causal Peptide Ablation + Pure `0 pA` 2D Chemotaxis on `CORE_V2` (`h32-8h-chemo-v2`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Stage 0 (~3 min):** Causal Beets/Ripoll-Sánchez 2023 neuropeptide–GPCR ablation (`scripts/ablate_h32_peptides.py`: intact `88`-D vs exact peptide-zeroed `74`-D) on `P1_pep_s1`, `Q1b_from_P1`, and `Q2b_from_P2`.
+- **Stage 1 (7 h 30 m/GPU):** First pure-biology `0 pA` 2D spatial benzaldehyde chemotaxis (`ria=True`, `awc=True`, `68` free params, zero state machines) on unified 9-class **`CORE_V2` (`CV2_G0b_s3`)**, warm-started from `C12-chemo-polish` (`7/9` strict PASS on `CORE-seed1`):
+  - GPU 0 (`CHV2_s1`, seed 2001): `sigma0=0.05`.
+  - GPU 1 (`CHV2_s2`, seed 2002): `sigma0=0.09`.
+- **Stage 2 (~15 min):** untruncated `validate_h31_chemotaxis_2d.py` (`LEFT`/`RIGHT`/`FLAT`, unseen 24 s `FAR_LEFT`/`FAR_RIGHT`, `zero_chemical`, `held_voltage`, `zero_ria`, `fine_dt_bilateral_ok`).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_chemo_v2_mbslnx2.sh`
