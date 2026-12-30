@@ -20523,3 +20523,20 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2 (~15 min): untruncated `validate_h31_chemotaxis_2d.py` on both checkpoints (matching `include_far_plumes` for exact `repro_diff`).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4p5h_chv2_polish_mbslnx2.sh`
+
+### 2026-12-29 — RESULT (Option A, Run 1): H3.2 4.5-Hour `CHV2_s1` Polish (`h32-4p5h-chv2-polish`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-4p5h-chv2-polish-20261229T214851Z-137250/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: fccda58603261f7d228eba94205524cd9be530d6`, `git_status: ?? pytest-gpu-fixed.log`, `chv2_polish_validation.err` 0 bytes, `restarts=0`, `CHV2_p1_tight` `gen 102` (`15,084.3 s`), `CHV2_p2_far` `gen 64` (`15,108.9 s`).
+
+| Run | Gate | `loss` (`repro_diff`) | `LEFT` (`x, y`, `ci`) | `RIGHT` (`x, y`, `ci`) | Bilateral sep | `FLAT` (`x, y`) | `FAR_L / FAR_R` (`y`, `ci_best`) | `dt_pos` (`fine L / R`) |
+|---|---|---:|---|---|---:|---|---|---|
+| **`CHV2_p1_tight`** | **`6/9`** | **`31.32`** (`0.544`) | **`+2.649, +0.526`** (`0.648`) | **`+3.180, -0.628`** (`0.629`) | **`1.153 mm`** | **`+3.497, +0.045`** | `+0.546 (0.559)` / `+0.014 (0.015)` | `0.416 mm` (`+0.494 / -0.212`) |
+| `CHV2_p2_far` | `4/9` | `71.90` (`2.212`) | `+2.606, +0.413` (`0.611`) | `+3.552, -0.311` (`0.475`) | `0.724 mm` | `+3.577, -0.097` | **`+0.419 (0.520)` / `-1.374 (0.470)`** | **`0.068 mm`** (`+0.347 / -0.288`) |
+
+- **`CHV2_p1_tight` wins (NEW `CORE_V2` 2D CHEMOTAXIS BEST, `6/9` strict PASS, `passed=1.0` in training):**
+  - `loss` dropped **`41.87 → 31.32` (-25.2%)**, `repro_diff` tightened **`2.801 → 0.544` (5.1×)**, **`left_approaches_peak` now PASS (`+0.526 mm`)**, **`right_approaches_peak` PASS (`-0.628 mm`)**, **NEW RECORD bilateral separation `1.153 mm`** (vs `1.010 mm` `CHV2_s1`, `0.861 mm` `C12`), **`FLAT` nearly dead-center (`+0.045 mm`)**, `zero_chemical=0.0082`, `held_voltage=0.0093`, `nocue_3_to_24s=0.0082`.
+  - **Causal `zero_ria_compartments`:** flips `LEFT` from **`+0.5255 → -0.2958 mm`** (`-0.8213 mm` collapse).
+  - *3 missed checks:* `repro_ok` (`0.544`), `unseen_far_bilateral` (`FAR_RIGHT` stalled `0.072 mm`, `SHARP_RIGHT` `0.042 mm`), `fine_dt_bilateral_ok` (`LEFT +0.494` PASS, `RIGHT -0.212` shy of `-0.40`).
+- **`CHV2_p2_far` proves `--include-far-plumes` works:** unlocked **`unseen_far_bilateral=true`** (`FAR_RIGHT` jumped from stalled `0.014` to **`-1.374 mm`, `ci_best=0.470`**) and tightened **`dt_pos_max_diff_mm` to `0.0683 mm` (6× tighter)**, at the cost of narrower nominal separation (`0.724 mm`).
+- **Decision:** **Promote `CHV2_p1_tight` (`chemotaxis_2d_seed2101.json`, `6/9`, `1.153 mm` sep)** as the new `CORE_V2` 2D spatial chemotaxis best. Proceed to **Option A, Run 2 (overnight):** merge 2D chemotaxis directly into the **`88`-D peptide-essential `CORE_V2` worm (`P1_pep_s1` / `Q1b_from_P1`)**.
