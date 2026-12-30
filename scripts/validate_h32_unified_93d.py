@@ -82,6 +82,7 @@ def validate_one(path: str) -> dict:
             zz, ast_agar, ast_liq, mod_ast, bath_worlds, chemo_worlds,
             src_x_mm=sx, src_y_mm=sy,
             chemo_weight=float(d["chemo_weight"]), liquid_weight=float(d["liquid_weight"]),
+            escape_weight=float(d.get("escape_weight", 1.0)),
             ta_min_weight=float(d["ta_min_weight"]), ta_target=float(d["ta_target"]),
             dt_s=dt_s, n_steps_bath=nb, n_steps_chemo=nc, brain_substeps=sub, stride=stride,
         )

@@ -326,6 +326,7 @@ def score_unified_93d_jax(
     src_y_mm: float = 1.6,
     chemo_weight: float = 1.0,
     liquid_weight: float = 20.0,
+    escape_weight: float = 1.0,
     ta_min_weight: float = 10.0,
     ta_target: float = 0.50,
     dt_s: float = 0.004,
@@ -363,21 +364,21 @@ def score_unified_93d_jax(
     err_e = jnp.clip(fwd_e + 0.20, 0.0, 0.5)
     bath_loss = (
         80.0 * jnp.square(jnp.maximum(err_f, err_e))
-        + 20.0 * (jnp.square(err_f) + jnp.square(err_e))
+        + 20.0 * (jnp.square(err_f) + escape_weight * jnp.square(err_e))
         + 25.0 * jnp.square(jnp.clip(0.55 - wq_f, 0.0, 1.5))
-        + 25.0 * jnp.square(jnp.clip(wq_e + 0.55, 0.0, 1.5))
+        + 25.0 * escape_weight * jnp.square(jnp.clip(wq_e + 0.55, 0.0, 1.5))
         + 30.0 * jnp.square(jnp.maximum(stop_rng - 0.025, 0.0))
         + 30.0 * jnp.square(jnp.maximum(blk_rng - 0.025, 0.0))
         + ta_min_weight * jnp.square(jnp.maximum(ta_target - ta_e_mean, 0.0))
         + liquid_weight * jnp.square(jnp.clip(0.55 - wq_liq, 0.0, 1.5))
-        + 500.0 * jnp.square(jnp.maximum(fwd_e + 0.12, 0.0))
+        + 500.0 * escape_weight * jnp.square(jnp.maximum(fwd_e + 0.12, 0.0))
         + 500.0 * jnp.square(jnp.maximum(0.12 - fwd_f, 0.0))
         + 500.0 * jnp.square(jnp.maximum(stop_rng - 0.04, 0.0))
         + 500.0 * jnp.square(jnp.maximum(blk_rng - 0.04, 0.0))
         + 200.0 * jnp.square(jnp.maximum(wq_e + 0.35, 0.0))
         + 200.0 * jnp.square(jnp.maximum(0.35 - wq_f, 0.0))
         - 8.0 * jnp.clip(fwd_f, 0.0, 0.30)
-        - 8.0 * jnp.clip(-fwd_e, 0.0, 0.30)
+        - 8.0 * escape_weight * jnp.clip(-fwd_e, 0.0, 0.30)
     )
 
     # 2D spatial benzaldehyde chemotaxis (LEFT, RIGHT, FLAT) on the SAME 93-D worm!
@@ -451,11 +452,13 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--core-fit", required=True)
-    ap.add_argument("--init-biounify", required=True, help="88-D H3.2 checkpoint (P1_pep_s1 or Q1b_from_P1)")
-    ap.add_argument("--init-chemo", required=True, help="68-D 2D chemotaxis checkpoint (CHV2_p1_tight) for z[63:68]")
+    ap.add_argument("--init-biounify", default=None, help="88-D H3.2 checkpoint (P1_pep_s1 or Q1b_from_P1)")
+    ap.add_argument("--init-chemo", default=None, help="68-D 2D chemotaxis checkpoint (CHV2_p1_tight) for z[63:68]")
+    ap.add_argument("--init-unified", default=None, help="Existing 93-D unified checkpoint (UNI_P1_s1 or UNI_Q1b_s2)")
     ap.add_argument("--out-json", required=True)
     ap.add_argument("--chemo-weight", type=float, default=1.0)
     ap.add_argument("--liquid-weight", type=float, default=20.0)
+    ap.add_argument("--escape-weight", type=float, default=1.0)
     ap.add_argument("--ta-min-weight", type=float, default=10.0)
     ap.add_argument("--ta-target", type=float, default=0.50)
     ap.add_argument("--src-x-mm", type=float, default=2.6)
@@ -475,13 +478,22 @@ def main() -> None:
     a = ap.parse_args()
 
     os.makedirs(os.path.dirname(os.path.abspath(a.out_json)), exist_ok=True)
-    d_bio = json.load(open(a.init_biounify))
-    d_ch = json.load(open(a.init_chemo))
-    z_bio = np.asarray(d_bio["z"], dtype=np.float64)
-    assert z_bio.shape[0] == 88, f"Expected 88-D biounify init, got {z_bio.shape[0]}"
-    z_ch = np.asarray(d_ch["candidates"][0]["z"], dtype=np.float64)
-    assert z_ch.shape[0] == 68, f"Expected 68-D chemotaxis init, got {z_ch.shape[0]}"
-    x0 = np.clip(np.concatenate([z_bio, z_ch[63:68]]), -3.45, 3.45)
+    if a.init_unified:
+        d_uni = json.load(open(a.init_unified))
+        z_uni = np.asarray(d_uni["z"], dtype=np.float64)
+        assert z_uni.shape[0] == 93, f"Expected 93-D unified init, got {z_uni.shape[0]}"
+        x0 = np.clip(z_uni, -3.45, 3.45)
+        init_desc = f"unified={os.path.basename(a.init_unified)}"
+    else:
+        assert a.init_biounify and a.init_chemo, "Provide either --init-unified or both --init-biounify and --init-chemo"
+        d_bio = json.load(open(a.init_biounify))
+        d_ch = json.load(open(a.init_chemo))
+        z_bio = np.asarray(d_bio["z"], dtype=np.float64)
+        assert z_bio.shape[0] == 88, f"Expected 88-D biounify init, got {z_bio.shape[0]}"
+        z_ch = np.asarray(d_ch["candidates"][0]["z"], dtype=np.float64)
+        assert z_ch.shape[0] == 68, f"Expected 68-D chemotaxis init, got {z_ch.shape[0]}"
+        x0 = np.clip(np.concatenate([z_bio, z_ch[63:68]]), -3.45, 3.45)
+        init_desc = f"bio={os.path.basename(a.init_biounify)} + steer={os.path.basename(a.init_chemo)}[63:68]"
     names = unified_param_names()
     assert len(names) == 93
 
@@ -497,8 +509,8 @@ def main() -> None:
 
     print(
         f"H3.2 Unified 93-D Biological Trainer (0 pA, 0 state machines) | dim=93 | "
-        f"bio={os.path.basename(a.init_biounify)} + steer={os.path.basename(a.init_chemo)}[63:68] | "
-        f"w_chemo={a.chemo_weight} w_liq={a.liquid_weight} w_ta={a.ta_min_weight}@{a.ta_target} | "
+        f"{init_desc} | "
+        f"w_chemo={a.chemo_weight} w_liq={a.liquid_weight} w_esc={a.escape_weight} w_ta={a.ta_min_weight}@{a.ta_target} | "
         f"seed={a.seed} popsize={a.popsize} sigma0={a.sigma0} train_s={a.train_seconds:.0f}",
         flush=True,
     )
@@ -510,6 +522,7 @@ def main() -> None:
                 z, assets_agar, assets_liq, mod_assets, bath_worlds, chemo_worlds,
                 src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
                 chemo_weight=a.chemo_weight, liquid_weight=a.liquid_weight,
+                escape_weight=a.escape_weight,
                 ta_min_weight=a.ta_min_weight, ta_target=a.ta_target,
                 dt_s=a.dt_s, n_steps_bath=a.n_steps_bath, n_steps_chemo=a.n_steps_chemo,
                 brain_substeps=a.brain_substeps, stride=a.stride,
@@ -570,6 +583,7 @@ def main() -> None:
                 "core_fit": a.core_fit,
                 "init_biounify": a.init_biounify,
                 "init_chemo": a.init_chemo,
+                "init_unified": a.init_unified,
                 "dim": 93,
                 "param_names": names,
                 "z": best_z,
@@ -577,6 +591,7 @@ def main() -> None:
                 "best_metrics": best_m,
                 "chemo_weight": a.chemo_weight,
                 "liquid_weight": a.liquid_weight,
+                "escape_weight": a.escape_weight,
                 "ta_min_weight": a.ta_min_weight,
                 "ta_target": a.ta_target,
                 "arena": {"src_x_mm": a.src_x_mm, "src_y_mm": a.src_y_mm, "peak_um": a.peak_um, "width_mm": a.width_mm},

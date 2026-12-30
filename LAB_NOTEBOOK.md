@@ -20574,3 +20574,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   2. `UNI_P1_s1` `repro_diff = 19.42` (training `FLAT y=-0.159` vs single-eval `FLAT y=-0.364`, amplifying the quadratic `flat_y` penalty); `dt_diff_fwd = 0.0624`.
   3. On `UNI_P1_s1` and `UNI_Q1b_s2`, ablating peptides alone no longer collapsed agar forage (`+0.139→+0.137`, `+0.136→+0.145`), though `UNI_P1_s1` still shows `ta_e +0.048` on peptide ablation.
 - **Decision:** **Keep `UNI_P1_s1` (`unified_93d_seed2201.json`) as our first unified `93`-D multi-behavior champion candidate** (`5/5` behavioral 2D chemotaxis + `2.594 mm` sep + forage + stop + reversing escape + `+9.7%` `LGC-55`). Next step: polish `UNI_P1_s1` to recover **escape `-0.12+ BL/s`**, **liquid wave `wq_liq ≥ +0.55`**, and tighter **`repro_diff`** / **`dt/2`**.
+
+### 2026-12-30 — PLANNED: H3.2 8-Hour Unified `93`-D Polish (`h32-8h-uni-polish`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Can we lift escape speed (`-0.048 / -0.071 → ≤ -0.12 BL/s`) and keep liquid wave (`wq_liq ≥ +0.45`) in **one single `93`-D pure-biology `CORE_V2` worm** while preserving **`UNI_P1_s1`'s `5/5` behavioral 2D chemotaxis (`2.594 mm` sep)**, silent stop/blocked, and `+9.7%` `LGC-55` tyramine?
+- **Schedule (~7 h 50 m on 2× A100, `TRAIN_SECONDS=26400`):**
+  - GPU 0 (`UNI_p1_from_P1`, seed 2301): `--init-unified UNI_P1_s1`, `w_chemo=0.5`, `w_liq=35.0`, **`w_esc=2.0`**, `sigma0=0.05`.
+  - GPU 1 (`UNI_p2_from_Q1b`, seed 2302): `--init-unified UNI_Q1b_s2`, `w_chemo=1.5`, `w_liq=25.0`, **`w_esc=2.0`**, `sigma0=0.07`.
+  - Stage 2 (~30 min): untruncated `validate_h32_unified_93d.py` (fixed `t ≥ 1.0 s` resting window, matched `escape_weight`).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_uni_polish_mbslnx2.sh`
