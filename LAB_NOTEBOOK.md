@@ -20540,3 +20540,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - *3 missed checks:* `repro_ok` (`0.544`), `unseen_far_bilateral` (`FAR_RIGHT` stalled `0.072 mm`, `SHARP_RIGHT` `0.042 mm`), `fine_dt_bilateral_ok` (`LEFT +0.494` PASS, `RIGHT -0.212` shy of `-0.40`).
 - **`CHV2_p2_far` proves `--include-far-plumes` works:** unlocked **`unseen_far_bilateral=true`** (`FAR_RIGHT` jumped from stalled `0.014` to **`-1.374 mm`, `ci_best=0.470`**) and tightened **`dt_pos_max_diff_mm` to `0.0683 mm` (6× tighter)**, at the cost of narrower nominal separation (`0.724 mm`).
 - **Decision:** **Promote `CHV2_p1_tight` (`chemotaxis_2d_seed2101.json`, `6/9`, `1.153 mm` sep)** as the new `CORE_V2` 2D spatial chemotaxis best. Proceed to **Option A, Run 2 (overnight):** merge 2D chemotaxis directly into the **`88`-D peptide-essential `CORE_V2` worm (`P1_pep_s1` / `Q1b_from_P1`)**.
+
+### 2026-12-29 — PLANNED (Option A, Run 2): H3.2 10-Hour Unified `93`-D Biological Worm (`h32-10h-unified-93d`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Question:** Can **ONE static `93`-D biological parameter vector** on unified 9-class **`CORE_V2` (`CV2_G0b_s3`)** (`67` circuit + `3` `RIM→LGC-55` tyramine + `14` Beets/Ripoll-Sánchez 2023 neuropeptide–GPCRs + `4` pathway release thresholds + `5` `AWC`/`RIA` dendritic compartment steering params; all floating, zero frozen, zero state machines, `0 pA` injected) simultaneously pass **H3.2 `7/7` agar** (forage, escape, stop, blocked, dt/2, liquid wave) **AND 2D spatial benzaldehyde chemotaxis** (`LEFT`, `RIGHT`, `FLAT`, `FAR_LEFT`/`FAR_RIGHT`, `zero_chem`, `held_V`, `zero_RIA`)?
+- **Parents:** `z[:88]` verbatim from `P1_pep_s1` (GPU 0) or `Q1b_from_P1` (GPU 1) + `z[88:93]` verbatim from `CHV2_p1_tight` (`z[63:68]`, `1.153 mm` record sep).
+- **Schedule (~10 h overnight on 2× A100, `TRAIN_SECONDS=34200`):**
+  - GPU 0 (`UNI_P1_s1`, seed 2201): `P1_pep_s1` + `CHV2_p1_tight`, `w_chemo=1.0`, `w_liq=20.0`, `w_ta=10@0.50`, `sigma0=0.08`.
+  - GPU 1 (`UNI_Q1b_s2`, seed 2202): `Q1b_from_P1` + `CHV2_p1_tight`, `w_chemo=1.5`, `w_liq=20.0`, `w_ta=10@0.50`, `sigma0=0.10`.
+  - Stage 2 (~30 min): untruncated `validate_h32_unified_93d.py` (`7/7` agar/liquid + `7/7` 2D chemotaxis + causal peptide & tyramine ablations).
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_10h_unified_mbslnx2.sh`
