@@ -20552,3 +20552,25 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2 (~30 min): untruncated `validate_h32_unified_93d.py` (`7/7` agar/liquid + `7/7` 2D chemotaxis + causal peptide & tyramine ablations).
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_10h_unified_mbslnx2.sh`
+
+### 2026-12-30 — RESULT (Option A, Run 2 — MAJOR MILESTONE): H3.2 10-Hour Unified `93`-D Biological Worm (`h32-10h-unified-93d`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-10h-unified-93d-20261230T031142Z-152078/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 555790dc7f7c0a15bcd36944a20b1e72c1bad759`, `git_status: ?? pytest-gpu-fixed.log`, `unified_93d_validation.err` 0 bytes, `restarts=0`, both finished **`gen 112`** (`34,413–34,448 s`).
+
+| Run | `7/7` agar/liq | `7/7` chemo | Forage (`fwd, wq`) | Escape (`fwd, wq, ta`) | Stop / Blk | Liquid (`wq, fwd`) | `LEFT` (`y, ci`) | `RIGHT` (`y, ci`) | **Sep** | `FAR_L / FAR_R` (`ci_best`) |
+|---|---|---|---:|---:|---:|---:|---|---|---:|---|
+| **`UNI_P1_s1`** | `3/7` | **`5/7` (5/5 behavioral!)** | **`+0.139`, `+0.689`** | `-0.048`, `-0.439`, `0.690` | `0.011 rad` | `0.006`, `0.000` | **`+2.032` (`0.741`)** | **`-0.562` (`0.453`)** | **`2.594 mm`!** | **`0.869 / 0.487`** |
+| `UNI_Q1b_s2` | **`5/7`** | `4/7` | **`+0.136`, `+0.634`** | `-0.071`, `-0.351`, `0.601` | **`0.0020 rad`!** | **`+0.671`, `+0.0021`** | `+1.299` (`0.781`) | `-0.371` (`-0.255`) | `1.670 mm` | `0.924 / 0.002` |
+
+- **`UNI_P1_s1` breakthroughs (FIRST single pure-biology `93`-D worm doing forage + reversing escape + stop + 2D chemotaxis, `0 pA`, zero state machines):**
+  - **ALL 5/5 behavioral 2D chemotaxis gates PASSED:** `LEFT` **`+2.032 mm` (`ci=0.741`)**, `RIGHT` **`-0.562 mm` (`ci=0.453`)**, **NEW ALL-TIME RECORD `2.594 mm` bilateral separation** (2.25× `CHV2_p1_tight`'s `1.153 mm`!), `FLAT +1.650, -0.364 mm`, **`unseen_far_ok=true`** (`FAR_LEFT ci_best=0.869`, `FAR_RIGHT ci_best=0.487`).
+  - **Causal `zero_ria_compartments`:** collapses `LEFT` from **`+2.0321 → -0.0195 mm`** (**`-2.0516 mm` collapse**, `ci_end: 0.7406 → 0.2222`).
+  - **Strongest `RIM→LGC-55` tyramine ablation on `CORE_V2`:** `zero_tyramine` drops escape wave `wq` from **`-0.4385 → -0.3959` (`+9.7%` loss)**.
+- **`UNI_Q1b_s2` breakthroughs:** **new record quietest stop (`0.0020 rad`)**, kept **liquid swimming wave (`wq_liq = +0.6707`, `fwd_liq = +0.0021 BL/s`)**, and `dt_half_ok=true` (`0.0158 BL/s`), with `FAR_LEFT ci_best=0.924`.
+- **Validator bug caught & fixed:** `_chemo_summary` computed `max(abs(angles))` from `t=0` (catching the initial pose `0.05*sin(...)`), falsely failing `HELD_V` (`0.0475 rad`, despite `end_x=0.0, end_y=0.0`) and `ZERO` (`0.0559 / 0.0475 rad`). Fixed to measure settled `t ≥ 1.0 s`.
+- **Honest caveats:**
+  1. `UNI_P1_s1` escape speed dipped to `-0.0481 BL/s` (reversing wave `-0.439`, needs `-0.12` for `7/7`), and liquid wave dropped (`wq_liq = 0.006`).
+  2. `UNI_P1_s1` `repro_diff = 19.42` (training `FLAT y=-0.159` vs single-eval `FLAT y=-0.364`, amplifying the quadratic `flat_y` penalty); `dt_diff_fwd = 0.0624`.
+  3. On `UNI_P1_s1` and `UNI_Q1b_s2`, ablating peptides alone no longer collapsed agar forage (`+0.139→+0.137`, `+0.136→+0.145`), though `UNI_P1_s1` still shows `ta_e +0.048` on peptide ablation.
+- **Decision:** **Keep `UNI_P1_s1` (`unified_93d_seed2201.json`) as our first unified `93`-D multi-behavior champion candidate** (`5/5` behavioral 2D chemotaxis + `2.594 mm` sep + forage + stop + reversing escape + `+9.7%` `LGC-55`). Next step: polish `UNI_P1_s1` to recover **escape `-0.12+ BL/s`**, **liquid wave `wq_liq ≥ +0.55`**, and tighter **`repro_diff`** / **`dt/2`**.

@@ -32,14 +32,16 @@ from train_h32_biounify import make_train_worlds
 from train_h32_unified_93d import rollout_h32_unified, score_unified_93d_jax
 
 
-def _chemo_summary(r, src_x_mm: float | None, src_y_mm: float | None) -> dict:
+def _chemo_summary(r, src_x_mm: float | None, src_y_mm: float | None, sample_dt: float = 0.02) -> dict:
     pm = np.asarray(r["pos"]) * 1e3
     hh = np.asarray(r["head"])
+    ang = np.asarray(r["angles"])
+    i_settle = min(int(round(1.0 / sample_dt)), max(ang.shape[0] - 1, 0))
     out = {
         "end_x_mm": round(float(pm[-1, 0]), 4),
         "end_y_mm": round(float(pm[-1, 1]), 4),
         "d_heading_rad": round(float(hh[-1] - hh[0]), 4),
-        "max_rng": round(float(np.max(np.abs(np.asarray(r["angles"])))), 4),
+        "max_rng": round(float(np.max(np.abs(ang[i_settle:]))), 4),
     }
     if src_x_mm is not None and src_y_mm is not None:
         tgt = np.array([src_x_mm, src_y_mm], dtype=np.float64)
