@@ -20604,3 +20604,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **`UNI_p2_from_Q1b` bonus:** **all-time record `CORE_V2` liquid swimming (`wq_liq = +0.8184`, `fwd_liq = +0.0042 BL/s`)**, `stop = 0.0035 rad`.
 - **Honest remaining gaps on `UNI_p1_from_P1`:** escape `-0.0877` (needs `-0.12`, just `0.032 BL/s` away), liquid wave `+0.4461` (just `0.0039` shy of `0.45`), `dt_diff_fwd = 0.0284` (`0.0084` shy of `0.020`), `repro_diff = 0.201`, and `no_tyramine` Δ on `escape_wq` is tiny here (`-0.4281 → -0.4289`).
 - **Decision:** **PROMOTE `UNI_p1_from_P1` (`unified_93d_seed2301.json`) as our NEW PRIMARY UNIFIED `93`-D PURE-BIOLOGY CHAMPION** — first single worm hitting **`7/7` 2D chemotaxis** (`2.953 mm` sep, `ci=0.892/0.635`) + **`+0.193 BL/s` forage** + **`0.0026 rad` stop** + **`-0.088 BL/s` reversing escape** + **`+0.446` peptide-essential liquid wave**! Next short polish (~4–6 h) from `UNI_p1_from_P1` should easily push it to **`14/14` (full `7/7` agar/liquid + full `7/7` 2D chemotaxis)**.
+
+### 2026-12-30 — PLANNED: H3.2 4-Hour Unified `93`-D Final Polish Toward `14/14` (`h32-4h-uni-final`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `UNI_p1_from_P1` (`unified_93d_seed2301.json`, `7/7` chemo, `2.953 mm` sep, `forage=+0.193`, `stop=0.0026`, `escape=-0.0877`, `wq_liq=+0.4461`).
+- **Question:** Close the tiny remaining gaps (`escape -0.0877 → ≤-0.12`, `wq_liq +0.4461 → ≥0.45`, `dt_diff_fwd 0.0284 → ≤0.020`, `repro_diff`) without sacrificing `UNI_p1_from_P1`'s `7/7` 2D chemotaxis or peptide-essential liquid wave.
+- **Schedule (~3 h 55 m on 2× A100, `TRAIN_SECONDS=12600`):**
+  - GPU 0 (`UNI_f1_tight`, seed 2401): `w_chemo=0.5`, `w_liq=40.0`, `w_esc=3.0`, `w_ta=10@0.50`, `sigma0=0.03`.
+  - GPU 1 (`UNI_f2_esc`, seed 2402): `w_chemo=0.4`, `w_liq=45.0`, `w_esc=4.0`, `w_ta=12@0.50`, `sigma0=0.045`.
+  - Stage 2 (~25 min): untruncated `validate_h32_unified_93d.py` on both checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_uni_final_mbslnx2.sh`
