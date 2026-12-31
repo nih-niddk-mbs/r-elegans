@@ -20667,3 +20667,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Only 2 microscopic misses left to `14/14`:** **`dt_diff_fwd = 0.0206`** (literally **`0.0006 BL/s`** shy of `0.020`!) and **`escape = -0.1082`** (**`0.0118 BL/s`** shy of `-0.12`).
 - **`UNI_g1_from_f1` bonus:** **all-time record quietest stop (`0.0016 rad`)**, fastest unified escape (**`-0.1172 BL/s`**, `0.0028` shy of `-0.12`!), and **-96.5% liquid wave collapse** without peptides (`+0.4514 → +0.0156`).
 - **Decision:** **PROMOTE `UNI_g2_from_f2` (`unified_93d_seed2502.json`, `12/14`, `repro_diff=0.0010`, `FLAT -8.8 μm`, `sep=3.164 mm`, `liq=+0.535`, `-93.7%` peptide ablation)** as primary unified `93`-D champion. Keep `UNI_g1_from_f1` (`stop=0.0016 rad`, `escape=-0.1172 BL/s`). A short ~2–4 h polish from `UNI_g2_from_f2` should land **`14/14`**.
+
+### 2026-12-31 — PLANNED: H3.2 4-Hour Unified `93`-D Finisher to `14/14` (`h32-4h-uni-14of14`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parent:** `UNI_g2_from_f2` (`unified_93d_seed2502.json`, `12/14`, `dt_diff=0.0206`, `esc=-0.1082`, `liq=+0.535`, `repro_diff=0.0010`, `sep=3.164 mm`, `FLAT -8.8 μm`).
+- **Question:** Close the final 2 microscopic misses (`dt_diff 0.0206→≤0.020` and `esc -0.1082→≤-0.12`) while preserving all `12/14` passing checks and causal peptide/RIA dependence.
+- **Schedule (~3 h 55 m on 2× A100, `TRAIN_SECONDS=12600`):**
+  - GPU 0 (`UNI_h1_tight`, seed 2601): `w_esc=6.0`, `w_liq=40.0`, `w_chemo=0.4`, `w_ta=10@0.50`, `sigma0=0.018`.
+  - GPU 1 (`UNI_h2_esc`, seed 2602): `w_esc=8.0`, `w_liq=40.0`, `w_chemo=0.4`, `w_ta=10@0.50`, `sigma0=0.028`.
+  - Stage 2 (~25 min): untruncated `validate_h32_unified_93d.py` on both checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_uni_14of14_mbslnx2.sh`
