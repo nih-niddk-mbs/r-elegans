@@ -20668,14 +20668,23 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **`UNI_g1_from_f1` bonus:** **all-time record quietest stop (`0.0016 rad`)**, fastest unified escape (**`-0.1172 BL/s`**, `0.0028` shy of `-0.12`!), and **-96.5% liquid wave collapse** without peptides (`+0.4514 → +0.0156`).
 - **Decision:** **PROMOTE `UNI_g2_from_f2` (`unified_93d_seed2502.json`, `12/14`, `repro_diff=0.0010`, `FLAT -8.8 μm`, `sep=3.164 mm`, `liq=+0.535`, `-93.7%` peptide ablation)** as primary unified `93`-D champion. Keep `UNI_g1_from_f1` (`stop=0.0016 rad`, `escape=-0.1172 BL/s`). A short ~2–4 h polish from `UNI_g2_from_f2` should land **`14/14`**.
 
-### 2026-12-31 — PLANNED: H3.2 4-Hour Unified `93`-D Finisher to `14/14` (`h32-4h-uni-14of14`)
+### 2026-12-31 — RESULT (NEW UNIFIED CHAMPION — `12/14`, **`repro_diff = 0.0`**, **`FLAT = 3.7 μm`**!): H3.2 4-Hour Unified `93`-D Finisher (`h32-4h-uni-14of14`, `mbslnx2.niddk.nih.gov`)
 
-- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
-- **Parent:** `UNI_g2_from_f2` (`unified_93d_seed2502.json`, `12/14`, `dt_diff=0.0206`, `esc=-0.1082`, `liq=+0.535`, `repro_diff=0.0010`, `sep=3.164 mm`, `FLAT -8.8 μm`).
-- **Question:** Close the final 2 microscopic misses (`dt_diff 0.0206→≤0.020` and `esc -0.1082→≤-0.12`) while preserving all `12/14` passing checks and causal peptide/RIA dependence.
-- **Schedule (~3 h 55 m on 2× A100, `TRAIN_SECONDS=12600`):**
-  - GPU 0 (`UNI_h1_tight`, seed 2601): `w_esc=6.0`, `w_liq=40.0`, `w_chemo=0.4`, `w_ta=10@0.50`, `sigma0=0.018`.
-  - GPU 1 (`UNI_h2_esc`, seed 2602): `w_esc=8.0`, `w_liq=40.0`, `w_chemo=0.4`, `w_ta=10@0.50`, `sigma0=0.028`.
-  - Stage 2 (~25 min): untruncated `validate_h32_unified_93d.py` on both checkpoints.
-- **Exact launcher command:**
-  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_uni_14of14_mbslnx2.sh`
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-4h-uni-14of14-20261231T125626Z-312710/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 04b090586dcb9a885901dcf6c57a050fbeebbc13`, `git_status: ?? pytest-gpu-fixed.log`, `uni_4h_14of14_validation.err` 0 bytes, `restarts=0`, both finished **`gen 41`** (`12,825–12,837 s`).
+
+| Run | **Total** | **2D Chemo** | Agar/Liq | Forage | **Escape (`fwd, wq`)** | Stop | **Liquid (`wq`)** | **Sep** | `FLAT y` | **`dt_diff` / `repro`** |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **`UNI_h2_esc`** | **`12/14`!** | **`7/7`!** | **`5/7`!** | `+0.184` | `-0.1121, -0.476` | `0.0028` | **`+0.6264`!** | **`3.345 mm`** | **`+0.0037 mm`!** | `0.0275 /`**` 0.0`!** |
+| **`UNI_h1_tight`** | `11/14` | **`7/7`!** | `4/7` | `+0.188` | **`-0.1159`**, `-0.474` | **`0.0024`** | `+0.4912` | **`3.350 mm`** | `+0.0412 mm` | **`0.0209`**` / 0.036` |
+
+- **`UNI_h2_esc` (`unified_93d_seed2602.json`) — NEW PRIMARY UNIFIED `93`-D CHAMPION (`12/14`, `repro_diff = 0.0` EXACT, `0 pA`, zero state machines):**
+  - ALL `7/7` 2D spatial benzaldehyde chemotaxis (`LEFT +2.174 / 0.727`, `RIGHT -1.172 / 0.690`, **`sep=3.345 mm`**, **`FLAT +0.0037 mm` = `3.7 μm`!!**, `FAR_L=0.775`, `FAR_R=0.683`, `ZERO=0.0029`, `HELD_V=0.0075`) **+** `5/7` agar/liquid (`repro_diff=0.0`, `forage +0.184`, `stop/blk 0.0028`, **`liquid +0.6264`**).
+  - **Causal neuropeptide ablation:** liquid wave collapses **`+0.6264 → +0.0754` (-88.0%)**, `ta_e +0.0288`.
+  - **2 tiny misses left:** `escape=-0.1121` (`0.0079` shy of `-0.12`), `dt_diff=0.0275`.
+  - *Honest caveat:* `zero_ria_compartments` only modestly reduces `UNI_h2_esc` `LEFT` (`+2.174 → +1.747 mm`), unlike `UNI_h1_tight` (`+2.187 → +0.208 mm`).
+- **`UNI_h1_tight` (`unified_93d_seed2601.json`) — STRONGEST COMBINED CAUSAL SIBLING (`11/14`):**
+  - Fastest escape (**`-0.1159 BL/s`**, `0.0041` shy of `-0.12`), tightest `dt_diff` (**`0.0209`**, `0.0009` shy of `0.020`), **`sep=3.350 mm`**.
+  - **Triple causal proof:** `zero_RIA` collapses `LEFT` **`+2.187 → +0.208 mm` (-90.5% lateral, `ci: 0.676 → 0.245`)**, AND peptide ablation collapses **liquid `-75.6%`** (`+0.491 → +0.120`) + **escape `-29.5%`** (`-0.116 → -0.082`).
+- **Ensemble milestone:** We now have **7 distinct `7/7`-chemo pure-biology `93`-D unified worms** (`UNI_p1_from_P1`, `UNI_f1_tight`, `UNI_f2_esc`, `UNI_g1_from_f1`, `UNI_g2_from_f2`, `UNI_h1_tight`, `UNI_h2_esc`), all `3.1–3.4 mm` bilateral separation.
+- **Decision:** **PROMOTE `UNI_h2_esc` (`12/14`, `repro_diff=0.0`, `FLAT 3.7 μm`, `liq=+0.6264`, `sep=3.345 mm`) as primary unified `93`-D champion**; retain **`UNI_h1_tight`** as primary causal-ablation sibling (`-90.5%` `RIA`, `-75.6%` peptide liquid, `-29.5%` peptide escape, `esc=-0.1159`, `dt=0.0209`).
