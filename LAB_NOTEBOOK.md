@@ -20637,3 +20637,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
 - **`UNI_f2_esc` bonus:** **ALL-TIME RECORD `3.427 mm` bilateral separation**, **`+0.2016 BL/s` forage**, **`-0.0987 BL/s` escape**.
 - **Only 3 hair-breadth misses left to `14/14` on `UNI_f1_tight`:** `dt_diff_fwd = 0.0225` (`0.0025` shy of `0.020`), `escape = -0.0972` (`0.0228` shy of `-0.12`), and `repro_diff = 0.128` (needs `< 0.01`). Note: `no_tyramine` Δ on `escape_wq` remains small here (`-0.4460 → -0.4439`).
 - **Decision:** **PROMOTE `UNI_f1_tight` (`unified_93d_seed2401.json`, `11/14`, `7/7` 2D chemo, `liquid_wave_ok=true`, `3.326 mm` sep, `FAR_LEFT ci=0.9865`, peptide-essential escape + liquid) as our NEW PRIMARY UNIFIED `93`-D CHAMPION.** Keep `UNI_f2_esc` (`3.427 mm` sep, `+0.202` forage, `-0.099` escape).
+
+### 2026-12-30 — PLANNED: H3.2 8-Hour Unified `93`-D Push to `14/14` (`h32-8h-uni-14of14`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parents:** `UNI_f1_tight` (`11/14`, `esc=-0.0972`, `liq=+0.481`, `dt=0.0225`, `sep=3.326 mm`) and `UNI_f2_esc` (`10/14`, `esc=-0.0987`, `liq=+0.414`, `dt=0.0224`, `sep=3.427 mm`).
+- **Question:** Close the final 3 hair-breadth misses (`escape -0.097→≤-0.12`, `dt_diff_fwd 0.0225→≤0.020`, `repro_diff`) while preserving `7/7` 2D chemotaxis, `liquid_wave_ok=true`, and causal neuropeptide/RIA dependence.
+- **Schedule (~7 h 45 m on 2× A100, `TRAIN_SECONDS=26400`):**
+  - GPU 0 (`UNI_g1_from_f1`, seed 2501): from `UNI_f1_tight`, `w_esc=5.0`, `w_liq=40.0`, `w_chemo=0.4`, `w_ta=10@0.50`, `sigma0=0.03`.
+  - GPU 1 (`UNI_g2_from_f2`, seed 2502): from `UNI_f2_esc`, `w_esc=5.0`, `w_liq=50.0`, `w_chemo=0.4`, `w_ta=12@0.50`, `sigma0=0.035`.
+  - Stage 2 (~25 min): untruncated `validate_h32_unified_93d.py` on both checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_uni_14of14_mbslnx2.sh`
