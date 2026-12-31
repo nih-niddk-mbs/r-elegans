@@ -327,6 +327,8 @@ def score_unified_93d_jax(
     chemo_weight: float = 1.0,
     liquid_weight: float = 20.0,
     escape_weight: float = 1.0,
+    include_seq_loss: bool = False,
+    seq_weight: float = 30.0,
     ta_min_weight: float = 10.0,
     ta_target: float = 0.50,
     dt_s: float = 0.004,
@@ -408,8 +410,41 @@ def score_unified_93d_jax(
         + 10.0 * jnp.square(jnp.maximum(0.0, 1.5 - flat_x) / 0.5)
     )
 
+    # Optional live 24 s H1.2 washout/switching loss to break RIM hysteresis latch (stop1, stop2, escape, forage2)
+    s1_rng = jnp.asarray(0.0, dtype=jnp.float64)
+    s2_rng = jnp.asarray(0.0, dtype=jnp.float64)
+    esc_sq = jnp.asarray(0.0, dtype=jnp.float64)
+    f2_sq = jnp.asarray(0.0, dtype=jnp.float64)
+    seq_pen = jnp.asarray(0.0, dtype=jnp.float64)
+    if include_seq_loss:
+        w_seq = ChemicalBathSchedule(
+            times_s=jnp.asarray([0.0, 2.0, 6.0, 9.0, 14.0, 17.0], dtype=jnp.float64),
+            concentration_um=jnp.asarray([
+                [0.0, 0.0, 50000.0],
+                [5.0, 0.0, 50000.0],
+                [0.0, 0.0, 50000.0],
+                [0.0, 0.0, 250000.0],
+                [0.0, 0.0, 50000.0],
+                [5.0, 0.0, 50000.0],
+            ], dtype=jnp.float64),
+        )
+        r_sq = rollout_h32_unified(z_full, assets_agar, mod_assets, w_seq, n_steps=int(round(24.0 / dt_s)), **rk)
+        ix = lambda s: min(int(round(s / sample_dt)), r_sq["angles"].shape[0] - 1)
+        s1_rng = jnp.max(jnp.abs(r_sq["angles"][ix(7.0) : ix(9.0)]))
+        s2_rng = jnp.max(jnp.abs(r_sq["angles"][ix(15.0) : ix(17.0)]))
+        me_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(10.0), ix(14.0), sample_dt)
+        mf2_sq = window_bio_agar_metrics(r_sq["angles"], r_sq["pos"], r_sq["head"], r_sq["cord_v"], r_sq["head_v"], r_sq["dv_cmd"], ix(19.0), ix(24.0), sample_dt)
+        esc_sq = me_sq["fwd_bl_s"]
+        f2_sq = mf2_sq["fwd_bl_s"]
+        seq_pen = (
+            seq_weight * jnp.square(jnp.maximum(s1_rng - 0.04, 0.0))
+            + seq_weight * jnp.square(jnp.maximum(s2_rng - 0.04, 0.0))
+            + (0.75 * seq_weight) * jnp.square(jnp.clip(esc_sq + 0.12, 0.0, 0.5))
+            + (0.75 * seq_weight) * jnp.square(jnp.clip(0.12 - f2_sq, 0.0, 0.5))
+        )
+
     prior_pen = 0.05 * jnp.mean(jnp.square(z_full))
-    total = bath_loss + chemo_weight * chemo_loss + prior_pen
+    total = bath_loss + chemo_weight * chemo_loss + seq_pen + prior_pen
     finite_ok = jnp.isfinite(total) & jnp.all(jnp.isfinite(pm_l)) & jnp.all(jnp.isfinite(pm_r))
     total = jnp.where(finite_ok, total, 1e5)
 
@@ -443,6 +478,10 @@ def score_unified_93d_jax(
         "lat_sep_mm": lat_sep,
         "flat_x_mm": flat_x,
         "flat_y_mm": flat_y,
+        "s1_rng": s1_rng,
+        "s2_rng": s2_rng,
+        "esc_sq": esc_sq,
+        "f2_sq": f2_sq,
     }
     return total, metrics
 
@@ -459,6 +498,8 @@ def main() -> None:
     ap.add_argument("--chemo-weight", type=float, default=1.0)
     ap.add_argument("--liquid-weight", type=float, default=20.0)
     ap.add_argument("--escape-weight", type=float, default=1.0)
+    ap.add_argument("--include-seq-loss", type=int, default=0)
+    ap.add_argument("--seq-weight", type=float, default=30.0)
     ap.add_argument("--ta-min-weight", type=float, default=10.0)
     ap.add_argument("--ta-target", type=float, default=0.50)
     ap.add_argument("--src-x-mm", type=float, default=2.6)
@@ -510,7 +551,7 @@ def main() -> None:
     print(
         f"H3.2 Unified 93-D Biological Trainer (0 pA, 0 state machines) | dim=93 | "
         f"{init_desc} | "
-        f"w_chemo={a.chemo_weight} w_liq={a.liquid_weight} w_esc={a.escape_weight} w_ta={a.ta_min_weight}@{a.ta_target} | "
+        f"w_chemo={a.chemo_weight} w_liq={a.liquid_weight} w_esc={a.escape_weight} seq={bool(a.include_seq_loss)}(w={a.seq_weight}) w_ta={a.ta_min_weight}@{a.ta_target} | "
         f"seed={a.seed} popsize={a.popsize} sigma0={a.sigma0} train_s={a.train_seconds:.0f}",
         flush=True,
     )
@@ -523,6 +564,7 @@ def main() -> None:
                 src_x_mm=a.src_x_mm, src_y_mm=a.src_y_mm,
                 chemo_weight=a.chemo_weight, liquid_weight=a.liquid_weight,
                 escape_weight=a.escape_weight,
+                include_seq_loss=bool(a.include_seq_loss), seq_weight=a.seq_weight,
                 ta_min_weight=a.ta_min_weight, ta_target=a.ta_target,
                 dt_s=a.dt_s, n_steps_bath=a.n_steps_bath, n_steps_chemo=a.n_steps_chemo,
                 brain_substeps=a.brain_substeps, stride=a.stride,
@@ -535,7 +577,7 @@ def main() -> None:
     jax.block_until_ready(l0_b)
     disp_keys = (
         "loss", "p7", "p_ch", "fwd_f", "fwd_e", "stop_rng", "ta_e", "wq_liq",
-        "ci_L", "ci_R", "lat_L_mm", "lat_R_mm", "lat_sep_mm", "flat_x_mm", "flat_y_mm",
+        "ci_L", "ci_R", "lat_sep_mm", "flat_y_mm", "s1_rng", "s2_rng", "esc_sq", "f2_sq",
     )
     m0 = {k: float(np.asarray(m0_b[k])[0]) for k in m0_b}
     print(f"JIT compiled in {time.time() - t0:.1f}s | init baseline: { {k: round(m0[k], 4) for k in disp_keys} }", flush=True)
@@ -592,6 +634,8 @@ def main() -> None:
                 "chemo_weight": a.chemo_weight,
                 "liquid_weight": a.liquid_weight,
                 "escape_weight": a.escape_weight,
+                "include_seq_loss": bool(a.include_seq_loss),
+                "seq_weight": a.seq_weight,
                 "ta_min_weight": a.ta_min_weight,
                 "ta_target": a.ta_target,
                 "arena": {"src_x_mm": a.src_x_mm, "src_y_mm": a.src_y_mm, "peak_um": a.peak_um, "width_mm": a.width_mm},

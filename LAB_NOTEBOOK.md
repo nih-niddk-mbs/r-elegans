@@ -20704,3 +20704,15 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   3. **Causal peptide ablation on live switching (`UNI_h1_tight`):** removing peptides collapses live `escape` wave coherence **`-63.7%`** (`wq: -0.3651 → -0.1325`) and slows `forage1` (`+0.162 → +0.133`).
 - **Exact remaining gap (why running Option 1 first paid off!):** `train_h32_unified_93d.py` did not include `include_seq_loss` (salt/odor washout inside training). Consequently, both worms latch **forward during `stop1`** and stay latched **in `escape` reverse through `stop2` and `forage2`** (`RIM` stuck at `-13 mV`, `ta` stuck at `0.53–0.56` after salt washout at `t=14 s`).
 - **Decision / Next step:** Add opt-in **`--include-seq-loss`** (live 24 s `stop1`/`stop2`/`escape`/`forage2` washout penalty) to `scripts/train_h32_unified_93d.py` and run an overnight polish from `UNI_h2_esc` / `UNI_h1_tight` to break the `RIM` hysteresis latch while keeping `7/7` 2D chemotaxis + liquid wave + forage/escape/stop.
+
+### 2026-12-31 — PLANNED: H3.2 10-Hour Unified `93`-D Live-Switching Run (`h32-10h-uni-seq`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Parents:** `UNI_h2_esc` (`12/14`, `repro=0.0`, `FLAT 3.7 μm`, `liq=+0.626`) and `UNI_h1_tight` (`11/14`, `-90.5%` `RIA`, `-75.6%` peptide liquid, `-63.7%` live peptide escape, `esc=-0.116`, `dt=0.0209`).
+- **Question:** Adding opt-in **`--include-seq-loss`** (`stop1`, `stop2`, `escape`, `forage2` live 24 s washout sequence) directly to `train_h32_unified_93d.py`, can a single pure-biology `93`-D worm break the `RIM` hysteresis latch (`stop1/stop2 ≤ 0.04 rad`, `forage2 ≥ +0.12 BL/s`) while keeping `7/7` 2D chemotaxis, liquid wave, and `14/14` targets?
+- **Schedule (~9 h 55 m on 2× A100, `TRAIN_SECONDS=33600`):**
+  - GPU 0 (`UNI_seq_h2`, seed 2701): from `UNI_h2_esc`, `seq_w=25.0`, `w_esc=5.0`, `w_liq=35.0`, `w_chemo=0.4`, `sigma0=0.06`.
+  - GPU 1 (`UNI_seq_h1`, seed 2702): from `UNI_h1_tight`, `seq_w=35.0`, `w_esc=5.0`, `w_liq=35.0`, `w_chemo=0.4`, `sigma0=0.07`.
+  - Stage 2 (~35 min): untruncated `validate_h32_unified_93d.py` + `audit_h32_unified_seq24s.py` on both checkpoints.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_10h_uni_seq_mbslnx2.sh`
