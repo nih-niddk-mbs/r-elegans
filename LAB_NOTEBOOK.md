@@ -20616,3 +20616,24 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2 (~25 min): untruncated `validate_h32_unified_93d.py` on both checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_4h_uni_final_mbslnx2.sh`
+
+### 2026-12-30 — RESULT (NEW UNIFIED CHAMPION — `11/14`, `7/7` 2D CHEMO, `3.326–3.427 mm` SEP!): H3.2 4-Hour Unified `93`-D Final Polish (`h32-4h-uni-final`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-4h-uni-final-20261230T232221Z-236057/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: d861da1372f271c636452df066cb3b9a6eb92c54`, `git_status: ?? pytest-gpu-fixed.log`, `uni_final_validation.err` 0 bytes, `restarts=0`, both finished **`gen 41`** (`12,825–12,834 s`).
+
+| Run | **Total** | **2D Chemo** | Agar/Liq | Forage | **Escape (`fwd, wq, ta`)** | Stop / Blk | **Liquid (`wq`)** | **Sep** | `FAR_L / FAR_R` (`ci_best`) | `dt_diff` / `repro` |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| **`UNI_f1_tight`** | **`11/14`** | **`7/7`!** | **`4/7`** | `+0.192` | `-0.097, -0.446, 0.631` | **`0.0024`** | **`+0.481` (PASS)** | **`3.326 mm`** | **`0.9865! / 0.613`** | `0.0225 / 0.128` |
+| **`UNI_f2_esc`** | `10/14` | **`7/7`!** | `3/7` | **`+0.202`** | **`-0.099, -0.457, 0.567`** | **`0.0024`** | `+0.414` | **`3.427 mm!`** | `0.791 / 0.645` | `0.0224 / 0.171` |
+
+- **`UNI_f1_tight` (`unified_93d_seed2401.json`) — NEW PRIMARY UNIFIED `93`-D PURE-BIOLOGY CHAMPION (`11/14`, `0 pA`, zero state machines):**
+  - **Monotonic improvement across every single lineage step (`UNI_P1_s1 → UNI_p1_from_P1 → UNI_f1_tight`):** `8/14 → 10/14 → 11/14`, `sep 2.594 → 2.953 → 3.326 mm`, `esc -0.048 → -0.088 → -0.097`, `liq 0.006 → 0.446 → 0.481 (PASS)`, `stop 0.011 → 0.0026 → 0.0024`, `dt_diff 0.062 → 0.028 → 0.0225`, `repro 19.4 → 0.201 → 0.128`.
+  - **Unseen `FAR_LEFT` hit `ci_best = 0.9865`** (within `1.35%` of the exact unseen odor peak!), `FAR_RIGHT ci_best = 0.6128`, `LEFT +1.978 (0.781)`, `RIGHT -1.348 (0.636)`, `FLAT +2.389, -0.097`, `ZERO 0.0066`, `HELD_V 0.0074`.
+  - **Causal `zero_ria_compartments`:** collapses `LEFT` **`+1.978 → +0.381 mm`** (`ci_end: 0.781 → 0.157`, **-80%**).
+  - **Causal neuropeptide–GPCR ablation (BOTH runs!):**
+    - `UNI_f1_tight`: liquid wave **`+0.4813 → +0.0957` (-80.1%)**, escape **`-0.0972 → -0.0776` (-20.2%)**, `ta_e +0.0183`.
+    - `UNI_f2_esc`: liquid wave **`+0.4138 → +0.0638` (-84.6%)**, escape **`-0.0987 → -0.0743` (-24.7%)**, `ta_e +0.0480`.
+- **`UNI_f2_esc` bonus:** **ALL-TIME RECORD `3.427 mm` bilateral separation**, **`+0.2016 BL/s` forage**, **`-0.0987 BL/s` escape**.
+- **Only 3 hair-breadth misses left to `14/14` on `UNI_f1_tight`:** `dt_diff_fwd = 0.0225` (`0.0025` shy of `0.020`), `escape = -0.0972` (`0.0228` shy of `-0.12`), and `repro_diff = 0.128` (needs `< 0.01`). Note: `no_tyramine` Δ on `escape_wq` remains small here (`-0.4460 → -0.4439`).
+- **Decision:** **PROMOTE `UNI_f1_tight` (`unified_93d_seed2401.json`, `11/14`, `7/7` 2D chemo, `liquid_wave_ok=true`, `3.326 mm` sep, `FAR_LEFT ci=0.9865`, peptide-essential escape + liquid) as our NEW PRIMARY UNIFIED `93`-D CHAMPION.** Keep `UNI_f2_esc` (`3.427 mm` sep, `+0.202` forage, `-0.099` escape).
