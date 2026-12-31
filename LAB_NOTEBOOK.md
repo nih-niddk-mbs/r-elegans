@@ -20688,3 +20688,19 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - **Triple causal proof:** `zero_RIA` collapses `LEFT` **`+2.187 → +0.208 mm` (-90.5% lateral, `ci: 0.676 → 0.245`)**, AND peptide ablation collapses **liquid `-75.6%`** (`+0.491 → +0.120`) + **escape `-29.5%`** (`-0.116 → -0.082`).
 - **Ensemble milestone:** We now have **7 distinct `7/7`-chemo pure-biology `93`-D unified worms** (`UNI_p1_from_P1`, `UNI_f1_tight`, `UNI_f2_esc`, `UNI_g1_from_f1`, `UNI_g2_from_f2`, `UNI_h1_tight`, `UNI_h2_esc`), all `3.1–3.4 mm` bilateral separation.
 - **Decision:** **PROMOTE `UNI_h2_esc` (`12/14`, `repro_diff=0.0`, `FLAT 3.7 μm`, `liq=+0.6264`, `sep=3.345 mm`) as primary unified `93`-D champion**; retain **`UNI_h1_tight`** as primary causal-ablation sibling (`-90.5%` `RIA`, `-75.6%` peptide liquid, `-29.5%` peptide escape, `esc=-0.1159`, `dt=0.0209`).
+
+### 2026-12-31 — RESULT (Live 24 s H1.2 Switching Audit): `UNI_h2_esc` & `UNI_h1_tight` (`audit_h32_unified_seq24s.py`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: b5c4274`. Raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac.
+
+| Checkpoint | `rest0` (`1–2s`) | `forage1` (`3–6s`) | `stop1` (`7–9s`) | **`escape` (`10–14s`)** | `stop2` (`15–17s`) | `forage2` (`19–24s`) | `nocue` / `blk` |
+|---|---|---|---|---|---|---|---|
+| **`UNI_h2_esc`** | **`0.0029 rad`** | **`+0.149`** (`wq=+0.683`) | `+0.170` (latched) | **`-0.101`** (`wq=-0.478`, `RIM -13.0`, `ta=0.560`) | `-0.106` (`RIM -13.1`) | `-0.110` (`RIM -13.3`) | **`0.0028 rad`** |
+| **`UNI_h1_tight`** | **`0.0051 rad`** | **`+0.162`** (`wq=+0.584`) | `+0.197` (latched) | **`-0.077`** (`wq=-0.365`, `RIM -12.8`, `ta=0.591`) | `-0.073` (`RIM -12.9`) | `-0.076` (`RIM -13.0`) | **`0.0025 rad`** |
+
+- **What works live:**
+  1. **Silent start & controls:** `rest0`, 21 s `nocue`, and `blocked` are all **`≤ 0.0051 rad`**.
+  2. **Live forward → reverse escape reversal:** both worms start forward from rest (`+0.149 / +0.162`), then **switch live into sustained reversing escape (`-0.101 / -0.077`, `RIM: -38 → -13 mV`, `ta: 0.000 → 0.56–0.59`)** when high salt hits at `t=9 s`.
+  3. **Causal peptide ablation on live switching (`UNI_h1_tight`):** removing peptides collapses live `escape` wave coherence **`-63.7%`** (`wq: -0.3651 → -0.1325`) and slows `forage1` (`+0.162 → +0.133`).
+- **Exact remaining gap (why running Option 1 first paid off!):** `train_h32_unified_93d.py` did not include `include_seq_loss` (salt/odor washout inside training). Consequently, both worms latch **forward during `stop1`** and stay latched **in `escape` reverse through `stop2` and `forage2`** (`RIM` stuck at `-13 mV`, `ta` stuck at `0.53–0.56` after salt washout at `t=14 s`).
+- **Decision / Next step:** Add opt-in **`--include-seq-loss`** (live 24 s `stop1`/`stop2`/`escape`/`forage2` washout penalty) to `scripts/train_h32_unified_93d.py` and run an overnight polish from `UNI_h2_esc` / `UNI_h1_tight` to break the `RIM` hysteresis latch while keeping `7/7` 2D chemotaxis + liquid wave + forage/escape/stop.
