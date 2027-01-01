@@ -20806,3 +20806,29 @@ User-raised concerns recorded verbatim in substance and accepted:
   - **Single-cell ion channels are not bistable here.** Isolating cells returns all six to their isolated resting potentials (`ASEL -60.2`, `ASER -55.8`, `AIB -51.0`, `AVA -29.5`, `RIM -21.45`, `AVB -57.2 mV`).
   - Note: under `zero_all_conn_at_14s`, `ASER` is still `-24.68 mV` at `t=16.5 s` (vs `-53.13 mV` isolated), reflecting a transient ~2 s sensory off-response; by `t=23.0 s` it is `-54.04 mV`.
 - **Limit:** This isolates the *global* chemical synapse matrix, not yet which specific pathway/group drives the recurrence. Notice also that `CORE_V2` isolated rest for `RIM` (`-21.45 mV`) and `AVA` (`-29.52 mV`) is relatively depolarized, leaving little margin below typical chemical release thresholds.
+
+### 2027-01-01 — RESULT (Targeted Chemical-Pathway Cuts): UP-State Is Distributed, Not a Single-Hub Loop (`UNI_h2_esc`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: aac553b`. Raw checkpoint remains external and unverifiable from Mac.
+- **Voltages at `t=23.0 s` (`9 s` after salt washout, mV):**
+
+| Cut at `t >= 14.0 s` | `ASEL` | `ASER` | `AIB` | `AVA` | `RIM` | `AVB` | `ta` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `stop1` (`8.5 s`, pre-salt) | `-60.53` | `-56.33` | `-51.45` | `-40.09` | `-38.02` | `-47.85` | `0.000` |
+| `intact` | `-33.38` | `-17.49` | `-20.35` | `-21.09` | `-13.15` | `-20.71` | `0.542` |
+| `cut_aser_out` | `-36.03` | `-18.17` | `-24.02` | `-21.16` | `-13.42` | `-20.88` | `0.511` |
+| `cut_ava_out` | `-33.50` | `-17.45` | `-20.35` | `-19.54` | `-13.46` | `-19.04` | `0.509` |
+| `cut_avb_out` | `-33.36` | `-17.48` | `-20.51` | `-20.05` | `-13.19` | `-20.20` | `0.539` |
+| `cut_rim_out` | `-33.42` | `-17.53` | `-20.28` | `-21.41` | `-14.67` | `-21.41` | `0.374` |
+| `cut_aib_rim` | `-33.37` | `-17.51` | `-20.30` | `-21.49` | `-16.90` | `-21.23` | `0.171` |
+| `cut_cmd_internal` | `-33.45` | `-17.51` | `-20.26` | `-22.48` | `-17.36` | `-21.21` | `0.149` |
+| `cut_aib_out` | `-33.45` | `-17.53` | `-20.24` | `-21.60` | `-19.05` | `-21.89` | `0.076` |
+| `cut_inter_to_sens` | `-53.12` | `-46.46` | `-30.75` | `-21.53` | `-17.23` | `-22.29` | `0.150` |
+| `cut_sens_to_inter` | `-39.20` | `-17.72` | `-35.16` | `-21.61` | `-18.82` | `-21.90` | `0.084` |
+| `zero_chem_syn_at_14s` (global) | `-59.47` | `-54.22` | `-51.22` | `-40.05` | `-35.90` | `-47.73` | `0.000` |
+
+- **Interpretation:**
+  - **No single-hub cut releases the UP-state.** Even cutting all interneuron-to-sensory inputs (`cut_inter_to_sens`), all sensory-to-interneuron outputs (`cut_sens_to_inter`), or all internal chemical edges among the 12 command/switch cells (`cut_cmd_internal`) leaves `AVA` (`-21.5` to `-22.5`), `RIM` (`-17.2` to `-18.8`), and `AVB` (`-21.2` to `-22.3 mV`) latched UP.
+  - **`AIB→RIM` adds ~6 mV on top of the UP-state** (`cut_aib_out` drops `RIM` `-13.2 → -19.1 mV` and `ta` `0.542 → 0.076`), but removing it does not collapse the underlying `-21 mV` state.
+  - **Consistent with the global ungrounded interneuron prior problem:** Only the global chemical cut collapses all six hubs back to pre-salt voltages. The UP-state is distributed across the broader chemical graph (consistent with ~104 interneurons sitting on the depolarized `AVA` archetype prior with high fitted chemical coupling), not a single hub edge.
+- **Status:** **H3.0 is NOT lifted. H1.2 is NOT met.** Do not launch further behavior-penalty training in this parameter basin. Any fix must address the circuit's resting/interneuron priors and chemical-synapse scaling biologically (or audit/expand H3.0 electrophysiology first).
