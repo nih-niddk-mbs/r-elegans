@@ -115,6 +115,32 @@ def trace_one(path: str, mode: str = "intact") -> dict:
     rt = jnp.where(assets.awc_mask > 0.5, assets.v_rest_iso + rel_off_awc, rt)
     net = net._replace(release_threshold_mV=rt)
 
+    net_cut = net
+    sens_idx = jnp.asarray([ids.index(n) for n in ("ASEL", "ASER", "AWAL", "AWAR", "AWCL", "AWCR")], dtype=jnp.int32)
+    cmd_idx = jnp.asarray([ids.index(n) for n in ("AVAL", "AVAR", "AVBL", "AVBR", "AVDL", "AVDR", "AVEL", "AVER", "RIML", "RIMR", "AIBL", "AIBR")], dtype=jnp.int32)
+    if mode in ("cut_aser_out", "cut_aib_out", "cut_rim_out", "cut_ava_out", "cut_avb_out", "cut_aib_rim", "cut_cmd_internal", "cut_inter_to_sens", "cut_sens_to_inter"):
+        g_c = net.chemical_g_nS
+        if mode == "cut_aser_out":
+            g_c = g_c.at[:, hub_idx["ASER"]].set(0.0)
+        elif mode == "cut_aib_out":
+            g_c = g_c.at[:, hub_idx["AIB"]].set(0.0)
+        elif mode == "cut_rim_out":
+            g_c = g_c.at[:, hub_idx["RIM"]].set(0.0)
+        elif mode == "cut_ava_out":
+            g_c = g_c.at[:, hub_idx["AVA"]].set(0.0)
+        elif mode == "cut_avb_out":
+            g_c = g_c.at[:, hub_idx["AVB"]].set(0.0)
+        elif mode == "cut_aib_rim":
+            g_c = g_c.at[jnp.ix_(hub_idx["RIM"], hub_idx["AIB"])].set(0.0)
+            g_c = g_c.at[jnp.ix_(hub_idx["AIB"], hub_idx["RIM"])].set(0.0)
+        elif mode == "cut_cmd_internal":
+            g_c = g_c.at[jnp.ix_(cmd_idx, cmd_idx)].set(0.0)
+        elif mode == "cut_inter_to_sens":
+            g_c = g_c.at[sens_idx, :].set(0.0)
+        elif mode == "cut_sens_to_inter":
+            g_c = g_c.at[:, sens_idx].set(0.0)
+        net_cut = net._replace(chemical_g_nS=g_c)
+
     use_ta = mode != "zero_tyramine"
     use_pep = mode != "zero_peptides"
     chem_g_nS = sp[0]
@@ -186,8 +212,10 @@ def trace_one(path: str, mode: str = "intact") -> dict:
             mem_g = mem_g.at[hub_idx["RIM"]].add(g_pulse)
             mem_wr = mem_wr.at[hub_idx["RIM"]].add(g_pulse * v_rest_rim)
 
-        # Cut chemical synapses, gap junctions, or all connectivity+input at t >= 14.0 s
+        # Cut chemical synapses, targeted chemical pathway, gap junctions, or all connectivity+input at t >= 14.0 s
         net_step = net
+        if mode in ("cut_aser_out", "cut_aib_out", "cut_rim_out", "cut_ava_out", "cut_avb_out", "cut_aib_rim", "cut_cmd_internal", "cut_inter_to_sens", "cut_sens_to_inter"):
+            net_step = jax.lax.cond(t_s >= 14.0, lambda _: net_cut, lambda _: net, None)
         if mode in ("zero_chem_syn_at_14s", "zero_all_conn_at_14s", "isolate_cells_at_14s"):
             net_step = jax.lax.cond(
                 t_s >= 14.0,
