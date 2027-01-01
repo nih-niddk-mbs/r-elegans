@@ -20746,3 +20746,17 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2 (~35 min): untruncated `validate_h32_unified_93d.py` + `audit_h32_unified_seq24s.py`.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_uni_break_latch_mbslnx2.sh`
+
+### 2027-01-01 — RESULT (DEFINITIVE NEGATIVE ON HIGH `seq_weight` — DO NOT PROMOTE): H3.2 8-Hour Unified `93`-D Latch-Breaker (`h32-8h-uni-break-latch`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-8h-uni-break-latch-20270101T145135Z-412707/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: 8c51265ab1286c0feac99175b5e360d8a49356c0`, `git_status: ?? pytest-gpu-fixed.log`, both `.err` files **0 bytes**, `restarts=0`, both finished **`gen 69`** (`26,749–26,769 s`).
+
+| Run | **Total** | **2D Chemo** | Agar/Liq | Forage | Escape | Liquid | `forage1` / `stop1` | `stop2` / `forage2` (`RIM`) |
+|---|---|---|---:|---:|---:|---:|---|---|
+| `UNI_brk_h1` | `11/14` | `7/7` | `4/7` | `+0.188` | `-0.060` ↓ | `-0.011` ↓ | `0.0001` / `0.010` | `0.329` / `-0.050` (`-12.8 mV`) |
+| `UNI_brk_h2` | `12/14` | `7/7` | `5/7` | `+0.178` | `-0.007` ↓ | `+0.080` ↓ | `0.0001` / `0.070` | `0.350` / `-0.007` (`-11.6 mV`) |
+
+- **Honest negative finding:** Raising `seq_weight` 10× (`250 / 400`) and lowering `w_esc=1.0` **did NOT break the `RIM` bistable latch** (`stop2` stayed `0.329–0.350 rad`, `RIM` relaxed only `0.36–0.44 mV` over `10 s` after salt washout at `t=14 s`), and **degraded** both `escape` (`-0.106 → -0.060`, `-0.112 → -0.007 BL/s`) and `liquid` (`+0.371 → -0.011`, `+0.626 → +0.080`). `forage1` also remained `0.0001 BL/s`.
+- **Notable positive side-finding (`UNI_brk_h1`):** **first unified `93`-D worm where peptide ablation hits ALL THREE live/bath behaviors simultaneously** — agar forage **`+0.1881 → +0.0971` (-48.4%)**, agar escape **`-0.0601 → -0.0315` (-47.6%)**, and live `escape` wave **flips sign (`wq: -0.3508 → +0.1528`)**.
+- **Decision:** **Do NOT promote `UNI_brk_h1` or `UNI_brk_h2`.** Keep **`UNI_h2_esc`** (`12/14`, `repro=0.0`, `FLAT 3.7 μm`, `liq=+0.626`, `sep=3.345 mm`) and **`UNI_seq_h1`** (`12/14`, **`dt_diff=0.0055`**, **`repro=0.0002`**, `-97%` peptide liquid, `-69.6%` `RIA`) as primary unified `93`-D co-champions. Next step: run a quick ~2 min **neuron-by-neuron washout voltage trace** (`ASER`, `ASEL`, `AIB`, `AVA`, `RIM`, `AVB` at `t=13.5, 16.5, 23 s`) to pinpoint the exact source of the `RIM` latch before running any more GPU hours on it.
