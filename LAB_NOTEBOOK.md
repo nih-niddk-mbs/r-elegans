@@ -20785,3 +20785,24 @@ User-raised concerns recorded verbatim in substance and accepted:
   3. `zero_tyramine`: **ruled out tyramine** (`RIM -13.15`, `ASER -17.49 mV`).
   4. `pulse_rim_rest_at_14s` (`50 nS` pull to `-21.45 mV` for `0.5 s`): **ruled out `RIM`-only bistability** (`RIM` snapped right back to `-13.16 mV` while `ASER/ASEL/AIB/AVA/AVB` stayed latched UP).
 - **Conclusion:** Post-salt-washout failure is a **whole-hub UP-state attractor** spanning `ASEL`, `ASER`, `AIB`, `AVA`, `RIM`, and `AVB` (`+20` to `+42 mV` above rest, `9 s` after salt drops to baseline). Note: the diagnostic did not yet separate *network recurrence* vs *single-cell intrinsic plateau* (`ASER`/`AVA`) — that can be checked directly by cutting all synaptic conductances at `t=14 s` or testing single-cell washout in `CORE_V2`.
+
+### 2027-01-01 — RESULT (Follow-up Connectivity Cuts): Chemical Synapses Sustain the UP-State (`UNI_h2_esc`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: 8073028`. Raw checkpoint remains external and unverifiable from Mac.
+- **Voltages at `t=23.0 s` (`9 s` after salt washout, mV):**
+
+| Mode | `ASEL` | `ASER` | `AIB` | `AVA` | `RIM` | `AVB` | `ta` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `stop1` (`8.5 s`, pre-salt) | `-60.53` | `-56.33` | `-51.45` | `-40.09` | `-38.02` | `-47.85` | `0.000` |
+| `intact` | `-33.38` | `-17.49` | `-20.35` | `-21.09` | `-13.15` | `-20.71` | `0.542` |
+| `zero_chem_syn_at_14s` | `-59.47` | `-54.22` | `-51.22` | `-40.05` | `-35.90` | `-47.73` | `0.000` |
+| `zero_gap_at_14s` | `-30.64` | `-15.54` | `-19.48` | `-14.39` | `-10.91` | `-19.09` | `0.772` |
+| `zero_all_conn_at_14s` | `-59.46` | `-54.04` | `-51.04` | `-29.53` | `-21.45` | `-57.15` | `0.024` |
+| `isolate_cells_at_14s` | `-60.20` | `-55.79` | `-51.04` | `-29.52` | `-21.45` | `-57.15` | `0.024` |
+
+- **Interpretation:**
+  - **Chemical synapses sustain the latch.** Cutting only `chemical_g_nS` at `t=14 s` returns all six hubs to pre-salt voltages (`ta = 0.000`).
+  - **Gap junctions do not sustain it.** Cutting `gap_g_nS` alone slightly deepens the UP-state (`RIM -10.91`, `AVA -14.39`, `ta = 0.772`).
+  - **Single-cell ion channels are not bistable here.** Isolating cells returns all six to their isolated resting potentials (`ASEL -60.2`, `ASER -55.8`, `AIB -51.0`, `AVA -29.5`, `RIM -21.45`, `AVB -57.2 mV`).
+  - Note: under `zero_all_conn_at_14s`, `ASER` is still `-24.68 mV` at `t=16.5 s` (vs `-53.13 mV` isolated), reflecting a transient ~2 s sensory off-response; by `t=23.0 s` it is `-54.04 mV`.
+- **Limit:** This isolates the *global* chemical synapse matrix, not yet which specific pathway/group drives the recurrence. Notice also that `CORE_V2` isolated rest for `RIM` (`-21.45 mV`) and `AVA` (`-29.52 mV`) is relatively depolarized, leaving little margin below typical chemical release thresholds.
