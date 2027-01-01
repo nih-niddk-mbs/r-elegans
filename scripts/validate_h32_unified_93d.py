@@ -85,6 +85,7 @@ def validate_one(path: str) -> dict:
             escape_weight=float(d.get("escape_weight", 1.0)),
             include_seq_loss=bool(d.get("include_seq_loss", False)),
             seq_weight=float(d.get("seq_weight", 30.0)),
+            seq_include_forage1=bool(d.get("seq_include_forage1", False)),
             ta_min_weight=float(d["ta_min_weight"]), ta_target=float(d["ta_target"]),
             dt_s=dt_s, n_steps_bath=nb, n_steps_chemo=nc, brain_substeps=sub, stride=stride,
         )

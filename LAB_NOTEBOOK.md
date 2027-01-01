@@ -20735,3 +20735,14 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   1. **`stop1` (`0.021 / 0.028 rad`) was gamed:** because `forage1 (3–6 s)` was not in `seq_pen`, both worms slowed `forage1` ramp-up (`fwd=0.001–0.003`, `0.090–0.108 rad`) so they stayed quiet through `stop1`.
   2. **`stop2` (`0.407 / 0.431 rad`) & `forage2` (`-0.101 / -0.067`) remain latched in `escape` reverse:** `RIM` only relaxes `-13.6 → -14.2 mV` / `-14.1 → -14.6 mV` after salt washout at `t=14 s` (slow receptor/adaptation or bistable `ASE/AIB/RIM` attractor).
 - **Decision:** Keep **`UNI_h2_esc`** (`12/14`, `liq=+0.626`, `repro=0.0`, `FLAT 3.7 μm`) and **`UNI_seq_h1`** (`12/14`, **`dt_diff=0.0055`**, **`repro=0.0002`**, `-97%` peptide liquid, `-69.6%` `RIA`) as co-champions. Next: inspect `tau_adapt` in `embodied_sensory.py` and add `forage1 >= +0.12` to `seq_pen` before the next run.
+
+### 2027-01-01 — PLANNED: H3.2 8-Hour Unified `93`-D Balanced Latch-Breaker (`h32-8h-uni-break-latch`)
+
+- **Status:** **PLANNED** (not yet executed on `mbslnx2.niddk.nih.gov`).
+- **Root-cause fix:** Verified `receptor_time_constant_s = 0.1 s` (fast); the `stop2` latch was recurrent `ASE/AIB/RIM` bistability left untouched because `seq_weight=25–35` was `70–100×` smaller than `w_esc*500=2500`, and `forage1` was missing from `seq_pen`. Added opt-in **`--seq-include-forage1 1`** (`f1_sq >= +0.12 BL/s`), set **`w_esc=1.0`**, and raised **`seq_weight=250/400`**.
+- **Schedule (~7 h 55 m on 2× A100, `TRAIN_SECONDS=26400`):**
+  - GPU 0 (`UNI_brk_h1`, seed 2801): from `UNI_seq_h1` (`12/14`, `dt=0.0055`, `repro=0.0002`), `seq_w=250.0`, `w_esc=1.0`, `w_liq=25.0`, `w_chemo=0.5`, `sigma0=0.08`.
+  - GPU 1 (`UNI_brk_h2`, seed 2802): from `UNI_h2_esc` (`12/14`, `repro=0.0`, `FLAT 3.7 μm`, `liq=+0.626`), `seq_w=400.0`, `w_esc=1.0`, `w_liq=25.0`, `w_chemo=0.5`, `sigma0=0.10`.
+  - Stage 2 (~35 min): untruncated `validate_h32_unified_93d.py` + `audit_h32_unified_seq24s.py`.
+- **Exact launcher command:**
+  `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_8h_uni_break_latch_mbslnx2.sh`
