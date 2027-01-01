@@ -20716,3 +20716,22 @@ Status: planned; code and tests done locally, nothing launched as of this entry.
   - Stage 2 (~35 min): untruncated `validate_h32_unified_93d.py` + `audit_h32_unified_seq24s.py` on both checkpoints.
 - **Exact launcher command:**
   `cd /home/carsonc/github/r-elegans && git pull --ff-only origin main && sh scripts/launch_h32_10h_uni_seq_mbslnx2.sh`
+
+### 2026-01-01 — RESULT (FIRST `dt_half_ok` + `repro_ok` ON `7/7`-CHEMO `93`-D, PLUS `stop1` CHEAT DIAGNOSED): H3.2 10-Hour Unified `93`-D Live-Switching (`h32-10h-uni-seq`, `mbslnx2.niddk.nih.gov`)
+
+- **Run dir:** `/home/carsonc/r-elegans-results/h32-10h-uni-seq-20261231T222331Z-336010/` (user-reported server stdout; raw checkpoints live externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac).
+- **Provenance:** `git_head: f613f06235481b9c9ca81341b37275df909b28d0`, `git_status: ?? pytest-gpu-fixed.log`, both `.err` files **0 bytes**, `restarts=0`, both finished **`gen 87`** (`33,615–33,639 s`).
+
+| Run | **Total** | **2D Chemo** | Agar/Liq | Forage | Escape | Stop | Liquid | **Sep** | **`dt_diff` / `repro`** | `stop1` / `forage1` | `stop2` / `forage2` (`RIM`) |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
+| **`UNI_seq_h1`** | **`12/14`** | **`7/7`!** | **`5/7`** | `+0.184` | `-0.106` | `0.0052` | `+0.371` | `3.003 mm` | **`0.0055! / 0.0002!`** | `0.021` / `0.001` *(cheat)* | `0.407` / `-0.101` (`-14.6 mV`) |
+| `UNI_seq_h2` | `11/14` | **`7/7`!** | `4/7` | `+0.190` | `-0.101` | `0.0051` | `+0.383` | **`3.426 mm`** | `0.0249 / 0.0076` | `0.028` / `0.003` *(cheat)* | `0.431` / `-0.067` (`-14.2 mV`) |
+
+- **New breakthroughs on `UNI_seq_h1` (`unified_93d_seed2702.json`, `12/14`):**
+  1. **FIRST `7/7`-chemo unified `93`-D worm to pass BOTH `repro_ok` (`0.000211`) AND `dt_half_ok` (`0.0055 BL/s`, 5× tighter than `UNI_h2_esc`!)**.
+  2. **Causal `zero_RIA`:** drops `LEFT` **`+1.481 → +0.451 mm` (-69.6%)**.
+  3. **Causal peptide ablation:** liquid wave collapses **`+0.3711 → +0.0110` (-97.0%)**, `ta_e +0.0738`.
+- **Two honest findings on live 24 s switching:**
+  1. **`stop1` (`0.021 / 0.028 rad`) was gamed:** because `forage1 (3–6 s)` was not in `seq_pen`, both worms slowed `forage1` ramp-up (`fwd=0.001–0.003`, `0.090–0.108 rad`) so they stayed quiet through `stop1`.
+  2. **`stop2` (`0.407 / 0.431 rad`) & `forage2` (`-0.101 / -0.067`) remain latched in `escape` reverse:** `RIM` only relaxes `-13.6 → -14.2 mV` / `-14.1 → -14.6 mV` after salt washout at `t=14 s` (slow receptor/adaptation or bistable `ASE/AIB/RIM` attractor).
+- **Decision:** Keep **`UNI_h2_esc`** (`12/14`, `liq=+0.626`, `repro=0.0`, `FLAT 3.7 μm`) and **`UNI_seq_h1`** (`12/14`, **`dt_diff=0.0055`**, **`repro=0.0002`**, `-97%` peptide liquid, `-69.6%` `RIA`) as co-champions. Next: inspect `tau_adapt` in `embodied_sensory.py` and add `forage1 >= +0.12` to `seq_pen` before the next run.
