@@ -186,8 +186,28 @@ def trace_one(path: str, mode: str = "intact") -> dict:
             mem_g = mem_g.at[hub_idx["RIM"]].add(g_pulse)
             mem_wr = mem_wr.at[hub_idx["RIM"]].add(g_pulse * v_rest_rim)
 
+        # Cut chemical synapses, gap junctions, or all connectivity+input at t >= 14.0 s
+        net_step = net
+        if mode in ("zero_chem_syn_at_14s", "zero_all_conn_at_14s", "isolate_cells_at_14s"):
+            net_step = jax.lax.cond(
+                t_s >= 14.0,
+                lambda n: n._replace(chemical_g_nS=jnp.zeros_like(n.chemical_g_nS)),
+                lambda n: n,
+                net_step,
+            )
+        if mode in ("zero_gap_at_14s", "zero_all_conn_at_14s", "isolate_cells_at_14s"):
+            net_step = jax.lax.cond(
+                t_s >= 14.0,
+                lambda n: n._replace(gap_g_nS=jnp.zeros_like(n.gap_g_nS)),
+                lambda n: n,
+                net_step,
+            )
+        if mode == "isolate_cells_at_14s":
+            mem_g = jnp.where(t_s >= 14.0, jnp.zeros_like(mem_g), mem_g)
+            mem_wr = jnp.where(t_s >= 14.0, jnp.zeros_like(mem_wr), mem_wr)
+
         brain1, mod1 = advance_h31_with_modulators(
-            brain, mod, net, mp, mod_assets, dt_s, sub, cfg,
+            brain, mod, net_step, mp, mod_assets, dt_s, sub, cfg,
             base_membrane_input=MembraneConductanceInput(mem_g, mem_wr),
             enable_tyramine=use_ta, enable_peptides=use_pep,
         )
@@ -223,9 +243,13 @@ def trace_one(path: str, mode: str = "intact") -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("ckpt")
+    ap.add_argument(
+        "--modes",
+        nargs="+",
+        default=["zero_chem_syn_at_14s", "zero_gap_at_14s", "zero_all_conn_at_14s", "isolate_cells_at_14s"],
+    )
     a = ap.parse_args()
-    modes = ("intact", "zero_peptides", "zero_tyramine", "reset_sensory_at_14s", "pulse_rim_rest_at_14s")
-    print(json.dumps([trace_one(a.ckpt, m) for m in modes], indent=2))
+    print(json.dumps([trace_one(a.ckpt, m) for m in a.modes], indent=2))
 
 
 if __name__ == "__main__":
