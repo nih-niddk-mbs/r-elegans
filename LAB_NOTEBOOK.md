@@ -20832,3 +20832,13 @@ User-raised concerns recorded verbatim in substance and accepted:
   - **`AIB→RIM` adds ~6 mV on top of the UP-state** (`cut_aib_out` drops `RIM` `-13.2 → -19.1 mV` and `ta` `0.542 → 0.076`), but removing it does not collapse the underlying `-21 mV` state.
   - **Consistent with the global ungrounded interneuron prior problem:** Only the global chemical cut collapses all six hubs back to pre-salt voltages. The UP-state is distributed across the broader chemical graph (consistent with ~104 interneurons sitting on the depolarized `AVA` archetype prior with high fitted chemical coupling), not a single hub edge.
 - **Status:** **H3.0 is NOT lifted. H1.2 is NOT met.** Do not launch further behavior-penalty training in this parameter basin. Any fix must address the circuit's resting/interneuron priors and chemical-synapse scaling biologically (or audit/expand H3.0 electrophysiology first).
+
+### 2027-01-01 — PLANNED: Analytical Edge-Current Ranking & Polarity Audit of the `UNI_h2_esc` UP-State (`rank_h32_latch_edges.py`)
+
+- **Status:** **PLANNED** (read-only diagnostic; no training, no parameter edits).
+- **Parent:** `UNI_h2_esc` (`unified_93d_seed2602.json`).
+- **Question:** Which exact chemical edges and presynaptic neurons (including unsigned `sign=0` defaults such as `AVB↔AVA`, `AWA→AIY`, `RIMR→AVAR`) supply the self-sustaining depolarizing current `I_ij = g_ij * rel_j * (E_ij - V_i)` into `{ASEL, ASER, AIB, AVA, RIM, AVB}` at `t=23.0 s` (`9 s` after salt washout)?
+- **Fixed / trainable parameters:** None trainable; all 93 checkpoint weights and `CORE_V2` cells frozen verbatim for read-only evaluation.
+- **Method:** Run one `24 s` intact rollout, snapshot all 302 voltages at `t=23.0 s`, compute exact chemical currents `I_ij` for every edge, and cross-reference `r_elegans/assets/edge_polarity_v1.npz` (`sign`, `source`, `conflict`).
+- **Acceptance criteria:** Produce a complete ranked list of (a) top UP-state edges into the 6 hubs, (b) top `sign=0` unsigned edges, (c) per-hub excitatory vs inhibitory current totals by polarity source, and (d) top non-command depolarized presynaptic interneurons feeding the UP-state, to guide targeted edge-cut tests and biological fixes.
+- **Local polarity pre-check (verified on Mac from `edge_polarity_v1.npz`):** `AVBL↔AVAL`, `AVBR↔AVAR`, `AWAL→AIYL`, `AWAR→AIYR`, and `RIMR→AVAR` are `sign=0` (`undetermined`); `RIML→AVBL` and `RIMR→AVBR` are `sign=+1 (src=1)`; `AIBL→RIML` and `AIBR→RIMR` are `sign=+1 (src=2, transmitter-only)`; `ASER→AIBL/R` are `sign=+1 (src=1)`.

@@ -27,6 +27,12 @@ Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
   supersedes the H2.0 ordering (behavior first, imaging as selector). Record the data source, species,
   cell-type mapping and its uncertainty for every neuron class; report which classes are data-constrained
   and which remain priors.
+- **Explicit H3.0 status (2027-01-01): H3.0 is NOT lifted.** Only 9 neuron classes (`VA5, VB6, VD5, AVA,
+  RMD, ASER, ASEL, AVB, RIM`) are data-constrained in `CORE_V2`; `AWA` failed under `SLO2_FREE` + GHK v5
+  (`0/200` spikes); the remaining ~293 neurons sit at archetype priors (including ~104 interneurons on
+  the depolarized `AVA` archetype). H1.2 start/stop is unmet due to a distributed chemical-synapse
+  UP-state (`LAB_NOTEBOOK.md` 2027-01-01). No further behavior-penalty stacking should run until the
+  contributing edges/polarities and ungrounded interneuron priors are addressed directly.
 
 - User instruction 2026-11-29 (H2.0): the goal is a fully functioning, behaving worm that is constrained
   somewhat by imaging data. Imaging (Randi atlas, paired calcium) is not a fit target; use it only to select or
