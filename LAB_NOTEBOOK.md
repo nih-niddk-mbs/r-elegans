@@ -20769,3 +20769,19 @@ User-raised concerns recorded verbatim in substance and accepted:
 3. **H3.0 / H3.1 grounding gap:** Only 9 neuron classes are data-constrained (`CORE_V2`); `AWA` failed under `SLO2_FREE` + GHK v5 (`0/200` spikes); the remaining ~293 neurons sit at archetype priors. Most of the 93 parameters are fitted directly to behavior, so gate scores do not establish biological fidelity.
 4. **Latch mechanism is unproven:** "Recurrent `ASE/AIB/RIM` bistability" is a hypothesis, not yet tested directly. Run `scripts/diagnose_h32_latch.py` first (`intact`, `zero_peptides`, `zero_tyramine`, `reset_sensory_at_14s`, `pulse_rim_rest_at_14s`) before spending more GPU hours.
 5. **Evidence provenance:** All server results are user-reported stdout from `mbslnx2.niddk.nih.gov`; raw checkpoints remain external and unverifiable from the Mac.
+
+### 2027-01-01 — RESULT (Direct Causal Latch Diagnostic): `UNI_h2_esc` (`scripts/diagnose_h32_latch.py`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: d65aadb`. Raw checkpoint lives externally on `mbslnx2.niddk.nih.gov`, unverifiable from Mac.
+- **Intact voltages (mV) across the 24 s H1.2 sequence (`salt_rec` / `salt_adp` / `ta`):**
+  - `forage1 (5.5 s)`: `ASEL -55.54`, `ASER -49.74`, `AIB -49.04`, `AVA -40.55`, `RIM -36.88`, `AVB -46.55` (`0.500 / 0.500 / 0.000`).
+  - `stop1 (8.5 s)`: `ASEL -60.53`, `ASER -56.33`, `AIB -51.45`, `AVA -40.09`, `RIM -38.02`, `AVB -47.85` (`0.500 / 0.500 / 0.000`).
+  - `saltON (13.5 s)`: `ASEL -14.46`, `ASER -13.91`, `AIB -17.10`, `AVA -21.09`, `RIM -12.98`, `AVB -20.61` (`0.833 / 0.796 / 0.564`).
+  - `saltOFF (16.5 s)`: **`ASEL -28.96`, `ASER -12.62` (rose +1.3 mV!), `AIB -19.31`, `AVA -20.63`, `RIM -13.17`, `AVB -20.07`** (`0.500 / 0.592 / 0.547`).
+  - `forage2 (23.0 s)`: **`ASEL -33.38`, `ASER -17.49`, `AIB -20.35`, `AVA -21.09`, `RIM -13.15`, `AVB -20.71`** (`0.500 / 0.504 / 0.542`).
+- **Four causal eliminations (ALL failed to break the latch):**
+  1. `reset_sensory_at_14s`: **ruled out sensory/adaptation tail** (`salt_rec=0.500`, `salt_adp=0.5002`, yet `RIM -13.17`, `ASER -14.40 mV`).
+  2. `zero_peptides`: **ruled out neuropeptides** (`RIM -12.87`, `ASER -17.48 mV`).
+  3. `zero_tyramine`: **ruled out tyramine** (`RIM -13.15`, `ASER -17.49 mV`).
+  4. `pulse_rim_rest_at_14s` (`50 nS` pull to `-21.45 mV` for `0.5 s`): **ruled out `RIM`-only bistability** (`RIM` snapped right back to `-13.16 mV` while `ASER/ASEL/AIB/AVA/AVB` stayed latched UP).
+- **Conclusion:** Post-salt-washout failure is a **whole-hub UP-state attractor** spanning `ASEL`, `ASER`, `AIB`, `AVA`, `RIM`, and `AVB` (`+20` to `+42 mV` above rest, `9 s` after salt drops to baseline). Note: the diagnostic did not yet separate *network recurrence* vs *single-cell intrinsic plateau* (`ASER`/`AVA`) — that can be checked directly by cutting all synaptic conductances at `t=14 s` or testing single-cell washout in `CORE_V2`.
