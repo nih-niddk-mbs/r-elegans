@@ -20872,3 +20872,19 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `AWC` (`-70.74 mV`) and `AIB` (`-51.46 mV`) are already hyperpolarized at rest (`rel_pre_8p5 = 0.000–0.004`).
 - **Conclusion:** The baseline priors are quiet (`13/302` depolarized, all hubs at `rel <= 0.010`). **The behavior optimizer bought steady-state task scores with a saturated high-gain, narrow-margin regime** (`6` gains near `±3.5 sd`, `chem_sens_to_inter = 17.58 nS`, `release_slope = 2.14 mV`, `rel_off_AVA_RIM = +7.92 mV` shared across `AVA`, `AVD`, and `RIM`), turning salt washout into a `163/302`-neuron UP-state.
 - **Status / Next step (per H3.0/H3.1):** Do not invent patch-clamp targets for `BAG`/`ADL`/`AQR`/`ADF`/`RIH`; leave `AWA` as a documented negative. Any biological prior work should focus on `AWC` (graded, hyperpolarized), `AIB`/`AVD` (own fits rather than shared archetype/release offsets), and keeping synaptic/gap gains and release margins inside physically justified ranges rather than letting behavior optimization pin them near bounds.
+
+### 2027-01-01 — RESULT (Side-by-Side Scalar Bound Check): `UNI_h2_esc` & `UNI_seq_h1` Occupy the Same Saturated Corner
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (`circuit_priors_bidir()`, CMA-ES box `z ∈ [-3.5, +3.5]`). Raw checkpoints remain external and unverifiable from Mac.
+- **Same 6 parameters pinned within `0.06–0.40 sd` of `±3.5` in BOTH checkpoints (`z`, real value, `d3.5`):**
+  - `chem_AVB_to_B` (`logn(1,0.9)`): `UNI_h2_esc` **`+3.206 (17.908, 0.294)`** | `UNI_seq_h1` **`+3.440 (22.109, 0.060)`**
+  - `chem_head_to_cord` (`logn(1,0.9)`): **`+3.395 (21.233, 0.105)`** | **`+3.322 (19.875, 0.178)`**
+  - `chem_sens_to_inter` (`logn(1,0.9)`): **`+3.185 (17.578, 0.315)`** | **`+3.133 (16.769, 0.367)`**
+  - `chem_inter_to_head` (`logn(1,0.9)`): **`+3.153 (17.082, 0.347)`** | **`+3.105 (16.358, 0.395)`**
+  - `gap_AVA_A` (`logn(1,0.9)`): **`+3.223 (18.182, 0.277)`** | **`+3.188 (17.628, 0.312)`**
+  - `gap_RMD_RMD` (`logn(1,0.9)`): **`-3.261 (0.053, 0.239)`** | **`-3.406 (0.047, 0.094)`**
+- **Release offsets & slope (identical regime across both):**
+  - `rel_off_sensory` (`norm(18,4)`): **`+2.725 (28.898 mV, 0.775)`** | **`+2.475 (27.899 mV, 1.025)`**
+  - `rel_off_AVA_RIM` (`norm(20,6)`): **`-2.013 (7.920 mV, 1.487)`** | **`-2.002 (7.988 mV, 1.498)`**
+  - `release_slope_mV` (`logn(4,0.25)`): **`-2.505 (2.138 mV, 0.995)`** | **`-2.532 (2.124 mV, 0.968)`**
+- **Interpretation:** Both checkpoints sit in the same saturated high-gain, sharp-slope, narrow-margin corner of the parameter box; they are not independent solutions.
