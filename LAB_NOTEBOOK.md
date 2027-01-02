@@ -20928,5 +20928,23 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `aib = intact, non = 0.0`: **still latched in `RIM` UP-state** (while killing `forage1 = 0.0` and flipping salt forward: `UNI_h2_esc` `escape +0.1689 / stop2 +0.1592 / forage2 +0.1606`, `RIM -16.14/-16.33/-16.43 mV`, `ta 0.235..0.210`; `UNI_seq_h1` `escape +0.1767 / stop2 +0.1910 / forage2 +0.1790`, `RIM -18.22/-18.32/-18.41 mV`, `ta 0.098..0.089`).
 - **Conclusion:** Neither an intermediate `chem_sens_to_inter` gain nor splitting `sens -> AIB` vs `sens -> non-AIB` yields switching. Both halves of `sens -> inter` independently latch `RIM` UP, and only lowering both together (`z <= 0.5`) lets `RIM` relax—at which point both `forage1` and reverse `escape` disappear. Rescaling sensory-to-interneuron gain cannot solve H1.2; a biologically grounded termination / mutual-inhibition mechanism (receptor + reversal potential per H3.2) and/or H3.0 interneuron electrophysiology & polarity grounding is required before any further training.
 
+### 2027-01-01 — AUDIT (Local Connectome & `edge_polarity_v1` Hub Inhibition Inventory) + PLANNED Read-Only Probe (`scripts/probe_h32_bio_inhibition.py`)
+
+- **Local verified audit (`edge_polarity_v1.npz` + `runtime_model_v1.json`, Mac):**
+  - Incoming chemical conductance balance (`g_pos / g_neg / g_unk` in base nS; `n+ / n- / n0` edges) across the reversal/command hubs is overwhelmingly excitatory:
+    - `RIML/R`: `1.786 / 0.111 / 0.404` (`18 / 1 / 7`) and `1.724 / 0.185 / 0.410` (`16 / 2 / 8`).
+    - `AVAL/R`: `4.986 / 0.140 / 1.209` (`48 / 3 / 14`) and `4.569 / 0.247 / 1.180` (`41 / 5 / 13`).
+    - `AVDL/R`: `2.780 / 0.000 / 0.233` (`35 / 0 / 4`) and `2.884 / 0.000 / 0.354` (`40 / 0 / 6`) — **zero** inhibitory edges.
+    - `AVBL/R`: `3.044 / 0.345 / 0.418` (`33 / 4 / 8`) and `2.998 / 0.256 / 0.466` (`32 / 4 / 9`).
+  - Specific hub-to-hub edges in `edge_polarity_v1` that are undetermined (`sign = 0`, `-40 mV`) or co-transmitter `+1` (`0 mV`) despite documented Cl⁻ inhibition (`-85 mV` project prior):
+    1. `AVBL/R -> AVAL/R` (`9, 14, 10, 14` syn, `0.478 nS`) and `AVAL/R -> AVBL/R` (`2, 3, 4` syn, `0.180 nS`): `sign = 0` (`AVB` is cholinergic `unc-17`; `AVA` expresses inhibitory ACh-gated Cl⁻ subunits `acc-1`/`acc-4`).
+    2. `RIBL/R -> AVAL/R` (`5, 6` syn, `0.164 nS`) and `RIBL -> RIML` (`1` syn, `0.035 nS`): `sign = 0` (even though `RIB` is GABAergic and `RIB -> AIB`/`AVE` are already `-1`).
+    3. `RIML/R -> AVBL/R` (`9, 11, 9, 12` syn, `0.447 nS`): `sign = +1` (tyramine -> `LGC-55` Cl⁻ inhibition, Pirri et al. 2009 *Neuron*; currently chemical synapse excites `AVB` at `0 mV`).
+    4. `RIML/R -> AVAL/R` (`5, 2, 9` syn, `0.232 nS`): `sign = +1` (`eat-4` glutamate -> `AVR-14` GluCl inhibitory feedback on `AVA`, Li et al. 2020; Sordillo & Bargmann 2021 *eLife*).
+- **PLANNED Read-Only Probe (`scripts/probe_h32_bio_inhibition.py`):**
+  - **Question:** On `UNI_h2_esc` and `UNI_seq_h1` (zero training), does setting these 4 documented inhibitory edge groups to `E_Cl = -85 mV` (individually, together at `1×/3×/10×`, and together with `chem_sens_to_inter` lowered to `z = 2.5 / 2.0`) break the post-salt `RIM` UP-state or open a switching window?
+  - **Criteria:** Inspect `RIM mV`, `ta`, and `stop2`/`forage2` recovery across all 11 cases on both checkpoints before proposing any model edit or training run.
+
+
 
 
