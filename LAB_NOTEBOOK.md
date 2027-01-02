@@ -20911,4 +20911,22 @@ User-raised concerns recorded verbatim in substance and accepted:
 - **Method:** Uniform sweep `z ∈ {0.0, 0.5, 1.0, 1.5, 2.0, 2.3, 2.5, 2.7, 2.9, 3.1, intact}` plus split sweeps holding one subset (`AIBL`/`AIBR` vs non-`AIB` targets in `chem_block_masks[0]`) at intact and setting the other to `z ∈ {0.0, 1.0, 1.5, 2.0, 2.5}`.
 - **Criteria:** Qualitative check `switch_ok`: `forage1 fwd > 0.05`, `stop1 rng < 0.15`, `escape fwd < -0.05`, `stop2 rng < 0.15`, `forage2 fwd > 0.05`. If no row passes on either checkpoint, conclude that a biologically grounded reversal-termination mechanism (receptor + reversal potential per H3.2) is required rather than rescaling `chem_sens_to_inter`.
 
+### 2027-01-01 — RESULT (Fine `chem_sens_to_inter` & `AIB` vs Non-`AIB` Sweep): `0/21` Switch-OK on Both `UNI_h2_esc` & `UNI_seq_h1`
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (`git_head: 3e8a0ff`, read-only, zero training). Raw checkpoints remain external and unverifiable from the Mac.
+- **Mask (`chem_block_masks[0]`):** `8,200` total edges (`164` to `AIBL`/`AIBR`, `base_g = 2.543 nS`; `8,036` to non-`AIB`, `base_g = 27.929 nS`; top targets `RIAL 1.352`, `AIBL 1.300`, `DVA 1.297`, `AIAL 1.258`, `AIBR 1.243`, `RIPR 1.224`, `AIAR 1.176`, `RICR 1.083`, `RIH 1.057`, `AIYR 0.997 nS`).
+- **Outcome:** **`n_switch_ok = 0 / 21` on `UNI_h2_esc` AND `0 / 21` on `UNI_seq_h1`.**
+- **Uniform sweep (`z = 0.0 .. intact`):**
+  - `UNI_h2_esc` (`intact 3.185`):
+    - `z = 0.0..0.5`: `forage1 = 0.0`, salt drives forward (`+0.1466 / +0.0813`), `RIM` stays down / relaxes (`-38.24 / -37.24 mV` by `forage2`, `ta = 0.0`), but `stop2` stays moving forward (`0.6289 / 0.6579 rad`).
+    - `z = 1.0..2.3`: `forage1 = 0.0`, `RIM` enters UP-state (`-18.39 → -13.17 mV`), salt still drives forward (`+0.1099 → +0.0342`).
+    - `z = 2.5..2.9`: reverse escape turns on (`-0.0937 .. -0.0844`), `RIM` latched UP (`-13.35 .. -13.13 mV`, `stop2 -0.1081 .. -0.0730`), `forage1` still dead (`0.0000..0.0001`).
+    - `z = 3.1..3.185`: `forage1` turns on (`+0.1313/+0.1492`), both `stop1` (`0.5467/0.5446 rad`) and `stop2` (`0.4603/0.4655 rad`) latched.
+  - `UNI_seq_h1` (`intact 3.133`): same transition (`forage1 0.0000..0.0012` everywhere; `z = 0.0..1.5` forward on salt; `z = 2.0` neutral `-0.0007` with `RIM` already latched `-14.31/-15.09/-15.99 mV`; `z = 2.3..3.133` latched reverse `-0.0976..-0.0904`, `stop2 -0.0947..-0.1049`).
+- **Split sweep (`sens -> AIB` vs `sens -> non-AIB`) — UP-state is redundant across BOTH subsets:**
+  - `aib = 0.0, non = intact`: **still latched in reverse** on both checkpoints (`UNI_h2_esc`: `escape -0.0722 / stop2 -0.0657 / forage2 -0.0667`, `RIM -19.04/-18.98/-18.96 mV`, `ta ~0.077`; `UNI_seq_h1`: `escape -0.0755 / stop2 -0.0877 / forage2 -0.0818`, `RIM -20.12/-20.19/-20.23 mV`, `ta ~0.045`).
+  - `aib = intact, non = 0.0`: **still latched in `RIM` UP-state** (while killing `forage1 = 0.0` and flipping salt forward: `UNI_h2_esc` `escape +0.1689 / stop2 +0.1592 / forage2 +0.1606`, `RIM -16.14/-16.33/-16.43 mV`, `ta 0.235..0.210`; `UNI_seq_h1` `escape +0.1767 / stop2 +0.1910 / forage2 +0.1790`, `RIM -18.22/-18.32/-18.41 mV`, `ta 0.098..0.089`).
+- **Conclusion:** Neither an intermediate `chem_sens_to_inter` gain nor splitting `sens -> AIB` vs `sens -> non-AIB` yields switching. Both halves of `sens -> inter` independently latch `RIM` UP, and only lowering both together (`z <= 0.5`) lets `RIM` relax—at which point both `forage1` and reverse `escape` disappear. Rescaling sensory-to-interneuron gain cannot solve H1.2; a biologically grounded termination / mutual-inhibition mechanism (receptor + reversal potential per H3.2) and/or H3.0 interneuron electrophysiology & polarity grounding is required before any further training.
+
+
 
