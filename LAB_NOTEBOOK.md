@@ -20889,18 +20889,18 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `release_slope_mV` (`logn(4,0.25)`): **`-2.505 (2.138 mV, 0.995)`** | **`-2.532 (2.124 mV, 0.968)`**
 - **Interpretation:** Both checkpoints sit in the same saturated high-gain, sharp-slope, narrow-margin corner of the parameter box; they are not independent solutions.
 
-### 2027-01-01 — AUDIT (Step 2 Electrophysiology Inventory, H3.0/H3.1 Compliant)
+### 2027-01-01 — RESULT (Single-Scalar Prior-Reset 24 s Replay): `UNI_h2_esc` (`scripts/sweep_h32_prior_resets.py`)
 
-No targets invented; missing primary recordings remain explicitly unscored at labeled priors.
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (`git_head: b00fee5`). Read-only, zero training. Raw checkpoint (`UNI_h2_esc`) remains external and unverifiable from the Mac.
+- **Exact key window metrics (`fwd` BL/s, `rng` rad, `RIM` mV, `ta`):**
+  - `intact`: `forage1 +0.1492`, `stop1 0.5446`, `escape -0.1009 (RIM -13.01, ta 0.5602)`, `stop2 0.4655 (RIM -13.13, ta 0.5456)`, `forage2 -0.1096 (RIM -13.25, ta 0.5320)`.
+  - **`chem_sens_to_inter_half` (`z=+1.593`)**: `forage1 0.0000`, `stop1 0.0096`, `escape +0.1147 (RIM -13.75, ta 0.4756)`, `stop2 0.5089 (RIM -15.85, ta 0.2666)`, `forage2 +0.1222 (RIM -17.24, ta 0.1575)`.
+  - **`chem_sens_to_inter_z0` (`z=0.0`)**: `forage1 0.0000`, `stop1 0.0034`, **`escape +0.1466 (RIM -36.92, ta 0.0)`**, `stop2 0.6289 (RIM -37.97, ta 0.0)`, `forage2 +0.1435 (RIM -38.24, ta 0.0)`. **Only single scalar that eliminates the `RIM` UP-state, but kills `forage1` and flips the salt response forward.**
+  - `rel_off_AVA_RIM_half` (`z=-1.007`) / `_z0` (`z=0.0`): `forage1 +0.1409/+0.1406`, `stop1 0.5442/0.5446`, `escape -0.0221/-0.0219 (RIM -14.38/-14.55, ta 0.0412/0.0024)`, `stop2 0.4780/0.4684`, `forage2 -0.0193/-0.0265` — **does NOT break the UP-state**.
+  - `release_slope_mV_half` (`z=-1.252`) / `_z0` (`z=0.0`): **worse** — triggers UP-state during `forage1` itself (`RIM -13.28/-13.82 mV`, `ta 0.5213/0.4818`, `forage1 -0.0568/-0.0117`).
+  - `chem_head_to_cord_z0`: `forage1 +0.1476`, `escape -0.0234 (RIM -13.52, ta 0.5004)`.
+  - `chem_AVB_to_B_z0`: **zero effect** — identical to `intact` (`forage1 +0.1500`, `escape -0.1005`, `forage2 -0.1089`, `RIM -13.01/-13.25`).
+  - `chem_inter_to_head_z0`: `forage1 0.0000`, `stop1 0.4435`, `escape -0.0424 (RIM -12.79, ta 0.5847)`.
+  - `gap_AVA_A_z0`: `forage1 +0.1835`, `escape -0.0474 (RIM -12.95, ta 0.5667)`.
+- **Interpretation:** The saturated `chem_sens_to_inter` gain (`+3.185 sd`, `17.58 nS`) is what carries the circuit into the post-salt UP-state, AND it is also the only thing producing reverse escape in this checkpoint. Moving `rel_off_AVA_RIM` back to its prior does not break the latch, and softening `release_slope_mV` back to its prior makes it fire early during `forage1`. `chem_AVB_to_B` (`+3.206`, `17.91 nS`) does nothing in the 24 s agar sequence. No single-scalar reset produces clean start/stop switching. H1.2 remains unmet; H3.0 remains NOT lifted.
 
-| Class | Species / source | Repo status | Verified `V_rest_iso` (`UNI_h2_esc`) | Uncertainty / gap |
-|---|---|---|---|---|
-| **`AWC` (`AWCON`)** | *C. elegans*, Nicoletti et al. 2019 *PLoS One* (bundled preset; `C_m ≈ 3.1 pF`, `R_in ≥ 1 GΩ`, graded, hyperpolarized ~`-70 mV`) | Preset only (not yet a `CORE_V2` fitted class) | `-70.74 mV` (`rel_pre=0.003–0.004`) | Already hyperpolarized at rest; post-salt saturation (`rel=1.000`) came from optimizer gains (`chem_sens_to_inter=17.6 nS`), not resting prior |
-| **`RIM`** | *C. elegans*, Nicoletti et al. 2024 *PLoS One* (`doi:10.1371/journal.pone.0298105`) & ElectroPhysiomeGAN (`doi:10.7554/eLife.95607`) | **In `CORE_V2`** (rest `-20.0 ± 5.0 mV`) | `-21.45 mV` (`rel_pre=0.000`) | Has its own `CORE_V2` rest; shares optimizer-shrunk `rel_off_AVA_RIM = +7.92 mV` with `AVA`/`AVD`; full I–V curve not yet digitized |
-| **`AIY`** | *C. elegans*, Nicoletti et al. 2024 & ElectroPhysiomeGAN; BAAIWorm `-53.6 mV` (Zhao et al. 2024, `doi:10.1038/s43588-024-00738-w`) | Pending (not yet in `CORE_V2`) | Not yet fitted | Primary patch-clamp trace not yet extracted/digitized |
-| **`AIB`** | No verbatim primary whole-cell rest/I–V extracted | Archetype prior | `-51.46 mV` (`rel_pre=0.000`) | Unscored per H3.1; do not invent target |
-| **`AVD`** | No verbatim primary whole-cell rest/I–V extracted | Depolarized `AVA` archetype prior | `-28.23 mV` (`rel_pre=0.004–0.010`) | Unscored per H3.1; shares `rel_off_AVA_RIM = +7.92 mV`; do not invent target |
-| **`BAG, ADL, AQR, ADF, RIH`** | No verbatim primary patch-clamp targets extracted in repo | Labeled priors | `-51.5` to `-56.5 mV` (`rel_pre=0.000`) | Unscored per H3.1; do not invent targets |
-| **`AWA`** | Liu et al. 2018 (`experiments/h31_class_targets_v1.json`) | Documented negative (`0/200` spikes under `SLO2_FREE` + GHK v5) | `-70.74 mV` (`rel_pre=0.000`) | Left unchanged as documented negative |
-
-- **Key finding for next modeling step:** **Adding `AWC` alone will not fix the UP-state** (it is already `-70.74 mV` at rest). The highest-value *actual* H3.0 data additions we have published primary DOIs for are digitizing full I–V/current-clamp traces for **`RIM`**, **`AIY`**, and **`AWCON`** (from Nicoletti 2019/2024 and ElectroPhysiomeGAN) — plus decoupling the shared `rel_off_AVA_RIM` offset and keeping synaptic/gap gains out of the `±3.5 sd` saturated corner.
