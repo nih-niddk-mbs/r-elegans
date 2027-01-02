@@ -20904,3 +20904,11 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `gap_AVA_A_z0`: `forage1 +0.1835`, `escape -0.0474 (RIM -12.95, ta 0.5667)`.
 - **Interpretation:** The saturated `chem_sens_to_inter` gain (`+3.185 sd`, `17.58 nS`) is what carries the circuit into the post-salt UP-state, AND it is also the only thing producing reverse escape in this checkpoint. Moving `rel_off_AVA_RIM` back to its prior does not break the latch, and softening `release_slope_mV` back to its prior makes it fire early during `forage1`. `chem_AVB_to_B` (`+3.206`, `17.91 nS`) does nothing in the 24 s agar sequence. No single-scalar reset produces clean start/stop switching. H1.2 remains unmet; H3.0 remains NOT lifted.
 
+### 2027-01-01 — PLANNED (Read-Only, No Training): Fine `chem_sens_to_inter` & `AIB` vs Non-`AIB` Pathway Sweep (`scripts/sweep_h32_sens_to_inter.py`)
+
+- **Question:** Does any intermediate value of `chem_sens_to_inter` (`z ∈ [0.0, 3.2]`), or splitting `sens -> AIB` vs `sens -> non-AIB` interneurons inside `chem_block_masks[0]`, keep `forage1` and reverse `escape` while letting `RIM` relax during `stop2`? And does `UNI_seq_h1` behave the same way as `UNI_h2_esc`?
+- **Parents:** `UNI_h2_esc` (`unified_93d_seed2602.json`) and `UNI_seq_h1` (`unified_93d_seed2702.json`). Zero trainable parameters; read-only replay.
+- **Method:** Uniform sweep `z ∈ {0.0, 0.5, 1.0, 1.5, 2.0, 2.3, 2.5, 2.7, 2.9, 3.1, intact}` plus split sweeps holding one subset (`AIBL`/`AIBR` vs non-`AIB` targets in `chem_block_masks[0]`) at intact and setting the other to `z ∈ {0.0, 1.0, 1.5, 2.0, 2.5}`.
+- **Criteria:** Qualitative check `switch_ok`: `forage1 fwd > 0.05`, `stop1 rng < 0.15`, `escape fwd < -0.05`, `stop2 rng < 0.15`, `forage2 fwd > 0.05`. If no row passes on either checkpoint, conclude that a biologically grounded reversal-termination mechanism (receptor + reversal potential per H3.2) is required rather than rescaling `chem_sens_to_inter`.
+
+
