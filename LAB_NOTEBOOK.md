@@ -20945,6 +20945,19 @@ User-raised concerns recorded verbatim in substance and accepted:
   - **Question:** On `UNI_h2_esc` and `UNI_seq_h1` (zero training), does setting these 4 documented inhibitory edge groups to `E_Cl = -85 mV` (individually, together at `1×/3×/10×`, and together with `chem_sens_to_inter` lowered to `z = 2.5 / 2.0`) break the post-salt `RIM` UP-state or open a switching window?
   - **Criteria:** Inspect `RIM mV`, `ta`, and `stop2`/`forage2` recovery across all 11 cases on both checkpoints before proposing any model edit or training run.
 
+### 2027-01-01 — RESULT (Read-Only Documented Hub-Inhibition Probe): `0/11` Switch-OK on Both `UNI_h2_esc` & `UNI_seq_h1` Even at `10×`
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` (`git_head: 088ad50`, read-only, zero training). Raw checkpoints remain external and unverifiable from the Mac.
+- **Outcome:** **`n_switch_ok = 0 / 11` on `UNI_h2_esc` AND `0 / 11` on `UNI_seq_h1`.**
+- **Key rows (`escape / stop2 / forage2` fwd BL/s; `RIM` mV in `escape / stop2 / forage2`):**
+  - `intact`: `UNI_h2_esc` `-0.1009 / -0.1059 / -0.1096` (`-13.01 / -13.13 / -13.25 mV`); `UNI_seq_h1` `-0.0904 / -0.1049 / -0.1009` (`-14.10 / -14.39 / -14.56 mV`).
+  - Individual pathways (`avb_ava_mutual_inh`, `rib_gaba_inh`, `rim_avb_inh`, `rim_ava_avr14_inh`): none breaks the latch (`RIM` stays `-13.0..-13.8 mV` on `UNI_h2_esc`, `-14.1..-15.3 mV` on `UNI_seq_h1`; `stop2` stays `-0.055..-0.106 BL/s`).
+  - `all4_inh_1x` (all 17 edges at `-85 mV`): `UNI_h2_esc` `-0.0710 / -0.0881 / -0.0747` (`-13.66 / -13.76 / -13.87 mV`); `UNI_seq_h1` `-0.0704 / -0.0648 / -0.0696` (`-14.84 / -15.14 / -15.28 mV`).
+  - `all4_inh_10x` (10× conductance on all 17 edges): lowers `RIM` by ~8 mV (`-20.99 / -20.79 / -20.85 mV` on `UNI_h2_esc`; `-22.25 / -22.45 / -22.50 mV` on `UNI_seq_h1`), **still latched in reverse** (`-0.0748 / -0.0839 / -0.0719` and `-0.0401 / -0.0598 / -0.0652`).
+  - `all4_inh_3x_s2i_2p0` (`chem_sens_to_inter` lowered to `z = 2.0`): kills `forage1` (`0.0000 / 0.0001`) while **still latched in reverse** (`UNI_h2_esc` `-0.0750 / -0.0880 / -0.0916`, `RIM -16.78/-17.43/-18.28 mV`; `UNI_seq_h1` `-0.0944 / -0.1089 / -0.0946`, `RIM -17.74/-18.74/-19.28 mV`).
+- **Conclusion:** Flipping these 17 documented hub edges to `E_Cl = -85 mV`—even at `10×` conductance or with `chem_sens_to_inter` lowered to `z = 2.0`—does **not** terminate the post-salt UP-state on `UNI_h2_esc` or `UNI_seq_h1`. The UP-state is sustained by the `163–164`-neuron distributed excitatory flood in this saturated corner (`104` interneurons on the depolarized `AVA` archetype + `17–22×` gains). Patching hub polarities on top of the saturated checkpoints is insufficient; work should return to **H3.0 electrophysiology** (ungrounded interneuron priors, `CORE_V2` expansion, decoupling `rel_off_AVA_RIM`) before any new behavior fitting.
+
+
 
 
 
