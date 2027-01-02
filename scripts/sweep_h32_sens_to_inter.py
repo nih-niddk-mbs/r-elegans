@@ -23,6 +23,7 @@ from r_elegans.body.embodied_sensory import ChemicalBathSchedule
 from r_elegans.body.h31_worm import build_worm_static_assets, circuit_priors_bidir
 from r_elegans.brain.conductance_network_h31 import H31NetworkConfig, build_h31_network_from_core_sample
 from r_elegans.brain.molecular_modulators import load_molecular_modulator_assets
+from r_elegans.model import load_builtin_model
 from train_h31_realistic_agar import window_bio_agar_metrics
 from train_h32_unified_93d import rollout_h32_unified
 
@@ -62,7 +63,7 @@ def _sweep_one(ckpt_path: str) -> dict:
     z_intact = float(z0[i_s2i])
     sd_s2i = float(p_s2i.sd)
 
-    ids = list(base_net.neuron_ids)
+    ids = list(load_builtin_model().neuron_ids)
     mask_s2i = np.asarray(ast.chem_block_masks[0], dtype=np.float64) > 0.5
     base_g = np.asarray(base_net.chemical_g_nS, dtype=np.float64)
     aib_rows = np.array([i for i, n in enumerate(ids) if n in ("AIBL", "AIBR")], dtype=np.int32)
