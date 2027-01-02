@@ -20957,6 +20957,20 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `all4_inh_3x_s2i_2p0` (`chem_sens_to_inter` lowered to `z = 2.0`): kills `forage1` (`0.0000 / 0.0001`) while **still latched in reverse** (`UNI_h2_esc` `-0.0750 / -0.0880 / -0.0916`, `RIM -16.78/-17.43/-18.28 mV`; `UNI_seq_h1` `-0.0944 / -0.1089 / -0.0946`, `RIM -17.74/-18.74/-19.28 mV`).
 - **Conclusion:** Flipping these 17 documented hub edges to `E_Cl = -85 mV`—even at `10×` conductance or with `chem_sens_to_inter` lowered to `z = 2.0`—does **not** terminate the post-salt UP-state on `UNI_h2_esc` or `UNI_seq_h1`. The UP-state is sustained by the `163–164`-neuron distributed excitatory flood in this saturated corner (`104` interneurons on the depolarized `AVA` archetype + `17–22×` gains). Patching hub polarities on top of the saturated checkpoints is insufficient; work should return to **H3.0 electrophysiology** (ungrounded interneuron priors, `CORE_V2` expansion, decoupling `rel_off_AVA_RIM`) before any new behavior fitting.
 
+### 2027-01-01 — CORRECTION & BUG FIX (Archetype Audit) + PLANNED H3.0 `CORE_V3` 10-Class Electrophysiology Fit (`scripts/fit_core_v3_gpu.py`)
+
+- **Date-corrected archetype count (`r_elegans/brain/conductance_network_h31.py`, locally verified):**
+  - Earlier 2027-01-01 notes stated `~104 interneurons on the depolarized AVA archetype`. Local audit of `archetype_for_neuron` shows that was inaccurate: only **8** neurons (`AVAL/R`, `AVDL/R`, `AVEL/R`, `PVCL/R`) inherit `AVA`, while **108** uncalibrated interneurons inherit `VB6` (`~-53 mV`). `50/302` neurons are directly mapped to `CORE_V2`'s 9 classes; `252/302` inherit CeNGEN-modulated archetypes.
+  - **Code bug fixed in `archetype_for_neuron`:** `_MOTOR_A_PREFIXES = ("VA", "DA", "AS", "PDA", "SAB")` was checked before `_OTHER_SENSORY_PREFIXES`, mis-mapping **10 chemosensory neurons** (`ASHL/R, ASIL/R, ASJL/R, ASGL/R, ASKL/R`) to `VA5` motor neuron (`-71.7 mV`) instead of `ASER` (`-56.6 mV`). Reordered `_OTHER_SENSORY_PREFIXES` ahead of `_MOTOR_A_PREFIXES` (`AS01..AS11` remain `VA5`).
+  - **Major `RIM` target correction:** `CORE_V2` constrained `RIM` only with a single-point `-20.0 ± 5.0 mV` rest target (no I–V curve). Direct local audit of the checksum-verified `BAAIWorm` patch-clamp trace `RIML_Current_Clamp_Trace.txt` (`sha256: 241c31c7665b0c2a6c6993231dbc417fa467a87c63b5bf5a2b9e99609969cc24`, 11 steps `-15..+35 pA`, 5 s step) shows **`RIML` rests at `-38.6 mV` at `0 pA`** (`-33.6..-46.0 mV` across sweeps) — ~17 mV more hyperpolarized than `CORE_V2`'s `-21.45 mV` fit.
+- **PLANNED H3.0/H3.1 Run (`CORE_V3`, `scripts/fit_core_v3_gpu.py`, `scripts/launch_h30_core_v3_mbslnx2.sh`):**
+  - **Question:** Can a single shared-kinetics `SLO2_FREE` + GHK model simultaneously pass all 10 data-constrained *C. elegans* neuron classes (`VA5, VB6, VD5 + VD05 I-V, AVA + AVAL I-V, RMD, ASER, ASEL, AVB`, plus full 11-sweep `RIML` I–V and new 10th class `AIYL` 11-sweep I–V; `85` train + `16` held-out = `101` targets)?
+  - **Parent / Warm-start:** `CV2_G0b_s3/fit_CORE_V2_h31_seed3.json` (`272/298` params copied by name; `26` new `AIY` params initialized at prior center).
+  - **Parameters:** `298` free, `0` fixed (per H3.1). Exclusions explicitly recorded in `experiments/h31_core_v3_targets.json` (`AWCL_Voltage_Clamp_Trace.txt` blocked per `E025` header discrepancy; `AWA` documented negative; unrecorded classes remain labeled priors).
+  - **Seeds & Budget:** 2-GPU `jax.vmap` CMA-ES (`popsize=48`), Stage 1 (`CV3_G0_s1` `sigma0=0.30` seed 1, `CV3_G1_s2` `sigma0=0.45` seed 2) + Stage 2 polish (`CV3_G0b_s3` `sigma0=0.15` seed 3, `CV3_G1b_s4` `sigma0=0.18` seed 4). Default `STAGE1_SECONDS=7200 STAGE2_SECONDS=7200` (4 h total; adjustable via env vars).
+  - **Acceptance criteria:** `all_classes_ok == 1` (every class under its 95% chi2 threshold, `RMD` bistability intact, total train `chi2 <= 107.52`), finite held-out RMSE on all 4 I–V curves (`VD05`, `AVAL`, `RIML`, `AIYL`), and full H3.1 report of parameters shifted `> 1 sd` from priors.
+
+
 
 
 

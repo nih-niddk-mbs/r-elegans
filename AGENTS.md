@@ -28,11 +28,14 @@ Maintain [LAB_NOTEBOOK.md](LAB_NOTEBOOK.md) for scientific work in this repo.
   cell-type mapping and its uncertainty for every neuron class; report which classes are data-constrained
   and which remain priors.
 - **Explicit H3.0 status (2027-01-01): H3.0 is NOT lifted.** Only 9 neuron classes (`VA5, VB6, VD5, AVA,
-  RMD, ASER, ASEL, AVB, RIM`) are data-constrained in `CORE_V2`; `AWA` failed under `SLO2_FREE` + GHK v5
-  (`0/200` spikes); the remaining ~293 neurons sit at archetype priors (including ~104 interneurons on
-  the depolarized `AVA` archetype). H1.2 start/stop is unmet due to a distributed chemical-synapse
-  UP-state (`LAB_NOTEBOOK.md` 2027-01-01). No further behavior-penalty stacking should run until the
-  contributing edges/polarities and ungrounded interneuron priors are addressed directly.
+  RMD, ASER, ASEL, AVB, RIM`; `50/302` neurons directly mapped) are data-constrained in `CORE_V2`; `AWA`
+  failed under `SLO2_FREE` + GHK v5 (`0/200` spikes); the remaining `252/302` neurons sit at archetype
+  priors (corrected 2027-01-01: `8` neurons on `AVA`, `108` uncalibrated interneurons on `VB6`, `74`
+  chemosensory on `ASER` after fixing the `"AS"` prefix bug that had routed 10 `ASH/ASI/ASJ/ASG/ASK`
+  sensory neurons to `VA5`, and `RIM` in `CORE_V2` had only a single `-20±5 mV` rest point vs `-38.6 mV`
+  in BAAIWorm `RIML_Current_Clamp_Trace.txt`). H1.2 start/stop is unmet (`LAB_NOTEBOOK.md` 2027-01-01).
+  No further behavior-penalty stacking should run; H3.0 electrophysiology expansion (`CORE_V3`: full
+  `RIML` + `AIYL` 11-sweep I–V curves) is active.
 
 - User instruction 2026-11-29 (H2.0): the goal is a fully functioning, behaving worm that is constrained
   somewhat by imaging data. Imaging (Randi atlas, paired calcium) is not a fit target; use it only to select or

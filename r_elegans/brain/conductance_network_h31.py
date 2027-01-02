@@ -102,6 +102,10 @@ def archetype_for_neuron(neuron_id: str) -> tuple[str, bool]:
         return "RMD", True
     if neuron_id in ("ASEL", "ASER"):
         return "ASER", True
+    if neuron_id.startswith(_AWC_SENSORY_PREFIXES):
+        return "AWCON", False
+    if neuron_id.startswith(_OTHER_SENSORY_PREFIXES):
+        return "ASER", False
     if neuron_id.startswith(_MOTOR_A_PREFIXES):
         return "VA5", False
     if neuron_id.startswith(_MOTOR_B_PREFIXES):
@@ -110,10 +114,6 @@ def archetype_for_neuron(neuron_id: str) -> tuple[str, bool]:
         return "VD5", False
     if neuron_id.startswith(_HEAD_MOTOR_PREFIXES):
         return "RMD", False
-    if neuron_id.startswith(_AWC_SENSORY_PREFIXES):
-        return "AWCON", False
-    if neuron_id.startswith(_OTHER_SENSORY_PREFIXES):
-        return "ASER", False
     if neuron_id.startswith(_DEPOLARIZED_CMD_PREFIXES):
         return "AVA", False
     return "VB6", False
@@ -237,8 +237,8 @@ def build_h31_network_from_core_sample(
             hub_arch[hk] = _extract_archetype(hsample, hk)
             counts_by_arch[hk] = 0
     else:
-        # Auto-detect CORE_V2 embedded switching hubs (ASEL, AVB, RIM) sharing global kinetics
-        for hk in ("ASEL", "AVB", "RIM"):
+        # Auto-detect CORE_V2/V3 embedded switching hubs (ASEL, AVB, RIM, AIY) sharing global kinetics
+        for hk in ("ASEL", "AVB", "RIM", "AIY"):
             if f"{hk}__g_LEAK" in sample:
                 hub_arch[hk] = _extract_archetype(sample, hk)
                 counts_by_arch[hk] = 0
@@ -255,12 +255,14 @@ def build_h31_network_from_core_sample(
                 hub_key = "AVB"
             elif nid.startswith("RIM") and "RIM" in hub_arch:
                 hub_key = "RIM"
+            elif nid.startswith("AIY") and "AIY" in hub_arch:
+                hub_key = "AIY"
         if hub_key is not None:
             counts_by_arch[hub_key] += 1
             direct_count += 1
             ad, gs = hub_arch[hub_key]
             is_direct = True
-            v_init[i] = {"ASEL": -61.7, "ASER": -56.6, "AVB": -57.0, "RIM": -20.0}.get(hub_key, init_v_map[arch])
+            v_init[i] = {"ASEL": -61.7, "ASER": -56.6, "AVB": -57.0, "RIM": -38.6, "AIY": -53.2}.get(hub_key, init_v_map[arch])
         else:
             counts_by_arch[arch] += 1
             direct_count += int(is_direct)

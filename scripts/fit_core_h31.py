@@ -30,13 +30,16 @@ from fit_avl import avl_center
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGETS_PATH = os.path.join(HERE, "..", "experiments", "h31_core_targets_v1.json")
 TARGETS_V2_PATH = os.path.join(HERE, "..", "experiments", "h31_core_v2_targets.json")
+TARGETS_V3_PATH = os.path.join(HERE, "..", "experiments", "h31_core_v3_targets.json")
 PRIORS_PATH = os.path.join(HERE, "..", "experiments", "ephys_priors_v1.json")
 
 MOTOR_CLASSES = ("VA5", "VB6", "VD5")
 OTHER_CLASSES = ("AVA", "RMD", "ASER")
 HUB_V2_CLASSES = ("ASEL", "AVB", "RIM")
+HUB_V3_CLASSES = ("ASEL", "AVB", "RIM", "AIY")
 ALL_CLASSES = MOTOR_CLASSES + OTHER_CLASSES
 ALL_CLASSES_V2 = ALL_CLASSES + HUB_V2_CLASSES
+ALL_CLASSES_V3 = ALL_CLASSES + HUB_V3_CLASSES
 GENOS = ("wt", "slo2", "shk1", "slo2_shk1")
 
 SHARED_REVERSALS = ("potassium_reversal_mV", "sodium_reversal_mV")
@@ -48,8 +51,8 @@ CELL_SCALARS = (
     "calcium_removal_ms",
     "free_calcium_fraction",
 )
-# Exact 95% chi-square thresholds for df = 1, 2, 3, 6, 14, 16, 46, 50
-CHI2_LIMIT = {1: 3.84, 2: 5.99, 3: 7.81, 6: 12.59, 14: 23.68, 16: 26.30, 46: 62.83, 50: 67.50}
+# Exact 95% chi-square thresholds for df = 1, 2, 3, 6, 14, 16, 18, 46, 50, 85
+CHI2_LIMIT = {1: 3.84, 2: 5.99, 3: 7.81, 6: 12.59, 14: 23.68, 16: 26.30, 18: 28.87, 46: 62.83, 50: 67.50, 85: 107.52}
 
 
 def _init():
@@ -145,7 +148,7 @@ def _class_center_and_ev(cls: str, targets: dict) -> tuple[dict, dict]:
         out["capacitance_pF"] = float(targets["aval_baaiworm_cc"]["capacitance_center_pF"])
     elif cls == "ASER":
         out["capacitance_pF"] = float(targets["ASER"]["capacitance_center_pF"])
-    elif cls in HUB_V2_CLASSES and cls in targets:
+    elif cls in HUB_V3_CLASSES and cls in targets:
         out["capacitance_pF"] = float(targets[cls]["capacitance_center_pF"])
     return out, {}
 
@@ -176,14 +179,15 @@ def build(cls: str):
 
     from r_elegans.brain import ephys_priors as pm
 
-    targets = json.load(open(TARGETS_V2_PATH if cls == "CORE_V2" else TARGETS_PATH))
+    tpath = TARGETS_V3_PATH if cls == "CORE_V3" else (TARGETS_V2_PATH if cls == "CORE_V2" else TARGETS_PATH)
+    targets = json.load(open(tpath))
     rules = json.load(open(PRIORS_PATH))
     if cls in ("VD5_IV", "AVA_IV", "RMD_GHK"):
         base_cls = {"VD5_IV": "VD5", "AVA_IV": "AVA", "RMD_GHK": "RMD"}[cls]
         c, ev = _class_center_and_ev(base_cls, targets)
         base_pri = [p for p in pm.build_priors(c, ev, rules=rules, float_absent=True) if p.name != "calcium_reversal_mV"]
         return base_pri + [_slo2_g_prior(rules, base_cls), *_slo2_kin_priors(rules)], targets
-    if cls not in ("CORE", "CORE_V2"):
+    if cls not in ("CORE", "CORE_V2", "CORE_V3"):
         raise ValueError(f"Unsupported cls: {cls}")
 
     # Shared channel kinetics (42) + shared motor bath reversals (2)
@@ -199,7 +203,7 @@ def build(cls: str):
         shared.append(pm.Prior(f"motor__{p.name}", p.kind, p.center, p.sd, p.tier))
 
     per_class: list[pm.Prior] = []
-    class_list = ALL_CLASSES_V2 if cls == "CORE_V2" else ALL_CLASSES
+    class_list = ALL_CLASSES_V3 if cls == "CORE_V3" else (ALL_CLASSES_V2 if cls == "CORE_V2" else ALL_CLASSES)
     for c in class_list:
         cc, ev = _class_center_and_ev(c, targets)
         by_name = {p.name: p for p in pm.build_priors(cc, ev, rules=rules, float_absent=True) if p.name != "calcium_reversal_mV"}
