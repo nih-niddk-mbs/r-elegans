@@ -20857,3 +20857,18 @@ User-raised concerns recorded verbatim in substance and accepted:
 - **Next concrete steps (H3.0-aligned, no behavior-penalty training):**
   1. Check why unmodeled sensory cells (`BAG`, `ADL`, `AQR`, `ADF`, `AWC`, `AWA`) saturate at `rel = 0.86–1.00` (huge `chem_sens_to_inter` / low `rel_off_sensory` or lack of adaptation/inhibition).
   2. Ground the missing electrophysiology classes (`AIB`, `AVD`, `AWC`, `ADL`/`BAG`/`AQR`) and fix the depolarized `AVA`/`RIM` isolated rests before attempting any further behavior fit.
+
+### 2027-01-01 — RESULT (Read-Only Prior & Pre-Salt Baseline Inspection): Optimizer Saturation Drives the UP-State (`UNI_h2_esc`)
+
+- **Source:** user-reported server stdout on `mbslnx2.niddk.nih.gov` at `git_head: 1bd87b4` (`scripts/inspect_h32_upstate_priors.py`). Raw checkpoint remains external and unverifiable from Mac.
+- **Pre-salt baseline (`t=8.5 s`) vs post-salt (`t=23.0 s`):**
+  - Cells `> 20 mV` above isolated rest: **`13 / 302` pre-salt** vs **`163 / 302` post-salt**.
+  - All 25 inspected sensory/interneuron hubs sit at **`rel_pre_8p5 = 0.000–0.010`** before salt (`BAGL/R 0.000`, `ADLL/R 0.000`, `AQR 0.000`, `ADFL/R 0.000`, `AWCL/R 0.003/0.004`, `AWAL/R 0.000`, `ASEL/R 0.000`, `AIBL/R 0.000`, `AVAL/R 0.000`, `RIML/R 0.000`, `AVBL/R 0.001`).
+- **Optimizer saturation (`28 / 44` inspected params `> 1 sd`; `6` near `±3.5` bound):**
+  - Near bound (`|z| >= 3.0`): `chem_head_to_cord +3.395 (21.23)`, `gap_RMD_RMD -3.261 (0.053)`, `gap_AVA_A +3.223 (18.18)`, `chem_AVB_to_B +3.206 (17.91)`, **`chem_sens_to_inter +3.185 (17.58)`**, **`chem_inter_to_head +3.153 (17.08)`**.
+  - Key margin/slope shifts: `rel_off_sensory +2.725 (+28.90 mV)`, `release_slope_mV -2.505 (2.138 mV)`, **`rel_off_AVA_RIM -2.013 (+7.92 mV)`**, `rel_off_AWC_mV +1.745 (+15.45 mV)`.
+- **Archetype / `CORE_V2` isolated rest check:**
+  - `RIM` (`-21.45 mV`) **did** get its own `CORE_V2` fit (target `-20.0 ± 5.0 mV`, Meng 2024), distinct from `AVA` (`-29.65 mV`), though `AVA`, `AVD` (`-28.23 mV`, ungrounded `AVA` archetype), and `RIM` all share the optimizer-shrunk `rel_off_AVA_RIM = +7.92 mV` release margin.
+  - `AWC` (`-70.74 mV`) and `AIB` (`-51.46 mV`) are already hyperpolarized at rest (`rel_pre_8p5 = 0.000–0.004`).
+- **Conclusion:** The baseline priors are quiet (`13/302` depolarized, all hubs at `rel <= 0.010`). **The behavior optimizer bought steady-state task scores with a saturated high-gain, narrow-margin regime** (`6` gains near `±3.5 sd`, `chem_sens_to_inter = 17.58 nS`, `release_slope = 2.14 mV`, `rel_off_AVA_RIM = +7.92 mV` shared across `AVA`, `AVD`, and `RIM`), turning salt washout into a `163/302`-neuron UP-state.
+- **Status / Next step (per H3.0/H3.1):** Do not invent patch-clamp targets for `BAG`/`ADL`/`AQR`/`ADF`/`RIH`; leave `AWA` as a documented negative. Any biological prior work should focus on `AWC` (graded, hyperpolarized), `AIB`/`AVD` (own fits rather than shared archetype/release offsets), and keeping synaptic/gap gains and release margins inside physically justified ranges rather than letting behavior optimization pin them near bounds.
