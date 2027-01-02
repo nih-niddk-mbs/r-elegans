@@ -20888,3 +20888,19 @@ User-raised concerns recorded verbatim in substance and accepted:
   - `rel_off_AVA_RIM` (`norm(20,6)`): **`-2.013 (7.920 mV, 1.487)`** | **`-2.002 (7.988 mV, 1.498)`**
   - `release_slope_mV` (`logn(4,0.25)`): **`-2.505 (2.138 mV, 0.995)`** | **`-2.532 (2.124 mV, 0.968)`**
 - **Interpretation:** Both checkpoints sit in the same saturated high-gain, sharp-slope, narrow-margin corner of the parameter box; they are not independent solutions.
+
+### 2027-01-01 — AUDIT (Step 2 Electrophysiology Inventory, H3.0/H3.1 Compliant)
+
+No targets invented; missing primary recordings remain explicitly unscored at labeled priors.
+
+| Class | Species / source | Repo status | Verified `V_rest_iso` (`UNI_h2_esc`) | Uncertainty / gap |
+|---|---|---|---|---|
+| **`AWC` (`AWCON`)** | *C. elegans*, Nicoletti et al. 2019 *PLoS One* (bundled preset; `C_m ≈ 3.1 pF`, `R_in ≥ 1 GΩ`, graded, hyperpolarized ~`-70 mV`) | Preset only (not yet a `CORE_V2` fitted class) | `-70.74 mV` (`rel_pre=0.003–0.004`) | Already hyperpolarized at rest; post-salt saturation (`rel=1.000`) came from optimizer gains (`chem_sens_to_inter=17.6 nS`), not resting prior |
+| **`RIM`** | *C. elegans*, Nicoletti et al. 2024 *PLoS One* (`doi:10.1371/journal.pone.0298105`) & ElectroPhysiomeGAN (`doi:10.7554/eLife.95607`) | **In `CORE_V2`** (rest `-20.0 ± 5.0 mV`) | `-21.45 mV` (`rel_pre=0.000`) | Has its own `CORE_V2` rest; shares optimizer-shrunk `rel_off_AVA_RIM = +7.92 mV` with `AVA`/`AVD`; full I–V curve not yet digitized |
+| **`AIY`** | *C. elegans*, Nicoletti et al. 2024 & ElectroPhysiomeGAN; BAAIWorm `-53.6 mV` (Zhao et al. 2024, `doi:10.1038/s43588-024-00738-w`) | Pending (not yet in `CORE_V2`) | Not yet fitted | Primary patch-clamp trace not yet extracted/digitized |
+| **`AIB`** | No verbatim primary whole-cell rest/I–V extracted | Archetype prior | `-51.46 mV` (`rel_pre=0.000`) | Unscored per H3.1; do not invent target |
+| **`AVD`** | No verbatim primary whole-cell rest/I–V extracted | Depolarized `AVA` archetype prior | `-28.23 mV` (`rel_pre=0.004–0.010`) | Unscored per H3.1; shares `rel_off_AVA_RIM = +7.92 mV`; do not invent target |
+| **`BAG, ADL, AQR, ADF, RIH`** | No verbatim primary patch-clamp targets extracted in repo | Labeled priors | `-51.5` to `-56.5 mV` (`rel_pre=0.000`) | Unscored per H3.1; do not invent targets |
+| **`AWA`** | Liu et al. 2018 (`experiments/h31_class_targets_v1.json`) | Documented negative (`0/200` spikes under `SLO2_FREE` + GHK v5) | `-70.74 mV` (`rel_pre=0.000`) | Left unchanged as documented negative |
+
+- **Key finding for next modeling step:** **Adding `AWC` alone will not fix the UP-state** (it is already `-70.74 mV` at rest). The highest-value *actual* H3.0 data additions we have published primary DOIs for are digitizing full I–V/current-clamp traces for **`RIM`**, **`AIY`**, and **`AWCON`** (from Nicoletti 2019/2024 and ElectroPhysiomeGAN) — plus decoupling the shared `rel_off_AVA_RIM` offset and keeping synaptic/gap gains out of the `±3.5 sd` saturated corner.
